@@ -1,5 +1,8 @@
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
+import * as store from '../src/engine/store-shipping-engine.js';
+import * as tax from '../src/engine/finance-tax-engine.js';
+import { uploadReceipt } from '../src/services/receipt-photo-service.js';
 import { crc32 } from 'node:zlib';
 import * as shop from '../src/engine/woodshop-bom-engine.js';
 import { manualMatrix } from '../src/ui/qr-svg-generator.js';
@@ -19,12 +22,9 @@ import { mountView, patchDrawer } from '../src/views/map-zones-view.js';
 const started = performance.now();
 const expectError = (run, message) => assert.throws(run, { message });
 const contracts = [
-  ['map-zones', 'map-zones', 'Map, Zones & Irrigation'],
-  ['schedule', 'schedule', '5-Yr Planting & Field Schedule'],
-  ['inventory', 'inventory-containers', 'Picking & Container Par'],
-  ['woodshop', 'woodshop', 'Wood Shop & QR Manuals'],
-  ['labor', 'labor', 'Family Labor Tracker'],
-  ['finance', 'finance-tax', 'Cash Guard & Tax Vault'],
+  ['map-zones', 'map-zones', 'Map, Zones & Irrigation'], ['schedule', 'schedule', '5-Yr Planting & Field Schedule'],
+  ['inventory', 'inventory-containers', 'Picking & Container Par'], ['woodshop', 'woodshop', 'Wood Shop & QR Manuals'],
+  ['labor', 'labor', 'Family Labor Tracker'], ['finance', 'finance-tax', 'Cash Guard & Tax Vault'],
   ['storefront', 'storefront', 'Online Store & Shipping']
 ];
 function checkLoader(route, name) {
@@ -35,13 +35,11 @@ function hasMount(ast) {
   const bindings = new Map();
   let local;
   for (const node of ast.body) {
-    const named = node.type === 'ExportNamedDeclaration';
-    const declaration = named ? node.declaration : node;
+    const declaration = node.type === 'ExportNamedDeclaration' ? node.declaration : node;
     if (declaration?.type === 'FunctionDeclaration') bindings.set(declaration.id?.name, declaration);
     for (const item of declaration?.declarations ?? []) bindings.set(item.id.name, item.init);
-    if (!named || node.source) continue;
-    if (declaration?.id?.name === 'mountView') local = 'mountView';
-    if (declaration?.declarations?.some(item => item.id.name === 'mountView')) local = 'mountView';
+    if (node.type !== 'ExportNamedDeclaration' || node.source) continue;
+    if ([declaration, ...(declaration?.declarations ?? [])].some(item => item?.id?.name === 'mountView')) local = 'mountView';
     local = node.specifiers.find(item => item.exported.name === 'mountView')?.local.name ?? local;
   }
   const fn = bindings.get(local);
@@ -54,15 +52,11 @@ function checkViews() {
     const ast = parse(read(file), file);
     if (file.startsWith('src/views/')) assert(hasMount(ast), file + ' must export mountView(container, ctx)');
   }
-  const check = (source, expected) => assert.equal(hasMount(parse(source, 'fixture')), expected, source);
-  check('export async function mountView(container, ctx) {}', true);
-  check('export const mountView = (el, ctx) => el.append(ctx.title)', true);
-  check('function show(el, ctx) {} export {show as mountView}', true);
-  check('// export function mountView(el, ctx) {}', false);
-  check('export default function mountView(el, ctx) {}', false);
-  check('export const mountView = 42', false);
-  check('export function mountView(container) {}', false);
-  check('function mountView(el, ctx) {} export const other = true', false);
+  const valid = ['export async function mountView(container, ctx) {}', 'export const mountView = (el, ctx) => el.append(ctx.title)',
+    'function show(el, ctx) {} export {show as mountView}'];
+  const invalid = ['// export function mountView(el, ctx) {}', 'export default function mountView(el, ctx) {}',
+    'export const mountView = 42', 'export function mountView(container) {}', 'function mountView(el, ctx) {} export const other = true'];
+  for (const src of [...valid, ...invalid]) assert.equal(hasMount(parse(src, 'fixture')), valid.includes(src), src);
   return modules.length;
 }
 function checkKeypad() {
@@ -89,11 +83,13 @@ async function checkShell() {
     assert(route.id === id && route.title === title, 'Invalid workspace ' + id);
     assert(resolveRoute('#' + id) === route && !route.public, 'Routing error for ' + id);
     checkLoader(route, file);
+    assert(await loadView(route), 'Missing workspace ' + id);
   }
   const [manual, storefront] = ['#manual/A-01', '#shop'].map(path => resolveRoute(path));
   assert(manual?.public && manual.sku === 'A-01' && storefront?.public, 'Invalid public routes');
   checkLoader(manual, 'manual-reader');
   checkLoader(storefront, 'storefront');
+  assert.equal(await loadView(storefront), await loadView(resolveRoute('#storefront')), 'Public shop route');
   assert(!resolveRoute('#manual/../private') && !resolveRoute('#home'), 'Unexpected route');
   const html = read('index.html');
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
@@ -116,8 +112,7 @@ async function checkWorker() {
   const handlers = {};
   const scope = 'https://example.invalid/collyge-family-operations/';
   const self = { registration: { scope }, addEventListener: (key, handler) => { handlers[key] = handler; } };
-  const cache = { match: async () => 'cached' };
-  const context = { self, caches: cache, URL, fetch: async () => 'network', setTimeout, clearTimeout };
+  const context = { self, caches: { match: async () => 'cached' }, URL, fetch: async () => 'network', setTimeout, clearTimeout };
   vm.runInNewContext(read('sw.js'), context, { filename: 'sw.js' });
   const request = (url, method) => {
     let response;
@@ -127,9 +122,9 @@ async function checkWorker() {
   assert(await request(scope, 'GET') === 'cached', 'Expected cache-first shell');
   assert(!request(scope, 'POST'), 'Worker intercepted a private POST');
   assert(!request(scope + 'private', 'GET'), 'Unexpected cache route');
-  cache.match = async () => undefined;
+  context.caches.match = async () => undefined;
   assert(await request(scope, 'GET') === 'network', 'Missing network fallback');
-  cache.match = () => new Promise(() => {});
+  context.caches.match = () => new Promise(() => {});
   context.setTimeout = (finish, delay) => {
     assert(delay > 0 && delay <= 1200, 'Invalid cache deadline');
     finish();
@@ -137,8 +132,7 @@ async function checkWorker() {
   assert(await request(scope, 'GET') === 'network', 'Cache timeout blocked network');
 }
 function checkFamilyPlan() {
-  const expected = ['dylan', 'clarissa', 'jeff', 'karen', 'boston'].map(name => name + '_collyge');
-  assert.deepEqual(accounts.map(account => account.username), expected, 'Wrong family accounts');
+  assert.deepEqual(accounts.map(a => a.username), ['dylan', 'clarissa', 'jeff', 'karen', 'boston'].map(name => name + '_collyge'));
   assert(accounts.every(account => account.role === 'FULL_APP_EQUAL'), 'Unequal permissions');
   assert(normalizeUsername('bpston_collyge') === 'boston_collyge', 'Missing Boston alias');
   expectError(() => normalizeUsername('unknown'), 'invalid_member');
@@ -146,9 +140,8 @@ function checkFamilyPlan() {
   expectError(() => validateEndpoint(validateEndpoint() + '?redirect=true'), 'invalid_endpoint');
   const plan = blueprint();
   const { Crop_Blocks: blocks, Containers_Supplies: stock, Irrigation_Zones: water } = plan;
-  const totals = countPlants(blocks);
   assert(Object.keys(plan).length === 11 && plan.Zones.length === 8, 'Missing blueprint tables or areas');
-  assert(totals.production === 6103 && totals.ornamental === 190, 'Westville plant totals');
+  assert.partialDeepStrictEqual(countPlants(blocks), { production: 6103, ornamental: 190 });
   const zoneTotal = zone => blocks.filter(row => row.zone_id === zone.id).reduce((n, row) => n + row.quantity, 0);
   assert.deepEqual(plan.Zones.map(zoneTotal), [1250, 1508, 60, 180, 0, 355, 2750, 190], 'Zone counts');
   assert(blocks.every(row => row.zone_id !== 'DAD_EXCLUSION'), 'Exclusion zone planted');
@@ -171,20 +164,20 @@ function seedTestTable(tables, { tab, rows }) {
     return { written: rows?.length };
   }
   assert(!tables[tab].length, 'Nonempty tab was reseeded');
-  if (tab === 'Crop_Blocks') assert(rows.every(row => !('quantity' in row)), 'Unsupported crop field');
-  if (tab === 'Containers_Supplies') assert(rows.every(row => !('par' in row)), 'Unsupported supply field');
+  const localField = { Crop_Blocks: 'quantity', Containers_Supplies: 'par' }[tab];
+  if (localField) assert(rows.every(row => !(localField in row)), 'Unsupported field in ' + tab);
   tables[tab] = rows;
   return { written: rows.length };
 }
-function testReceipt(server, body) {
-  const { tables } = server;
+function testReceipt({ tables, rejectBatch }, body) {
   if (body.action === 'bootstrap') return { username: body.username, tables: structuredClone(tables) };
   if (body.action === 'seed_if_empty') return seedTestTable(tables, body);
   if (body.action === 'upload_photo') {
-    assert(body.tab === 'Woodshop_SKUs', 'Wrong photo folder');
+    assert.equal(body.tab, body.fileName === 'test.jpg' ? 'Woodshop_SKUs' : 'Finance_Ledger');
+    if (body.tab === 'Finance_Ledger') assert.equal(body.fileName, 'FARM_SCHEDULE_F_2026-07-01_receipt.jpg');
     return { fileId: 'photo' };
   }
-  if (server.rejectBatch && body.action === 'batch_upsert') return { written: 0 };
+  if (rejectBatch && body.action === 'batch_upsert') return { written: 0 };
   const rows = body.rows ?? [body.row];
   for (const row of rows) {
     const current = tables[body.tab].find(item => body.tab === 'App_Settings' ? item.key === row.key : item.id === row.id);
@@ -215,10 +208,9 @@ async function checkQueue(server) {
   const start = performance.now();
   client.upsertRow('Labor_Logs', { id: 'one', hours: 1 });
   client.batchUpsert('Labor_Logs', [{ id: 'two', hours: 2 }, { id: 'three', hours: 3 }]);
-  const local = client.getSnapshot().Labor_Logs.length;
+  assert.equal(client.getSnapshot().Labor_Logs.length, 3);
   const duration = performance.now() - start;
-  assert(local === 3 && !server.tables.Labor_Logs.length, 'Local writes did not precede transport');
-  assert(duration < 8, 'Local read/write budget exceeded');
+  assert(duration < 8 && !server.tables.Labor_Logs.length, 'Local writes must precede transport in under 8 ms');
   await assert.rejects(client.syncNow(), { message: 'incomplete_write' });
   client.restoreDevice();
   assert(client.getSnapshot().Labor_Logs.length === 3, 'Pending edits lost on reload');
@@ -227,22 +219,12 @@ async function checkQueue(server) {
   assert(server.tables.Labor_Logs.length === 3, 'Incorrect retry or duplicate receipt');
   assert(server.actions.filter(action => action === 'upsert_row').length === 1, 'Acknowledged write replayed');
   expectError(() => client.upsertRow('Zones', { id: 'test', name: '=1' }), 'invalid_value');
-  client.upsertRow('Labor_Logs', { id: 'four', hours: 4 });
+  tax.logHours({ username: accounts[0].username, date: '2026-07-01', hours: 0.25, category: 'Farm', paid: true });
   await Promise.resolve();
   assert(server.actions.at(-1) === 'upsert_row', 'Background upload never started');
   await client.syncNow();
   assert(server.tables.Labor_Logs.length === 4, 'Concurrent sync sent duplicate writes');
   return duration;
-}
-function checkBadges(rows) {
-  const badges = stages.map(() => ({}));
-  const buttons = badges.map(badge => ({ setAttribute() {}, querySelector: () => badge }));
-  const fields = { select: { value: 'TREES_N' }, '[data-log]': {}, output: {}, '[data-variety]': {} };
-  const dialog = { dataset: { stage: 'Planted' }, querySelector: key => fields[key], querySelectorAll: () => buttons };
-  const start = performance.now();
-  patchDrawer(dialog, rows);
-  assert(performance.now() - start < 16, 'Slow drawer patch');
-  assert(badges.map(item => item.textContent).join() === '1,2,3,4,625', 'Wrong drawer badges');
 }
 async function checkMapZones(tables) {
   assert(await loadView(resolveRoute('#map-zones')) === mountView, 'Map route unavailable');
@@ -254,7 +236,13 @@ async function checkMapZones(tables) {
   stages.forEach((stage, i) => setCount('TREES_N', stage, i === 4 ? 625 : i + 1));
   assert((performance.now() - start) / stages.length < 8, 'Slow field counter');
   const rows = client.getSnapshot().Crop_Blocks;
-  checkBadges(rows);
+  const buttons = stages.map(() => ({ badge: {}, setAttribute() {}, querySelector() { return this.badge; } }));
+  const fields = { select: { value: 'TREES_N' }, '[data-log]': {}, output: {}, '[data-variety]': {} };
+  const dialog = { dataset: { stage: 'Planted' }, querySelector: key => fields[key], querySelectorAll: () => buttons };
+  const patchStart = performance.now();
+  patchDrawer(dialog, rows);
+  assert(performance.now() - patchStart < 16, 'Slow drawer patch');
+  assert(buttons.map(item => item.badge.textContent).join() === '1,2,3,4,625', 'Wrong drawer badges');
   assert(progress(rows, 'ZONE_1A') === 50 && progress(rows, 'DAD_EXCLUSION') === null, 'Planting progress');
   toggleWater('IRR_01', 'running');
   expectError(() => toggleWater('IRR_02', 'running'), 'Mark North trees 1 idle first.');
@@ -267,7 +255,6 @@ async function checkMapZones(tables) {
   assert(waterState(zone).unclipped && zone.notes.includes('CSV1A'), 'Camlock sync or notes lost');
 }
 async function checkSchedule(tables) {
-  assert(await loadView(resolveRoute('#schedule')), 'Missing schedule view');
   const jobs = schedule(client.getSnapshot());
   const plan = conveyor(jobs);
   assert.equal(new Set(jobs.map(job => job.row.id)).size, jobs.length);
@@ -276,12 +263,10 @@ async function checkSchedule(tables) {
   for (const [m, text, n] of seasons) assert.equal(jobs.filter(job => job.month === m && job.title.includes(text)).length, n);
   assert(jobs.some(job => job.year === 2027 && job.zone === 'ZONE_3B' && job.title.includes('1.36 ac')));
   assert.deepEqual(jobs.filter(job => job.harvestJob).map(job => job.month + job.year), ['December2031']);
-  assert.deepEqual(plan.map(line => line.deck), [60, 60, 42, 42, 42]);
-  assert.deepEqual(plan.map(line => line.target), [800, 1600, 2400, 3200, 4000]);
+  assert.deepEqual(plan.map(line => [line.deck, line.target]), [[60, 800], [60, 1600], [42, 2400], [42, 3200], [42, 4000]]);
   for (const { year } of plan) {
     const tasks = tables.Schedule_Tasks.filter(task => task.title.startsWith(String(year)));
-    assert(tasks.some(task => task.title.includes('250 Christmas')), 'North tree plan');
-    assert(tasks.some(task => task.title.includes('550 Christmas')), 'South tree plan');
+    for (const n of [250, 550]) assert(tasks.some(task => task.title.includes(n + ' Christmas')), 'Tree plan ' + n);
     assert.equal(filterTasks(jobs, { year }).reduce((n, job) => n + job.trees, 0), 800);
   }
   const [tree] = filterTasks(jobs, { year: 2027, season: 'Spring', zone: 'ZONE_1A', status: 'Open' });
@@ -300,7 +285,6 @@ async function checkSchedule(tables) {
   assert.equal(conveyor(schedule(tables))[4].total, 0);
 }
 async function checkInventory(tables) {
-  assert(await loadView(resolveRoute('#inventory')), 'Missing inventory view');
   assert(inventory.parReport(client.getSnapshot()).items.every(item => item.status === 'UNSET'));
   const par = (stock, min) => inventory.evaluatePar({ on_hand_qty: stock, min_par_qty: min, allocated_21d_qty: 2 });
   const unset = [null, undefined, '', ' '].flatMap(empty => [par(empty, 60), par(0, empty)]);
@@ -310,16 +294,14 @@ async function checkInventory(tables) {
   const start = performance.now();
   inventory.savePicking('BLUE', 1, 4);
   assert(performance.now() - start < 8, 'Slow picking update');
-  inventory.moveLiners('BLUE', 0, 6);
-  inventory.moveLiners('BLUE', 1, 6);
+  for (const stage of [0, 1]) inventory.moveLiners('BLUE', stage, 6);
   expectError(() => inventory.moveLiners('BLUE', 2, 3), 'Set On Hand for #1 pots first.');
-  const pot = { on_hand_qty: 8, min_par_qty: 5, unit_cost_usd: '2.50' };
-  for (const [key, value] of Object.entries(pot)) inventory.saveField('POT_1', key, value);
-  inventory.saveField('POT_3', 'on_hand_qty', 4);
-  inventory.saveField(null, 'operating_balance_usd', 102);
-  inventory.saveField(null, 'minimum_cash_floor_usd', 100);
-  inventory.moveLiners('BLUE', 2, 3);
-  inventory.moveLiners('BLUE', 3, 2);
+  const supplies = [['POT_1', { on_hand_qty: 8, min_par_qty: 5, unit_cost_usd: '2.50' }], ['POT_3', { on_hand_qty: 4 }],
+    [null, { operating_balance_usd: 102, minimum_cash_floor_usd: 100 }]];
+  for (const [id, fields] of supplies) {
+    for (const [key, value] of Object.entries(fields)) inventory.saveField(id, key, value);
+  }
+  for (const [stage, qty] of [[2, 3], [3, 2]]) inventory.moveLiners('BLUE', stage, qty);
   await client.syncNow();
   const report = inventory.parReport(tables);
   assert.deepEqual(inventory.linerCounts(tables, 'BLUE'), [0, 3, 1, 2, 0]);
@@ -331,7 +313,6 @@ async function checkInventory(tables) {
   assert.equal(inventory.harvestCounts(berry, '2099-01-01')[1], 0);
 }
 async function checkWoodshop(tables) {
-  assert(await loadView(resolveRoute('#woodshop')), 'Missing woodshop');
   const codes = tables.Woodshop_SKUs.map(row => row.id);
   const fingerprints = [2415323688, 1120902284, 3554007983, 2591246030, 2237089702];
   for (const [i, sku] of codes.entries()) {
@@ -353,6 +334,28 @@ async function checkWoodshop(tables) {
   assert.deepEqual(['CEDAR', 'FASTENERS', 'CARTON'].map(stock), [1, 5, 5]);
   const kit = shop.shopData(tables.Woodshop_SKUs[0]);
   assert(kit.published && kit.on_hand_finished_qty === 2 && kit.lastBatch.builtBy === accounts[0].username);
+  const address = Object.fromEntries(store.required.map(key => [key, '1']));
+  store.addPaidOrder({ ...address, id: 'test', Name: 'Test, Buyer', sku: codes[0], quantity: 1, total: 1, confirmed: true });
+  assert.match(store.pirateShipCsv(client.getSnapshot()), /^Name,Company,Address 1,Address 2,City,State,Zip,Country,Email,Phone,Weight \(oz\),Length,Width,Height,Order ID,SKU\r\n"Test, Buyer"/);
+  store.fulfill('test', 'TRACK-01');
+  assert.throws(() => store.fulfill('test', 'TRACK-01'), /no longer open/);
+  await client.syncNow();
+  assert(stock('CARTON') === 4 && shop.shopData(tables.Woodshop_SKUs[0]).on_hand_finished_qty === 1);
+  assert.throws(() => store.pirateShipCsv(tables), /no open shipments/);
+}
+async function checkTax(tables) {
+  const input = { date: '2026-07-01', line: '28', amount: 1 };
+  const receipt = await uploadReceipt({ jpeg: new Blob([Uint8Array.of(255, 216, 255)]) }, tax.farm, input.date);
+  for (const bucket of [tax.farm, tax.shop, tax.personal]) {
+    const fields = bucket === tax.personal ? { detail: 'House paint', project: tax.projects[0] } : { detail: 'Materials' };
+    tax.saveExpense(tax.prepareExpense({ ...input, ...fields, bucket }), bucket === tax.farm ? receipt : null);
+  }
+  await client.syncNow();
+  assert.throws(() => tax.prepareExpense({ ...input, bucket: tax.farm, detail: 'Waterfall' }), /personal/);
+  const csv = tax.cpaCsv(tables, 2026);
+  assert(!/PERSONAL_HOMESTEAD|House paint|pool pit/i.test(csv));
+  assert([tax.farm, tax.shop, 'drive.google.com/file/d/photo', '0.25'].every(token => csv.includes(token)));
+  assert.deepEqual(tax.taxReport(tables, 2026).business.map(row => row.bucket), [tax.farm, tax.shop]);
 }
 async function checkClient() {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -371,7 +374,7 @@ async function checkClient() {
     assert(countPlants(client.getSnapshot().Crop_Blocks).production === 6103, 'Counts lost after sync');
     await client.signIn(login);
     const duration = await checkQueue(server);
-    for (const verify of [checkMapZones, checkSchedule, checkInventory, checkWoodshop]) await verify(tables);
+    for (const verify of [checkMapZones, checkSchedule, checkInventory, checkWoodshop, checkTax]) await verify(tables);
     const photo = { fileName: 'test.jpg', mimeType: 'image/jpeg', base64: '/9j/' };
     for (const folderKey of ['product', 'Woodshop_SKUs']) await client.uploadPhotoToDrive({ folderKey, ...photo });
     assert((await client.fetchPublicManual('TEST')).query === 'public_manual', 'Manual GET');
@@ -387,12 +390,9 @@ async function checkClient() {
 }
 checkFamilyPlan();
 const localMs = await checkClient();
-console.log('Westville passed | 5 equal accounts | 6103 production | 190 ornamentals | 12 irrigation zones');
 await checkShell();
-const count = checkViews();
-const average = checkKeypad();
+const summary = `${checkViews()} modules | 7 workspaces | keypad logic mean ${checkKeypad()} ms`;
 await checkWorker();
 const elapsed = performance.now() - started;
 assert(elapsed < 4000, 'All-module smoke exceeded 4 seconds');
-console.log('Smoke passed | ' + count + ' modules | 7 workspaces | ' + elapsed.toFixed(1)
-  + ' ms | keypad logic mean ' + average + ' ms | local writes + read ' + localMs.toFixed(2) + ' ms');
+console.log(`Smoke passed | ${summary} | local writes + read ${localMs.toFixed(2)} ms | total ${elapsed.toFixed(1)} ms`);
