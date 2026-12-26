@@ -1,4 +1,5 @@
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
+import { plantGuide, timeline } from '../engine/agronomy-lifecycle-engine.js';
 import { nextValue } from '../ui/fast-keypad.js';
 import {
   areas, center, counts, latLng, mountView as mountPlan, patchPlan, satelliteMarkings, setCount, stages
@@ -18,6 +19,8 @@ const css = `
 .field-map [role=status]{position:static}
 .field-map dialog .primary{width:auto;margin:0}
 .field-map [data-plan],.field-map [data-irrigation]{border-radius:14px;overflow:auto;background:var(--bg-carbon)}
+.field-map [data-guide] a{display:flex;align-items:center;min-height:44px;font-weight:650}
+.field-map [data-guide]{max-height:155px;overflow:auto;background:var(--slate);border-radius:12px;padding:0 12px}
 .field-map dialog p{margin:6px 0}
 .field-map [data-stages],.field-map [data-keys]{display:grid;gap:6px;margin:10px 0;grid-template-columns:repeat(3,minmax(0,1fr))}
 .field-map [data-stages] button{display:grid;gap:2px;font-size:13px;padding:6px 3px}
@@ -51,6 +54,7 @@ function drawer() {
     <div data-log>
       <select aria-label="Crop block"></select><p data-variety></p>
       <progress class="cfo-progress-bar" aria-label="Planted / Target"></progress>
+      <div data-guide></div>
       <div data-stages>${stages.map(stage => `<button data-stage="${stage}">${stage}<b>0</b></button>`).join('')}</div>
       <div class="field-line">
         <button data-step="-1">−1</button><output aria-label="New total"></output><button data-step="1">+1</button>
@@ -64,6 +68,25 @@ function drawer() {
 function currentBlock(dialog, rows) {
   const id = dialog.querySelector('select').value;
   return rows.find(row => row.id === id);
+}
+
+function showGuide(node, id) {
+  if (node.dataset.block === id) return;
+  node.dataset.block = id;
+  const sections = plantGuide(id).map(plant => {
+    const section = document.createElement('section');
+    const text = document.createElement('p');
+    text.textContent = `${plant.name} · Target pH ${plant.phMin}–${plant.phMax} · ${timeline(plant)}`;
+    const link = document.createElement('a');
+    link.href = '#agronomy/' + plant.id;
+    link.textContent = '🌱 Open Full Plant SOP';
+    link.setAttribute('aria-label', 'Open Full Plant SOP for ' + plant.name);
+    section.append(text, link);
+    return section;
+  });
+  node.hidden = !sections.length;
+  node.replaceChildren(...sections);
+  node.scrollTop = 0;
 }
 
 export function patchDrawer(dialog, rows) {
@@ -89,6 +112,7 @@ function resetInput(dialog, stage) {
   delete dialog.dataset.editing;
   dialog.dataset.stage = stage;
   dialog.querySelector('[role=status]').textContent = '';
+  showGuide(dialog.querySelector('[data-guide]'), dialog.querySelector('select').value);
   patchDrawer(dialog, getSnapshot().Crop_Blocks);
 }
 

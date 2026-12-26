@@ -1,0 +1,375 @@
+import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
+import {
+  calendarWeeks, countdown, historyFor, phStatus, plants, quantity, readLogs, record, syncAgronomy, timeline, today, weekOf, weekTask
+} from '../engine/agronomy-lifecycle-engine.js';
+
+const total = category => quantity(category).toLocaleString('en-US');
+const tabs = {
+  PRODUCTION: `🌾 Production Crops (${total('PRODUCTION')})`,
+  LANDSCAPE: `🌸 Landscape Plants (${total('LANDSCAPE')})`,
+  WEEK: '🧪 Weekly Fertility & pH Action Sheet'
+};
+
+const css = `
+.agro .cfo-tab-bar button{flex-basis:210px}
+.agro .intro{margin:16px 0;display:grid;gap:7px}
+.agro .tools{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:18px 0}
+.agro .tools label{flex:1 1 210px}
+.agro [data-list]{display:grid;gap:12px}
+.agro details{background:var(--bg-carbon);border:1px solid var(--edge);border-radius:14px;scroll-margin-top:100px}
+.agro details[open]{border-color:#723038}
+.agro summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 12px;align-items:center;padding:16px}
+.agro summary::after{content:"+";color:#ff8585;font-size:22px;grid-column:2;grid-row:1}
+.agro details[open] summary::after{content:"−"}
+.agro summary > *{grid-column:1/-1}
+.agro summary .location{grid-column:1;color:#ff9898;text-transform:uppercase;font-size:11px;letter-spacing:.08em}
+.agro .name{font-size:clamp(17px,3vw,22px);letter-spacing:-.02em}
+.agro .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.agro .body,.agro .stack,.agro .week{display:grid;gap:10px;align-content:start}
+.agro .body{padding:0 16px 16px}
+.agro .week{border-top:1px solid var(--edge);padding-top:10px;font-weight:400;font-size:14px}
+.agro .columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.agro .inset{background:var(--bg-obsidian);border-radius:12px;padding:14px}
+.agro .check{display:flex;align-items:start;gap:10px;padding:6px 0;border-bottom:1px solid var(--edge)}
+.agro .check b{display:block;margin-bottom:3px}
+.agro .check:has(:checked) b{color:#ff9999}
+.agro .range{position:relative;height:9px;background:#363641;border-radius:9px;margin:6px 0}
+.agro .range span{display:block;position:absolute;height:100%;border-radius:9px;background:var(--crimson-glow)}
+.agro .range i{position:absolute;top:-4px;height:17px;width:3px;background:var(--text-primary);border-radius:3px}
+.agro .week .review{color:#fcd34d}
+.agro .alert{color:#ffabab}
+.agro .result{font-size:14px;font-weight:650}
+.agro .result:empty{display:none}
+.agro .calendar b{color:#e3e7ee}
+.agro .history{max-height:220px;overflow:auto}
+.agro .history p{padding:9px 0;border-bottom:1px solid var(--edge)}
+@media(prefers-reduced-motion:no-preference){
+  .agro details[open] .body{animation:revealPlant .22s ease-out}
+  @keyframes revealPlant{from{opacity:0;transform:translateY(-5px)}}
+}
+`;
+
+function layout() {
+  const buttons = Object.entries(tabs).map(([key, name]) => `<button data-tab="${key}">${name}</button>`);
+  return `<style>${css}</style>
+    <nav class="cfo-tab-bar" aria-label="Agronomy views">${buttons.join('')}</nav>
+    <div role="status" aria-live="polite"></div>
+    <div class="intro">
+      <h2 data-heading></h2>
+      <p data-note></p>
+      <p>Westville · Zone 7a. Dates are planning estimates. Confirm crop stage, soil or media results and label rates before feeding.
+        <a href="https://extension.okstate.edu/fact-sheets/soil-testing" target="_blank" rel="noopener">OSU soil testing ↗</a></p>
+      <p data-session></p>
+    </div>
+    <div class="tools">
+      <label>Find a plant, variety or area<input type="search" placeholder="Search this tab" data-search></label>
+      <span class="cfo-pill" data-count></span>
+      <button data-sync hidden>Sync Sheets</button>
+    </div>
+    <div data-list></div>`;
+}
+
+function calendar(plant) {
+  const plan = plant.weeklyFertilityPlan;
+  const dates = plan.reviewDates.join(' · ') || 'No routine feed';
+  return `<section class="stack inset calendar">
+    <h3>Weekly fertility calendar</h3>
+    <label>Review month<input type="month" data-month placeholder="YYYY-MM"></label>
+    <div class="stack" data-weeks></div>
+    <p><b>Review weeks · MM-DD</b> ${dates}</p>
+    <p><b>Early spring / budbreak</b> ${plan.earlySpringBudbreak}</p>
+    <p><b>Active growth · weekly</b> ${plan.activeGrowthWeekly}</p>
+    <p><b>Product / N-P-K</b> ${plan.npk}</p>
+    <p><b>Acidifier & micros</b> ${plan.acidifierMicros}</p>
+    <p><b>Fruit set, fill or bloom</b> ${plan.fruitSetFill}</p>
+    <p><b>Post-harvest recovery</b> ${plan.postHarvestRecovery}</p>
+    <p><b>Nitrogen cutoff · OK 7a</b> ${plan.nitrogenCutoff} · MM-DD</p>
+    <p><b>Winter</b> ${plan.winter}</p>
+  </section>`;
+}
+
+function checklist(plant) {
+  const steps = plant.processSteps.map(({ stage, task }, i) => `
+    <label class="check"><input type="checkbox" data-step="${i}">
+      <span><b>${i + 1}. ${stage}</b>${task}</span>
+    </label>`);
+  return `<section class="stack inset"><h3>Full plant SOP</h3>${steps.join('')}</section>`;
+}
+
+function forms(plant) {
+  const date = '<label>Date<input type="date" name="date" min="1900-01-01" required></label>';
+  const width = (plant.phMax - plant.phMin) * 100 / 14;
+  return `<div class="columns">
+    <form class="stack inset" data-type="ph">
+      <h3>Soil pH test reading</h3>
+      <p>0 · Target ${plant.phMin.toFixed(1)}–${plant.phMax.toFixed(1)} · 14</p>
+      <div class="range" aria-hidden="true"><span style="left:${plant.phMin * 100 / 14}%;width:${width}%"></span><i hidden></i></div>
+      ${date}<label>Measured pH<input name="ph" inputmode="decimal" type="number" step="0.01" min="0" max="14" required></label>
+      <div class="result" aria-live="polite"></div>
+      <button class="primary">Log pH test</button>
+    </form>
+    <form class="stack inset" data-type="feed">
+      <h3>Weekly fertility applied</h3>${date}
+      <label>Product / N-P-K<input name="product" required maxlength="80" placeholder="Product and analysis"></label>
+      <label>Actual rate & units<input name="rate" required maxlength="60" placeholder="Amount per plant or area"></label>
+      <button class="primary">Log application</button>
+    </form>
+    <form class="stack inset" data-type="plant">
+      <h3>Planting date</h3>${date}
+      <p data-countdown></p><button class="primary">Set planting date</button>
+    </form>
+  </div>`;
+}
+
+function cardFor(plant) {
+  const card = document.createElement('details');
+  card.dataset.id = plant.id;
+  const range = plant.phMin.toFixed(1) + '–' + plant.phMax.toFixed(1);
+  const cultivar = plant.cultivars?.join(' · ') ?? '';
+  card.innerHTML = `<summary>
+    <span class="location">${plant.locationArea ?? plant.zoneId.replaceAll('_', ' ')} · ${plant.qty.toLocaleString('en-US')} plants</span>
+    <span class="name">${plant.name}</span>
+    <span class="meta"><span class="cfo-pill" data-ph></span><small>Target pH ${range}</small><small data-progress></small></span>
+    <small>${timeline(plant)}</small><small data-time></small>
+    <span class="week"><b data-action></b><span data-season></span><span data-guidance></span></span>
+  </summary>
+  <div class="body">
+    <p>${cultivar}</p><p>${plant.spacing} · ${plant.mowerDeck ?? 'Maintain by hand'}</p>
+    <p><b>Irrigation</b> · ${plant.waterSpec}</p>
+    ${forms(plant)}
+    <div class="columns">${checklist(plant)}${calendar(plant)}</div>
+    <h3>Field history</h3><div class="history"></div>
+  </div>`;
+  return { card, plant, search: [plant.name, plant.id, cultivar, plant.zoneId, plant.locationArea].join(' ').toLowerCase() };
+}
+
+function historyLine(row, plant) {
+  const node = document.createElement('p');
+  let detail = 'Planted';
+  if (row.type === 'ph') detail = 'Soil pH ' + row.ph;
+  if (row.type === 'feed') detail = row.product + ' · ' + row.rate;
+  if (row.type === 'step') detail = plant.processSteps[row.step].stage + (row.done ? ' · Done' : ' · Reopened');
+  node.textContent = [row.date, detail, row.user].join(' · ');
+  return node;
+}
+
+function previewPh(card, plant, value) {
+  const marker = card.querySelector('.range i');
+  const result = card.querySelector('.result');
+  marker.hidden = true;
+  result.textContent = '';
+  if (value === '') return;
+  try {
+    const status = phStatus(plant, value);
+    marker.style.left = status.ph * 100 / 14 + '%';
+    marker.hidden = false;
+    result.classList.toggle('alert', !status.inRange);
+    result.textContent = status.message;
+  } catch (error) {
+    result.textContent = error.message;
+  }
+}
+
+function patchWeek(card, plant, history, day) {
+  const latest = history.find(row => row.type === 'ph');
+  const status = latest && phStatus(plant, latest.ph);
+  const pill = card.querySelector('[data-ph]');
+  pill.textContent = latest ? 'pH ' + latest.ph + (status.inRange ? ' · In range' : ' · Out of range') : 'No test yet';
+  pill.classList.toggle('safe', Boolean(status?.inRange));
+  const task = weekTask(plant, day, history);
+  const action = card.querySelector('[data-action]');
+  action.textContent = task.action;
+  action.classList.toggle('review', task.due);
+  card.querySelector('[data-season]').textContent = task.task;
+  const guide = card.querySelector('[data-guidance]');
+  guide.textContent = status?.message ?? 'Test pH before amending. ' + plant.weeklyFertilityPlan.acidifierMicros;
+  guide.classList.toggle('alert', Boolean(status && !status.inRange));
+  const draft = card.querySelector('[name=ph]').value;
+  previewPh(card, plant, draft || (latest?.ph ?? ''));
+}
+
+function patchCalendar(card, plant, history) {
+  const month = card.querySelector('[data-month]').value;
+  const list = card.querySelector('[data-weeks]');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+    list.textContent = 'Choose a month.';
+    return;
+  }
+  const rows = calendarWeeks(plant, month, history).map(week => {
+    const row = document.createElement('p');
+    const label = document.createElement('b');
+    label.textContent = week.monday.slice(5) + ' – ' + week.end.slice(5) + ' · ';
+    row.append(label, week.action);
+    return row;
+  });
+  list.replaceChildren(...rows);
+}
+
+function patchCard(item, logs, day, editable) {
+  const { card, plant } = item;
+  const history = historyFor(logs, plant.id);
+  const planted = history.find(row => row.type === 'plant')?.date;
+  patchWeek(card, plant, history, day);
+  const time = countdown(plant, planted, day);
+  card.querySelector('[data-countdown]').textContent = time;
+  card.querySelector('[data-time]').textContent = planted ? time : '';
+  for (const field of card.querySelectorAll('input:not([data-month]),button')) field.disabled = !editable;
+  const month = card.querySelector('[data-month]');
+  if (!month.dataset.selected) month.value = day.slice(0, 7);
+  patchCalendar(card, plant, history);
+  for (const date of card.querySelectorAll('[name=date]')) {
+    date.max = day;
+    if (!date.dataset.draft) date.value = date.form.dataset.type === 'plant' ? planted ?? '' : day;
+  }
+  let done = 0;
+  for (const box of card.querySelectorAll('[data-step]')) {
+    box.checked = history.some(row => row.step === Number(box.dataset.step) && row.done);
+    if (box.checked) done++;
+  }
+  card.querySelector('[data-progress]').textContent = done + ' / 6 stages';
+  const list = card.querySelector('.history');
+  list.replaceChildren(...history.map(row => historyLine(row, plant)));
+  if (!history.length) list.textContent = 'No activity recorded yet.';
+}
+
+function filter(state) {
+  const term = state.root.querySelector('[data-search]').value.trim().toLowerCase();
+  let count = 0;
+  for (const { card, plant, search } of state.items) {
+    card.hidden = (state.tab !== 'WEEK' && state.tab !== plant.category) || !search.includes(term);
+    card.querySelector('.week').hidden = state.tab !== 'WEEK';
+    if (!card.hidden) count++;
+  }
+  state.root.querySelector('[data-count]').textContent = count ? count + ' plant groups' : 'No matches';
+}
+
+function select(state, tab) {
+  state.tab = tab;
+  for (const button of state.root.querySelectorAll('[data-tab]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.tab === tab));
+  }
+  state.root.querySelector('[data-search]').value = '';
+  filter(state);
+  refresh(state);
+}
+
+function notice(root, message, error = false) {
+  const status = root.querySelector('[role=status]');
+  status.textContent = message;
+  status.dataset.error = String(error);
+}
+
+function refresh(state) {
+  const { root, ctx, tab } = state;
+  const data = getSnapshot();
+  const user = ctx.state?.preview ? 'Offline preview' : ctx.state?.username;
+  const day = today();
+  const week = weekOf(day);
+  root.querySelector('[data-heading]').textContent = tab === 'WEEK' ? week.start + ' – ' + week.end : tabs[tab];
+  const note = tab === 'LANDSCAPE' ? 'Proposed allocation across four locations.' : 'Select a group for its checklist and logs.';
+  root.querySelector('[data-note]').textContent = tab === 'WEEK' ? 'Monday–Sunday · Central time. Open a group to log work.' : note;
+  root.querySelector('[data-sync]').hidden = !data || !user || Boolean(ctx.state?.preview);
+  const session = root.querySelector('[data-session]');
+  session.textContent = data && user ? 'Recording as ' + user : 'Open a family session to record work.';
+  if (ctx.state?.preview) session.textContent += ' · Changes stay on this device.';
+  else if (data && user) session.textContent += ' · Sync before switching devices. Avoid simultaneous edits to this shared log.';
+  try {
+    const logs = data ? readLogs(data) : [];
+    for (const item of state.items) patchCard(item, logs, day, Boolean(data && user));
+  } catch (error) {
+    notice(root, error.message, true);
+    for (const field of root.querySelectorAll('details input,details button')) field.disabled = true;
+  }
+}
+
+function save(state, card, input, form) {
+  const { root, ctx } = state;
+  try {
+    const user = ctx.state?.preview ? 'Offline preview' : ctx.state?.username;
+    record({ ...input, id: card.dataset.id }, user);
+    if (form) {
+      form.reset();
+      delete form.elements.date.dataset.draft;
+    }
+    notice(root, ctx.state?.preview ? 'Recorded in offline preview.' : 'Recorded on this device. Check Home for sync status.');
+  } catch (error) {
+    notice(root, error.message, true);
+  }
+  refresh(state);
+}
+
+async function sync(state, button) {
+  button.disabled = true;
+  notice(state.root, 'Syncing Sheets…');
+  try {
+    await syncAgronomy();
+    notice(state.root, 'Sheets sync finished.');
+    refresh(state);
+  } catch (error) {
+    notice(state.root, error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function bind(state) {
+  const { root } = state;
+  const button = root.querySelector('[data-sync]');
+  button.onclick = () => sync(state, button);
+  root.querySelector('nav').onclick = event => {
+    const button = event.target.closest('[data-tab]');
+    if (button) select(state, button.dataset.tab);
+  };
+  root.oninput = ({ target }) => {
+    if (target.matches('[data-search]')) filter(state);
+    if (target.name === 'date') target.dataset.draft = 'yes';
+    if (target.name !== 'ph') return;
+    const card = target.closest('details');
+    const plant = state.items.find(item => item.card === card).plant;
+    previewPh(card, plant, target.value);
+  };
+  root.onchange = ({ target }) => {
+    if (target.matches('[data-month]')) {
+      target.dataset.selected = 'yes';
+      return refresh(state);
+    }
+    if (!target.matches('[data-step]')) return;
+    const input = { type: 'step', date: today(), step: Number(target.dataset.step), done: target.checked };
+    save(state, target.closest('details'), input);
+  };
+  root.onsubmit = event => {
+    event.preventDefault();
+    const form = event.target;
+    const input = { type: form.dataset.type, ...Object.fromEntries(new FormData(form)) };
+    save(state, form.closest('details'), input, form);
+  };
+}
+
+export function mountView(container, ctx) {
+  const root = document.createElement('section');
+  root.className = 'agro';
+  root.innerHTML = layout();
+  const items = plants.map(cardFor);
+  root.querySelector('[data-list]').append(...items.map(item => item.card));
+  container.replaceChildren(root);
+  const state = { root, ctx, items };
+  const linked = items.find(item => item.plant.id === ctx.route?.plantId);
+  bind(state);
+  select(state, linked?.plant.category ?? 'PRODUCTION');
+  if (linked) {
+    linked.card.open = true;
+    linked.card.scrollIntoView({ block: 'start' });
+  } else if (ctx.route?.plantId) notice(root, 'Unknown plant. Choose a group below.', true);
+  const update = () => refresh(state);
+  const unsubscribe = subscribe(update);
+  window.addEventListener('focus', update);
+  document.addEventListener('visibilitychange', update);
+  function dispose() {
+    unsubscribe();
+    window.removeEventListener('focus', update);
+    document.removeEventListener('visibilitychange', update);
+    ctx.signal?.removeEventListener('abort', dispose);
+  }
+  ctx.signal?.addEventListener('abort', dispose, { once: true });
+  return dispose;
+}

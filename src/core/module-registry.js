@@ -13,12 +13,16 @@ export const workspaces = Object.freeze([
     load: () => import('../views/labor-view.js') },
   { id: 'finance', title: 'Cash Guard & Tax Vault', icon: 'shield',
     load: () => import('../views/finance-tax-view.js') },
-  { id: 'storefront', title: 'Online Store & Shipping', icon: 'store', load: storefront }
+  { id: 'storefront', title: 'Online Store & Shipping', icon: 'store', load: storefront },
+  { id: 'agronomy', title: 'Crops, Landscape & Agronomy', icon: 'basket',
+    load: () => import('../views/crop-agronomy-view.js') }
 ]);
 
 export function resolveRoute(hash) {
   const id = hash.replace(/^#/, '');
   if (id === 'shop') return { id, title: 'Shop', public: true, load: storefront };
+  const plant = /^agronomy\/([A-Z0-9_]{1,48})$/.exec(id);
+  if (plant) return { ...workspaces.find(item => item.id === 'agronomy'), plantId: plant[1] };
   const manual = /^manual\/([\w-]{1,128})$/.exec(id);
   if (manual) {
     return { id: 'manual', title: 'Assembly Manual', public: true, sku: manual[1],

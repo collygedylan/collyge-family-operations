@@ -18,6 +18,8 @@ const previewPlan = document.createElement('details');
 let active;
 
 function renderLinks() {
+  const count = home.querySelector('.section-title span');
+  if (count) count.textContent = workspaces.length;
   for (const { id, icon, title } of workspaces) {
     const link = document.createElement('a');
     link.href = '#' + id;
