@@ -1,5 +1,6 @@
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
+import * as inventory from '../src/engine/inventory-par-engine.js';
 import { conveyor, filterTasks, schedule, updateTask } from '../src/engine/planting-schedule-engine.js';
 import { protocol } from '../src/views/auger-field-card.js';
 import { filesUnder, parse, read } from './fast-regression-lock.mjs';
@@ -23,13 +24,10 @@ const contracts = [
   ['finance', 'finance-tax', 'Cash Guard & Tax Vault'],
   ['storefront', 'storefront', 'Online Store & Shipping']
 ];
-
 function checkLoader(route, name) {
   const body = parse('(' + route.load.toString() + ')', route.id).body[0].expression.body;
-  const expected = '../views/' + name + '-view.js';
-  assert(body.type === 'ImportExpression' && body.source.value === expected, route.id + ' import mismatch');
+  assert(body.type === 'ImportExpression' && body.source.value === '../views/' + name + '-view.js', route.id + ' import mismatch');
 }
-
 function checkRegistry() {
   assert(workspaces.length === contracts.length, 'Expected seven workspaces');
   for (const [index, [id, file, title]] of contracts.entries()) {
@@ -57,14 +55,12 @@ function hasMount(ast) {
     if (!named || node.source) continue;
     if (declaration?.id?.name === 'mountView') local = 'mountView';
     if (declaration?.declarations?.some(item => item.id.name === 'mountView')) local = 'mountView';
-    const exported = node.specifiers.find(item => item.exported.name === 'mountView');
-    if (exported) local = exported.local.name;
+    local = node.specifiers.find(item => item.exported.name === 'mountView')?.local.name ?? local;
   }
   const fn = bindings.get(local);
   const callable = ['FunctionDeclaration', 'ArrowFunctionExpression', 'FunctionExpression'].includes(fn?.type);
   return Boolean(local && callable && !fn.generator && fn.params.length === 2);
 }
-
 function checkViews() {
   const modules = filesUnder('src').filter(file => /\.[cm]?js$/.test(file));
   for (const file of modules) {
@@ -73,7 +69,6 @@ function checkViews() {
   }
   return modules.length;
 }
-
 function checkExamples() {
   const check = (source, expected) => assert.equal(hasMount(parse(source, 'fixture')), expected, source);
   check('export async function mountView(container, ctx) {}', true);
@@ -110,18 +105,13 @@ async function checkShell() {
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
   const targets = new Set(ids);
   assert(targets.size === ids.length, 'Duplicate shell id');
-  for (const [, id] of html.matchAll(/<use href="#([^"]+)"/g)) {
-    assert(targets.has(id), 'Unknown icon ' + id);
-  }
+  for (const [, id] of html.matchAll(/<use href="#([^"]+)"/g)) assert(targets.has(id), 'Unknown icon ' + id);
   for (const { icon } of workspaces) assert(targets.has(icon), 'Missing workspace icon ' + icon);
   const missing = async () => { throw new TypeError('Failed to fetch dynamically imported module'); };
   assert(await loadView({ load: missing }) === null, 'Missing view did not fall back');
-  const mounted = () => 'mounted';
-  const load = async () => ({ mountView: mounted });
-  assert(await loadView({ load }) === mounted, 'Available module did not load');
+  assert.equal(await loadView({ load: async () => ({ mountView }) }), mountView, 'Available module did not load');
 }
-
-function workerHarness() {
+async function checkWorker() {
   const handlers = {};
   const scope = 'https://example.invalid/collyge-family-operations/';
   const self = { registration: { scope }, addEventListener: (key, handler) => { handlers[key] = handler; } };
@@ -133,11 +123,6 @@ function workerHarness() {
     handlers.fetch({ request: { method, url }, respondWith: value => { response = value; } });
     return response;
   };
-  return { cache, request, scope, context };
-}
-
-async function checkWorker() {
-  const { cache, request, scope, context } = workerHarness();
   assert(await request(scope, 'GET') === 'cached', 'Expected cache-first shell');
   assert(!request(scope, 'POST'), 'Worker intercepted a private POST');
   assert(!request(scope + 'private', 'GET'), 'Unexpected cache route');
@@ -150,7 +135,6 @@ async function checkWorker() {
   };
   assert(await request(scope, 'GET') === 'network', 'Cache timeout blocked network');
 }
-
 function checkInstall() {
   const manifest = JSON.parse(read('manifest.webmanifest'));
   assert(manifest.scope === './' && manifest.start_url === './', 'Non-relative install scope');
@@ -163,26 +147,21 @@ function checkInstall() {
 
 function checkFamily() {
   const expected = ['dylan', 'clarissa', 'jeff', 'karen', 'boston'].map(name => name + '_collyge');
-  const usernames = accounts.map(account => account.username);
-  assert(JSON.stringify(usernames) === JSON.stringify(expected), 'Wrong family accounts');
+  assert.deepEqual(accounts.map(account => account.username), expected, 'Wrong family accounts');
   assert(accounts.every(account => account.role === 'FULL_APP_EQUAL'), 'Unequal permissions');
   assert(normalizeUsername('bpston_collyge') === 'boston_collyge', 'Missing Boston alias');
   expectError(() => normalizeUsername('unknown'), 'invalid_member');
   expectError(() => validateEndpoint('https://example.invalid/exec'), 'invalid_endpoint');
   expectError(() => validateEndpoint(validateEndpoint() + '?redirect=true'), 'invalid_endpoint');
 }
-
 function checkBlueprint() {
   const plan = blueprint();
   const blocks = plan.Crop_Blocks;
   const totals = countPlants(blocks);
   assert(Object.keys(plan).length === 11 && plan.Zones.length === 8, 'Missing blueprint tables or areas');
   assert(totals.production === 6103 && totals.ornamental === 190, 'Westville plant totals');
-  const expected = [1250, 1508, 60, 180, 0, 355, 2750, 190];
-  for (const [index, zone] of plan.Zones.entries()) {
-    const rows = blocks.filter(row => row.zone_id === zone.id);
-    assert(rows.reduce((n, row) => n + row.quantity, 0) === expected[index], 'Zone count ' + zone.id);
-  }
+  const zoneTotal = zone => blocks.filter(row => row.zone_id === zone.id).reduce((n, row) => n + row.quantity, 0);
+  assert.deepEqual(plan.Zones.map(zoneTotal), [1250, 1508, 60, 180, 0, 355, 2750, 190], 'Zone counts');
   assert(blocks.every(row => row.zone_id !== 'DAD_EXCLUSION'), 'Exclusion zone planted');
   const water = plan.Irrigation_Zones;
   assert(water.length === 12 && water.every((row, i) => row.schedule.startsWith('Sequential ' + (i + 1) + ' of 12')), 'Irrigation sequence');
@@ -192,36 +171,29 @@ function checkBlueprint() {
   assert(plan.Woodshop_SKUs.length === 5 && !plan.Finance_Ledger.length, 'Shop or finance seed');
 }
 
-function fakeStorage() {
-  const values = new Map();
-  return {
-    get length() { return values.size; },
-    key: index => [...values.keys()][index],
-    setItem: (key, value) => values.set(key, String(value)),
-    getItem: key => values.get(key) ?? null,
-    removeItem: key => values.delete(key)
-  };
+class TestStorage extends Map {
+  get length() { return this.size; }
+  key(index) { return [...this.keys()][index]; }
+  setItem(key, value) { this.set(key, String(value)); }
+  getItem(key) { return this.get(key) ?? null; }
+  removeItem(key) { this.delete(key); }
 }
-
 function seedTestTable(tables, { tab, rows }) {
   if (!tab) {
     tables.Family_Users = structuredClone(accounts);
     tables.App_Settings = blueprint().App_Settings;
-    return;
+    return { written: rows?.length };
   }
   assert(!tables[tab].length, 'Nonempty tab was reseeded');
   if (tab === 'Crop_Blocks') assert(rows.every(row => !('quantity' in row)), 'Unsupported crop field');
   if (tab === 'Containers_Supplies') assert(rows.every(row => !('par' in row)), 'Unsupported supply field');
   tables[tab] = rows;
+  return { written: rows.length };
 }
-
 function testReceipt(server, body) {
   const { tables } = server;
   if (body.action === 'bootstrap') return { username: body.username, tables: structuredClone(tables) };
-  if (body.action === 'seed_if_empty') {
-    seedTestTable(tables, body);
-    return { written: body.rows?.length };
-  }
+  if (body.action === 'seed_if_empty') return seedTestTable(tables, body);
   if (body.action === 'upload_photo') {
     assert(body.tab === 'Woodshop_SKUs', 'Wrong photo folder');
     return { fileId: 'photo' };
@@ -229,14 +201,13 @@ function testReceipt(server, body) {
   if (server.rejectBatch && body.action === 'batch_upsert') return { written: 0 };
   const rows = body.rows ?? [body.row];
   for (const row of rows) {
-    const current = tables[body.tab].find(item => item.id === row.id);
+    const current = tables[body.tab].find(item => body.tab === 'App_Settings' ? item.key === row.key : item.id === row.id);
     if (current && body.tab === 'Labor_Logs') throw Error('Duplicate labor receipt');
     if (current) Object.assign(current, row);
     else tables[body.tab].push(row);
   }
   return { written: rows.length };
 }
-
 function fakeTransport(server, login) {
   return async (url, options) => {
     const target = new URL(url);
@@ -290,7 +261,6 @@ function checkBadges(rows) {
   assert(performance.now() - start < 16, 'Slow drawer patch');
   assert(badges.map(item => item.textContent).join() === '1,2,3,4,625', 'Wrong drawer badges');
 }
-
 async function checkMapZones(tables) {
   assert(await loadView(resolveRoute('#map-zones')) === mountView, 'Map route unavailable');
   const ids = new Set(areas.map(area => area.id));
@@ -313,7 +283,6 @@ async function checkMapZones(tables) {
   const zone = tables.Irrigation_Zones.find(row => row.id === 'IRR_01');
   assert(waterState(zone).unclipped && zone.notes.includes('CSV1A'), 'Camlock sync or notes lost');
 }
-
 async function checkSchedule(tables) {
   assert(await loadView(resolveRoute('#schedule')), 'Missing schedule view');
   const jobs = schedule(client.getSnapshot());
@@ -348,6 +317,38 @@ async function checkSchedule(tables) {
   await client.syncNow();
   assert.equal(conveyor(schedule(tables))[4].total, 0);
 }
+async function checkInventory(tables) {
+  assert(await loadView(resolveRoute('#inventory')), 'Missing inventory view');
+  assert(inventory.parReport(client.getSnapshot()).items.every(item => item.status === 'UNSET'));
+  const par = (stock, min) => inventory.evaluatePar({ on_hand_qty: stock, min_par_qty: min, allocated_21d_qty: 2 });
+  const unset = [null, undefined, '', ' '].flatMap(empty => [par(empty, 60), par(0, empty)]);
+  assert(unset.every(item => item.status === 'UNSET' && !item.orderQty));
+  assert.deepEqual([8, 7, 5, 0].map(q => par(q, 5).status), ['HOLD', 'WATCH', 'REORDER', 'REORDER']);
+  setCount('BLUE', 'Planted', 10);
+  const start = performance.now();
+  inventory.savePicking('BLUE', 1, 4);
+  assert(performance.now() - start < 8, 'Slow picking update');
+  inventory.moveLiners('BLUE', 0, 6);
+  inventory.moveLiners('BLUE', 1, 6);
+  expectError(() => inventory.moveLiners('BLUE', 2, 3), 'Set On Hand for #1 pots first.');
+  inventory.saveField('POT_1', 'on_hand_qty', 8);
+  inventory.saveField('POT_3', 'on_hand_qty', 4);
+  inventory.saveField('POT_1', 'min_par_qty', 5);
+  inventory.saveField('POT_1', 'unit_cost_usd', '2.50');
+  inventory.saveField(null, 'operating_balance_usd', 102);
+  inventory.saveField(null, 'minimum_cash_floor_usd', 100);
+  inventory.moveLiners('BLUE', 2, 3);
+  inventory.moveLiners('BLUE', 3, 2);
+  await client.syncNow();
+  const report = inventory.parReport(tables);
+  assert.deepEqual(inventory.linerCounts(tables, 'BLUE'), [0, 3, 1, 2, 0]);
+  assert.deepEqual(report.items.slice(0, 2).map(row => row.on_hand_qty), [5, 2]);
+  assert.deepEqual(report.orders.map(row => [row.id, row.orderQty, row.affordable]), [['POT_1', 1, false]]);
+  assert.match(inventory.shoppingList(report), /^#1 pots × 1 [^\n]+\n[^\n]+Short by \$0\.50/);
+  const berry = tables.Crop_Blocks.find(row => row.id === 'BLUE');
+  assert(inventory.harvestCounts(berry)[1] === 4 && counts(berry).at(-1) === 10, 'Crop tallies lost');
+  assert.equal(inventory.harvestCounts(berry, '2099-01-01')[1], 0);
+}
 
 async function checkClient() {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -355,7 +356,7 @@ async function checkClient() {
   const login = { username: 'bpston_collyge', passcode: crypto.randomUUID(), url: validateEndpoint() };
   const tables = Object.fromEntries(Object.keys(blueprint()).map(tab => [tab, []]));
   const server = { tables, rejectBatch: true, actions: [] };
-  Object.defineProperty(globalThis, 'localStorage', { value: fakeStorage(), configurable: true });
+  Object.defineProperty(globalThis, 'localStorage', { value: new TestStorage(), configurable: true });
   globalThis.fetch = fakeTransport(server, login);
   try {
     client.workOffline();
@@ -366,8 +367,7 @@ async function checkClient() {
     assert(countPlants(client.getSnapshot().Crop_Blocks).production === 6103, 'Counts lost after sync');
     await client.signIn(login);
     const duration = await checkQueue(server);
-    await checkMapZones(tables);
-    await checkSchedule(tables);
+    for (const verify of [checkMapZones, checkSchedule, checkInventory]) await verify(tables);
     await client.uploadPhotoToDrive({ folderKey: 'product', fileName: 'test.jpg', mimeType: 'image/jpeg', base64: '/9j/' });
     assert((await client.fetchPublicManual('TEST')).query === 'public_manual', 'Manual GET');
     assert((await client.fetchPublicCatalog()).query === 'public_catalog', 'Catalog GET');
