@@ -1,7 +1,7 @@
 const storefront = () => import('../views/storefront-view.js');
 
 export const workspaces = Object.freeze([
-  { id: 'map-zones', title: 'Map, Zones & Irrigation', icon: 'map',
+  { id: 'map-zones', title: 'Map, Zones & Irrigation', icon: 'map', refreshOnOpen: true,
     load: () => import('../views/map-zones-view.js') },
   { id: 'schedule', title: '5-Yr Planting & Field Schedule', icon: 'calendar',
     load: () => import('../views/schedule-view.js') },
@@ -16,7 +16,7 @@ export const workspaces = Object.freeze([
   { id: 'storefront', title: 'Online Store & Shipping', icon: 'store', load: storefront },
   { id: 'agronomy', title: 'Crops, Landscape & Agronomy', icon: 'sprout',
     load: () => import('../views/crop-agronomy-view.js') },
-  { id: 'ops-equipment', title: 'Equipment & Ops Log', icon: 'hammer',
+  { id: 'ops-equipment', title: 'Equipment & Ops Log', icon: 'hammer', refreshOnOpen: true,
     load: () => import('../views/ops-equipment-view.js') }
 ]);
 

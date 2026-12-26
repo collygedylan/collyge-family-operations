@@ -19,7 +19,7 @@ import { accounts, normalizeUsername, validateEndpoint } from '../src/core/famil
 import { blueprint, countPlants } from '../src/core/seed-blueprint-data.js';
 import * as client from '../src/core/cfo-data-client.js';
 import { mediaSources } from '../src/views/property-media-hub.js';
-import { geometry, translate, saveGeometry } from '../src/views/map-zone-editor.js';
+import { geometry, translateGeometry, saveGeometry } from '../src/views/map-zone-editor.js';
 import { appendService, serviceLogs, serviceSummary } from '../src/views/ops-equipment-view.js';
 import { areas, counts, progress, setCount, stages } from '../src/views/property-plan-svg.js';
 import { toggleWater, waterState } from '../src/views/irrigation-diagram-svg.js';
@@ -36,8 +36,7 @@ const contracts = [
 ];
 function checkKeypad() {
   assert.deepEqual([nextValue('1.2', '.'), nextValue('123', '⌫'), nextValue('', '.')], ['1.2', '12', '0.']);
-  const grid = new EventTarget();
-  const output = { value: '' };
+  const grid = new EventTarget(), output = { value: '' };
   bindKeys(grid, output);
   const down = Object.assign(new Event('pointerdown'), { isPrimary: true, button: 0 });
   const start = performance.now();
@@ -96,10 +95,8 @@ async function checkUpdates() {
   assert.equal(runningVersion, checkRelease());
   assert.deepEqual(quickTabs(workspaces).map(tab => tab.id), ['home', 'map-zones', 'agronomy', 'inventory']);
   assert.equal(quickTabs([])[2].id, 'schedule');
-  const actions = [];
-  const owned = 'collyge-family-operations-1.0.0';
-  let capturing = true;
-  let status;
+  const actions = [], owned = 'collyge-family-operations-1.0.0';
+  let capturing = true, status;
   const release = createVersionCheck(() => capturing, value => { status = value; });
   globalThis.location = { reload: () => actions.push('reload') };
   globalThis.caches = { keys: async () => [owned, 'unrelated'], delete: async name => actions.push(name) };
@@ -134,8 +131,7 @@ function checkFamilyPlan() {
   assert(accounts.every(account => account.role === 'FULL_APP_EQUAL'), 'Unequal permissions');
   assert(normalizeUsername('bpston_collyge') === 'boston_collyge', 'Missing Boston alias');
   expectError(() => normalizeUsername('unknown'), 'invalid_member');
-  expectError(() => validateEndpoint('https://example.invalid/exec'), 'invalid_endpoint');
-  expectError(() => validateEndpoint(validateEndpoint() + '?redirect=true'), 'invalid_endpoint');
+  for (const url of ['https://example.invalid/exec', validateEndpoint() + '?redirect=true']) expectError(() => validateEndpoint(url), 'invalid_endpoint');
   const { Crop_Blocks: blocks, Containers_Supplies: stock, Irrigation_Zones: water, ...rest } = blueprint();
   assert.deepEqual(['PRODUCTION', 'LANDSCAPE'].map(agro.quantity), [6103, 190]);
   assert(blocks.every(b => agro.plantGuide(b.id).reduce((n, p) => n + p.qty, 0) === b.quantity), 'Block allocation');
@@ -229,15 +225,18 @@ async function checkQueue(server) {
 }
 async function checkMapZones(tables) {
   assert(await loadView(resolveRoute('#map-zones')) === mountView, 'Map route unavailable');
-  const ids = new Set(areas.map(area => area.id));
-  assert(ids.size === 10 && tables.Zones.every(row => ids.has(row.id)), 'Missing map footprint');
+  assert(new Set(areas.map(a => a.id)).size === 10 && tables.Zones.every(z => areas.some(a => a.id === z.id)), 'Missing map footprint');
   expectError(() => setCount('DAD_EXCLUSION', 'Planted', 1), 'Invalid block or stage');
   expectError(() => setCount('TREES_N', 'Planted', 1251), 'Enter 0 to 1250');
   const start = performance.now();
   stages.forEach((stage, i) => setCount('TREES_N', stage, i === 4 ? 625 : i + 1));
   assert((performance.now() - start) / stages.length < 8, 'Slow field counter');
-  const moved = translate(geometry(tables), [36, -94]);
+  const base = geometry(tables), moved = translateGeometry(base, [36, -94]);
+  const shift = ([x, y]) => [x + (36 - base.center[0]), y + (-94 - base.center[1])];
+  for (const [id, ring] of Object.entries(base.polygons)) assert.deepEqual(moved.polygons[id], ring.map(shift));
+  assert.throws(() => translateGeometry(base, [91, 0]), /valid map center/);
   saveGeometry(moved, '');
+  assert.throws(() => saveGeometry(base, ''), /Saved boundaries changed/);
   const buttons = stages.map(() => ({ badge: {}, setAttribute() {}, querySelector() { return this.badge; } }));
   const fields = { progress: {}, select: { value: 'TREES_N' }, '[data-log]': {}, output: {}, '[data-variety]': {} };
   const dialog = { dataset: { stage: 'Planted' }, querySelector: key => fields[key], querySelectorAll: () => buttons };
@@ -249,8 +248,7 @@ async function checkMapZones(tables) {
   assert.deepEqual(['ZONE_1A', 'DAD_EXCLUSION'].map(id => progress(client.getSnapshot().Crop_Blocks, id)), [50, null]);
   toggleWater('IRR_01', 'running');
   expectError(() => toggleWater('IRR_02', 'running'), 'Mark North trees 1 idle first.');
-  toggleWater('IRR_01', 'running');
-  toggleWater('IRR_01', 'unclipped');
+  for (const mode of ['running', 'unclipped']) toggleWater('IRR_01', mode);
   expectError(() => toggleWater('IRR_01', 'running'), 'Mark idle before unclipping. Reconnect before running.');
   await client.syncNow();
   assert.deepEqual(geometry(tables), { ...moved, center: [36, -94] });
@@ -258,8 +256,7 @@ async function checkMapZones(tables) {
   assert(tables.Irrigation_Zones.some(z => z.id === 'IRR_01' && waterState(z).unclipped && z.notes.includes('CSV1A')), 'Camlock sync');
 }
 async function checkSchedule(tables) {
-  const jobs = schedule(client.getSnapshot());
-  const plan = conveyor(jobs);
+  const jobs = schedule(client.getSnapshot()), plan = conveyor(jobs);
   assert.deepEqual([new Set(jobs.map(job => job.row.id)).size, jobs.filter(job => job.propagation).length], [jobs.length, 10]);
   const jobsFor = (m, text) => jobs.filter(job => job.month === m && job.title.includes(text)).length;
   assert.deepEqual([jobsFor('November', '35–40 PSI'), jobsFor('June', 'Shear'), jobsFor('October', 'citrus')], [5, 10, 5]);
@@ -371,9 +368,13 @@ async function checkClient() {
   const feed = { type: 'feed', id: 'BLUE', date: '2025-05-01', member: accounts[1].username, product: 'Test', rate: '1 unit' };
   assert(agro.weekTask(agro.plantGuide(feed.id)[0], feed.date, []).due);
   agro.record(feed, accounts[0].username);
-  appendService({ id: 'tractor', kind: 'Service', user: accounts[0].username, notes: 'Auger', date: '2025-03-01', hours: 45, interval: 5 });
+  const photo = 'https://drive.google.com/file/d/photo/view';
+  appendService({ id: 'tractor', kind: 'Service', user: accounts[0].username, notes: 'Auger', date: '2025-03-01', hours: 45, interval: 5, days: 7 }, photo);
   await agro.syncAgronomy();
-  assert.equal(serviceSummary(serviceLogs(server.tables), '2025-03-01').target, 50);
+  const entries = serviceLogs(server.tables);
+  assert.partialDeepStrictEqual(serviceSummary(entries, '2025-03-01'), { target: 50, last: '2025-03-01', schedule: '2025-03-08', due: false });
+  assert(serviceSummary(entries, '2025-03-08').due && entries[0].photo === photo);
+  assert.deepEqual(mediaSources('blueprint', photo), ['https://drive.google.com/thumbnail?id=photo&sz=w2048', './assets/homestead-blueprint.jpg', './assets/homestead-blueprint.png']);
   const [applied, ...tests] = agro.readLogs(server.tables);
   assert.deepEqual(applied, { ...feed, user: accounts[0].username });
   assert(!agro.weekTask(agro.plantGuide(feed.id)[0], feed.date, [applied]).due);
@@ -381,8 +382,7 @@ async function checkClient() {
   const upload = folderKey => client.uploadPhotoToDrive({ folderKey, fileName: folderKey + '.jpg', mimeType: 'image/jpeg', base64: '/9j/' });
   await Promise.all(['product', 'Woodshop_SKUs', 'Zones', 'Schedule_Tasks'].map(upload));
   assert.deepEqual(mediaSources('vision', 'https://invalid.example/'), ['./assets/homestead-vision.jpg', './assets/homestead-vision.png']);
-  assert((await client.fetchPublicManual('TEST')).query === 'public_manual', 'Manual GET');
-  assert((await client.fetchPublicCatalog()).query === 'public_catalog', 'Catalog GET');
+  assert.deepEqual([(await client.fetchPublicManual('TEST')).query, (await client.fetchPublicCatalog()).query], ['public_manual', 'public_catalog']);
   client.signOut();
   assert(!client.getSnapshot(), 'Sign out retained active data');
   return duration;

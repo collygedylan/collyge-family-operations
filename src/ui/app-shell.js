@@ -32,6 +32,16 @@ function renderRelease({ live, message, busy, capturing, update }) {
   byId('update-now').disabled = byId('reload-version').disabled = busy || capturing;
 }
 
+async function refreshFamilyViews(route) {
+  if (route && !route.refreshOnOpen) return;
+  if (document.hidden || !navigator.onLine || !state.username || state.preview || state.syncing || state.cameraCaptureInFlight) return;
+  try {
+    await syncNow();
+  } catch (error) {
+    showSyncNote(syncMessage(error.message));
+  }
+}
+
 function wireRelease() {
   const sheet = byId('release-sheet');
   const observer = new ResizeObserver(([entry]) => {
@@ -53,7 +63,10 @@ function wireRelease() {
   };
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) release.refresh();
-    else release.check();
+    else {
+      release.check();
+      refreshFamilyViews(resolveRoute(location.hash));
+    }
   });
   release.check();
 }
@@ -226,7 +239,7 @@ async function mountRoute(route, signal) {
     if (signal.aborted) return;
     if (!mount) return showMessage(container, route, 'Ready in Next Build Batch');
     container.replaceChildren();
-    const ctx = { route, signal, openKeypad };
+    const ctx = { route, signal, openKeypad, refreshRelease: () => release.refresh() };
     if (!route.public) {
       ctx.state = state;
       const heading = document.createElement('h1');
@@ -244,6 +257,7 @@ function renderRoute() {
   active = new AbortController();
   const route = resolveRoute(location.hash);
   markRoute(route);
+  refreshFamilyViews(route);
   release.refresh();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   document.title = route ? route.title + ' · ' + APP_NAME : APP_NAME;

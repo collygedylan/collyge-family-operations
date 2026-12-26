@@ -116,16 +116,22 @@ function bindGestures(root, map) {
   };
   toggle.hidden = false;
   toggle.onclick = () => setActive(canvas.classList.contains('scroll-page'));
-  setActive(!window.matchMedia('(max-width: 640px), (pointer: coarse)').matches);
+  const mobile = window.matchMedia('(max-width: 640px), (pointer: coarse)').matches;
+  setActive(!mobile);
+  let previous;
+  return editing => {
+    if (editing) previous = map.dragging.enabled();
+    setActive(editing || previous);
+  };
 }
 
 function drawSatellite(state) {
   const L = window.L;
   const map = L.map(state.root.querySelector('[data-map]'), { maxZoom: 21, scrollWheelZoom: false }).setView(center, 17);
   state.map = map;
-  bindGestures(state.root, map);
+  const editGestures = bindGestures(state.root, map);
   state.editor = mountEditor(state.root.querySelector('[data-editor]'), {
-    map, L, root: state.root, session: state.ctx.state, openArea: state.openArea
+    map, L, editGestures, root: state.root, session: state.ctx.state, openArea: state.openArea
   });
   imagery(state, map, L);
 }
@@ -138,7 +144,11 @@ function fallback(state, message) {
 }
 
 async function showMap(state) {
-  if (state.map) return state.map.invalidateSize();
+  if (state.map) {
+    state.map.invalidateSize();
+    state.editor.refresh(getSnapshot());
+    return;
+  }
   if (!navigator.onLine) return fallback(state, 'Offline.');
   const message = state.root.querySelector('[data-message]');
   message.textContent = 'Loading satellite…';
@@ -201,7 +211,7 @@ function monitor(state, signal) {
       state.root.textContent = 'Open a family session to use the map.';
       return;
     }
-    state.editor?.refresh(snapshot);
+    if (state.active === 0) state.editor?.refresh(snapshot);
     state.refreshHub?.(snapshot);
     state.drawer.refresh(snapshot.Crop_Blocks);
     if (state.active === 1) patchPlan(state.plan, snapshot.Crop_Blocks);

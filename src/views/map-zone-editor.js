@@ -48,20 +48,25 @@ export function geometry(snapshot) {
   return validateGeometry({ center: [...center], polygons });
 }
 
-export function translate(shape, target) {
+export function translateGeometry(shape, target) {
   if (!point(target)) throw Error('Pan to a valid map center.');
-  const dy = target[0] - shape.center[0];
-  const dx = target[1] - shape.center[1];
+  const deltaLat = target[0] - shape.center[0];
+  const deltaLng = target[1] - shape.center[1];
   const polygons = {};
   for (const [id, ring] of Object.entries(shape.polygons)) {
-    polygons[id] = ring.map(([lat, lng]) => [lat + dy, lng + dx]);
+    polygons[id] = ring.map(([lat, lng]) => [lat + deltaLat, lng + deltaLng]);
   }
   return validateGeometry({ center: [...target], polygons });
 }
 
 const css = `
 .field-map .editor{padding:12px;border:1px solid #79272d;background:#1e1118;border-radius:14px;margin:10px 0}
-.field-map .editor .field-line > *{flex:1 1 125px;min-width:0}
+.field-map .editor .field-line > *{flex:1 1 122px;min-width:0;padding:8px;line-height:1.2}
+.field-map .editor .field-line{margin-bottom:0}
+.field-map .editor select{width:100%;min-width:0}
+.field-map .editor [data-action=save]{flex-basis:100%}
+.field-map [data-edit][aria-pressed=true]{background:#991b1b;border-color:#fb7185;color:white}
+.field-map [data-result]{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .field-map .editor .choices{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:10px}
 .field-map .corner span{display:grid;place-items:center;border:2px solid #f8fafc;border-radius:50%;width:32px;height:32px;
   background:#991b1b;color:#f8fafc;box-shadow:0 2px 8px #000a;font:700 15px system-ui;margin:6px}
@@ -74,15 +79,15 @@ function toolbar() {
   return `<style>${css}</style>
     <button data-edit aria-pressed="false">✏️ Edit Boundaries</button>
     <section class="editor" hidden>
-      <p>Pan the crosshair to The Place. Move the cluster, then drag numbered corners. GPS uses your phone’s current location.</p>
+      <p>Pan north to The Place. Center the crosshair, move all zones, then drag numbered corners.</p>
       <div class="choices">
-        <label>Zone<select data-zone></select></label>
-        <label>Corner<select data-corner></select></label>
+        <label class="cfo-field">Zone<select data-zone></select></label>
+        <label class="cfo-field">Corner<select data-corner></select></label>
       </div>
-      <div class="field-line"><button data-action="move">📍 Move All Zones to Map Center</button>
+      <div class="field-line"><button data-action="move">📍 Move All Zones Here</button>
         <button data-action="drop">📍 Drop Corner at My GPS</button></div>
-      <div class="field-line"><button class="primary" data-action="save">💾 Save to Google Sheets</button>
-        <button data-action="copy">📋 Copy Exact Coords JSON</button>
+      <div class="field-line"><button class="cfo-btn-primary" data-action="save">💾 Save Boundaries to Sheets</button>
+        <button data-action="copy">📋 Copy Coords JSON</button>
         <button data-action="discard">Discard changes</button></div>
       <textarea aria-label="Exact coordinates" rows="3" readonly hidden></textarea>
     </section>
@@ -170,7 +175,7 @@ function restore(state, snapshot) {
 
 function move(state) {
   const { lat, lng } = state.map.getCenter();
-  state.shape = translate(state.shape, [lat, lng]);
+  state.shape = translateGeometry(state.shape, [lat, lng]);
   state.dirty = true;
   draw(state);
   message(state, 'All zones moved. Review corners before saving.');
@@ -249,12 +254,23 @@ export function saveGeometry(shape, previous) {
 }
 
 async function save(state) {
+  if (!state.session?.preview && navigator.onLine) {
+    message(state, 'Checking saved boundaries…');
+    await syncNow();
+  }
+  if (state.disposed) return;
   state.raw = saveGeometry(state.shape, state.raw);
   state.dirty = false;
   if (state.session?.preview) return message(state, 'Saved in offline preview only.');
+  if (!navigator.onLine) return message(state, 'Saved on this device. Sync when back online.');
   message(state, 'Saved on this device. Syncing Sheets…');
-  await syncNow();
-  if (!state.disposed) message(state, 'Sheets sync complete. Sync the other phones to load these boundaries.');
+  try {
+    await syncNow();
+    if (state.session?.pending || state.session?.syncError) throw Error('Sync is pending.');
+    if (!state.disposed) message(state, 'Synced to Sheets. Reopen the map on other phones to refresh.');
+  } catch (error) {
+    message(state, 'Saved locally. Retry Sheets sync. ' + error.message);
+  }
 }
 
 async function copy(state) {
@@ -285,6 +301,7 @@ function toggle(state) {
   state.root.querySelector('[data-edit]').setAttribute('aria-pressed', String(state.editing));
   state.map.getContainer().classList.toggle('calibrating', state.editing);
   if (state.editing) state.stopTracking();
+  state.editGestures(state.editing);
   draw(state);
   const draft = state.editing ? 'Unsaved boundaries.' : 'Unsaved boundaries. Reopen the editor to save or discard.';
   message(state, state.dirty ? draft : '');
@@ -339,6 +356,7 @@ export function mountView(container, ctx) {
   const { svg, bounds } = satelliteMarkings();
   const snapshot = getSnapshot();
   const state = {
+    editGestures: ctx.editGestures,
     stopTracking: locator(ctx.root, ctx.map, ctx.L),
     map: ctx.map, L: ctx.L, openArea: ctx.openArea, session: ctx.session, root: container, polygons: new Map(), pins: [], editing: false, dirty: false,
     overlay: ctx.L.svgOverlay(svg, bounds, { interactive: false }), raw: rawGeometry(snapshot),

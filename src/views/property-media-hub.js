@@ -1,23 +1,24 @@
-import { getSnapshot, uploadPhotoToDrive, upsertRow } from '../core/cfo-data-client.js';
+import { getSnapshot, syncNow, uploadPhotoToDrive, upsertRow } from '../core/cfo-data-client.js';
 
 const key = 'property_media_json';
 const slots = {
-  vision: 'Aerial Property Vision Render',
+  vision: 'Aerial Property Vision Photo',
   blueprint: 'Master Site & Planting Blueprint',
   greenhouse: '30×84 Greenhouse',
-  woodshop: '32×30 Wood Shop',
+  woodshop: '32×30 East-Hill Wood Shop',
   stand: '52×58 Roadside Stand',
   pool: '64×32 Pool Hangout'
 };
 
 const css = `
 .property-hub{display:grid;gap:16px;margin-top:14px}
+.property-hub [data-slot]{min-width:0;gap:12px}
 .property-hub .media-grid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 .property-hub .media-grid.compare{grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}
 .property-hub .media-grid > div{overflow:auto}
-.property-hub .photo{width:100%;padding:0;overflow:hidden;cursor:zoom-in}
+.property-hub .photo{width:100%;padding:0;overflow:hidden;cursor:zoom-in;background:#09090b;border-radius:12px}
 .property-hub .photo img{display:block;width:100%;max-height:65vh;object-fit:contain}
-.property-hub .empty{padding:24px;background:var(--slate);border-radius:12px;text-align:center}
+.property-hub .empty{padding:24px;background:var(--slate);border-radius:12px;text-align:center;color:var(--text-muted)}
 .property-hub .buttons{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .property-hub .lightbox{width:100vw;height:100dvh;max-height:none;max-width:none;
   padding:0;border:none;border-radius:0;background:#09090b;overflow:hidden}
@@ -34,7 +35,10 @@ function media(snapshot) {
 }
 
 export function driveId(url) {
-  return /^https:\/\/drive\.google\.com\/file\/d\/([\w-]+)(?:[/?#]|$)/.exec(url)?.[1];
+  if (typeof url !== 'string' || !url.startsWith('https://drive.google.com/')) return;
+  const link = new URL(url);
+  const id = /^\/file\/d\/([\w-]+)(?:\/|$)/.exec(link.pathname)?.[1] ?? link.searchParams.get('id');
+  if (id && /^[\w-]+$/.test(id)) return id;
 }
 
 export function mediaSources(slot, pin) {
@@ -60,7 +64,7 @@ function loadPhoto(target, slot, pin, display) {
   image.onload = () => {
     if (target.dataset.sources !== source) return;
     target.replaceChildren(image);
-    display(true);
+    display(true, image.src.startsWith('https://drive.google.com/'));
   };
   function tryNext() {
     if (target.dataset.sources !== source || !urls.length) return;
@@ -84,6 +88,9 @@ export function renderVision(hero, snapshot) {
     if (barn) barn.style.visibility = visible ? 'hidden' : '';
     if (!visible) return;
     frame.firstChild.style.cssText = 'width:100%;height:100%;object-fit:cover;object-position:65% center';
+    const shade = document.createElement('div');
+    shade.style.cssText = 'position:absolute;inset:0;background:linear-gradient(110deg,#260811d9,#41071754 72%,#09090b55)';
+    frame.append(shade);
   });
 }
 
@@ -92,7 +99,7 @@ async function jpeg(file) {
   const start = performance.now();
   const image = await createImageBitmap(file);
   const canvas = document.createElement('canvas');
-  const scale = Math.min(1, 1920 / Math.max(image.width, image.height));
+  const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
   canvas.width = Math.max(1, Math.round(image.width * scale));
   canvas.height = Math.max(1, Math.round(image.height * scale));
   try {
@@ -118,10 +125,55 @@ function encodePhoto(blob) {
   });
 }
 
+function beginCapture(ctx) {
+  const { state, signal } = ctx;
+  if (state.cameraCaptureInFlight) throw Error('Finish the current photo first.');
+  state.cameraCaptureInFlight = true;
+  ctx.refreshRelease?.();
+  let active = true;
+  function finish() {
+    if (!active) return;
+    active = false;
+    signal?.removeEventListener('abort', finish);
+    state.cameraCaptureInFlight = false;
+    ctx.refreshRelease?.();
+  }
+  signal?.addEventListener('abort', finish, { once: true });
+  return finish;
+}
+
+export function bindPhotoPicker(input, ctx, status) {
+  let finish;
+  const release = () => {
+    finish?.();
+    finish = null;
+  };
+  input.addEventListener('cancel', release);
+  input.addEventListener('change', release);
+  input.onclick = event => {
+    try {
+      finish = beginCapture(ctx);
+    } catch (error) {
+      event.preventDefault();
+      status.textContent = error.message;
+    }
+  };
+}
+
 export async function uploadPhoto(file, folderKey, name, ctx) {
+  ctx.signal?.throwIfAborted();
+  const finish = beginCapture(ctx);
+  try {
+    return await sendPhoto(file, folderKey, name, ctx);
+  } finally {
+    if (!ctx.signal?.aborted) finish();
+  }
+}
+
+async function sendPhoto(file, folderKey, name, ctx) {
   const owner = ctx.state?.username;
   if (!owner || ctx.state.preview) throw Error('Sign in to upload a photo.');
-  const { blob, elapsed } = await jpeg(file);
+  const [{ blob, elapsed }] = await Promise.all([jpeg(file), syncNow()]);
   const base64 = await encodePhoto(blob);
   ctx.signal?.throwIfAborted();
   if (ctx.state.username !== owner) throw Error('Session changed. Select the photo again.');
@@ -196,18 +248,19 @@ function lightbox(dialog) {
 }
 
 function card(slot) {
-  const compare = slot === 'blueprint' ? '<button aria-pressed="false" data-compare>Compare with vector plan</button>' : '';
-  return `<article data-slot="${slot}">
+  const compare = slot === 'blueprint' ? '<button class="cfo-btn-secondary" aria-pressed="false" data-compare>Compare with interactive plan</button>' : '';
+  return `<article class="cfo-card" data-slot="${slot}">
     <h3>${slots[slot]}</h3>
     <div class="media-grid">
       <div>
         <button class="photo" type="button" hidden></button>
+        <small data-source></small>
         <p class="empty">No preview available. Pin an image or check Drive access.</p>
       </div>
       ${compare ? '<div data-vector hidden></div>' : ''}
     </div>
     <div class="buttons">
-      <button class="primary" data-upload>📷 Upload / Pin Photo or Blueprint</button>
+      <button class="cfo-btn-primary" data-upload>📷 Pin / Upload Photo or Blueprint</button>
       <input type="file" accept="image/*" hidden>
       ${compare}
       <a data-drive hidden target="_blank" rel="noopener noreferrer">Open original in Drive ↗</a>
@@ -223,7 +276,7 @@ function gallery() {
     <p>Tap an image to zoom. Pinning a new image replaces the displayed version and keeps the old file in Drive.</p>
     <div data-warning role="status"></div>
     ${card('vision')}${card('blueprint')}
-    <h2>Additional zone &amp; building blueprints</h2>${extra}
+    <h2>Building &amp; Zone Blueprints</h2>${extra}
     <dialog class="lightbox" aria-label="Full-screen property image">
       <div class="buttons"><button data-less aria-label="Zoom out">−</button>
         <button data-more aria-label="Zoom in">+</button><button data-dismiss>Close</button></div>
@@ -231,22 +284,32 @@ function gallery() {
     </dialog>`;
 }
 
+function patchSlot(article, pins) {
+  const slot = article.dataset.slot;
+  const link = article.querySelector('[data-drive]');
+  const id = driveId(pins[slot]);
+  link.hidden = !id;
+  if (id) link.href = 'https://drive.google.com/file/d/' + id + '/view';
+  const button = article.querySelector('.photo');
+  loadPhoto(button, slot, pins[slot], (visible, drive) => {
+    button.hidden = !visible;
+    article.querySelector('.empty').hidden = visible;
+    const fallback = id ? 'Showing the site image. Check access to the pinned Drive file.' : 'Site image';
+    article.querySelector('[data-source]').textContent = visible ? (drive ? 'Pinned in Drive' : fallback) : '';
+  });
+}
+
 function patchGallery(root, snapshot, ctx) {
   const warning = root.querySelector('[data-warning]');
+  let pins = {};
   try {
-    const pins = media(snapshot);
-    warning.textContent = '';
-    for (const article of root.querySelectorAll('[data-slot]')) {
-      const slot = article.dataset.slot;
-      const link = article.querySelector('[data-drive]');
-      link.hidden = !driveId(pins[slot]);
-      if (!link.hidden) link.href = pins[slot];
-      const button = article.querySelector('.photo');
-      loadPhoto(button, slot, pins[slot], visible => {
-        button.hidden = !visible;
-        article.querySelector('.empty').hidden = visible;
-      });
-    }
+    pins = media(snapshot);
+    warning.textContent = ctx.state.preview ? 'Sign in to pin photos to Drive.' : '';
+  } catch (error) {
+    warning.textContent = 'Could not read the pinned photos. ' + error.message;
+  }
+  try {
+    for (const article of root.querySelectorAll('[data-slot]')) patchSlot(article, pins);
     const vector = root.querySelector('[data-vector]');
     if (!vector.hidden && snapshot) ctx.renderPlan(vector, snapshot.Crop_Blocks);
   } catch (error) {
@@ -287,7 +350,8 @@ export function mountView(container, ctx) {
       file.value = '';
       file.click();
     };
-    file.onchange = () => upload(article, file.files[0], ctx);
+    bindPhotoPicker(file, ctx, article.querySelector('[role=status]'));
+    file.addEventListener('change', () => upload(article, file.files[0], ctx));
     const photo = article.querySelector('.photo');
     photo.onclick = () => show(photo.querySelector('img'));
   }

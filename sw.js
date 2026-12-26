@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'cfo-v12.26.26.03';
+const CACHE_VERSION = 'cfo-v12.26.26.04';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
