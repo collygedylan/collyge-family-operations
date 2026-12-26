@@ -241,3 +241,28 @@ button[aria-pressed=true], .cfo-btn-primary, .cfo-dashboard form button[type=sub
   from { transform: translateY(32px); opacity: .5; }
   to { transform: translateY(0); opacity: 1; }
 }
+.pool-shortcut { display:inline-flex;align-items:center;min-height:44px;margin-top:8px;color:#ffded1;font-weight:700;font-size:14px; }
+.pool-takeoff { display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:14px;line-height:1.5;overflow-wrap:anywhere; }
+.pool-takeoff .take-head,.pool-takeoff .take-ends { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px; }
+.pool-takeoff output,.take-head b,.take-phase summary b { color:#ffa1a5;font-variant-numeric:tabular-nums; }
+.pool-takeoff progress { width:100%;height:10px;accent-color:#ea3552; }
+.pool-takeoff :is(.take-calc,.take-phase) { background:#16161e;border:1px solid #39303b;border-radius:14px;padding:12px; }
+.pool-takeoff .take-calc,.pool-takeoff form { display:grid;grid-template-columns:minmax(0,1fr);gap:10px; }
+.pool-takeoff [data-fill] { grid-template-columns:repeat(2,minmax(0,1fr));margin:0;gap:6px; }
+.pool-takeoff [data-fill] dd { font-size:21px; }
+.pool-takeoff :is(input:not([type=checkbox]),button) { max-width:100%;min-width:0;white-space:normal; }
+.pool-takeoff .take-calc input { width:100%;accent-color:#e63a50; }
+.pool-takeoff small { color:var(--text-muted); }
+.pool-takeoff .take-phase summary { display:grid;grid-template-columns:minmax(0,1fr) auto;cursor:pointer;gap:4px; }
+.pool-takeoff .take-phase summary span { grid-column:1/-1;font-weight:700; }
+.pool-takeoff .take-phase summary b:before { content:'＋ '; }
+.pool-takeoff .take-phase[open] summary b:before { content:'− '; }
+.pool-takeoff .take-phase label { display:flex;gap:10px;padding:11px 0;align-items:center;border-top:1px solid #37333d; }
+.pool-takeoff .take-phase input { flex:0 0 21px;min-height:21px;accent-color:#d72d4c; }
+.pool-takeoff .take-phase label:has(:checked) span { color:#a5cabb;text-decoration:line-through; }
+.pool-takeoff [data-receipt]:not(:empty) { position:sticky;top:0;z-index:2;padding:9px;border-radius:9px;background:#42202d; }
+.zone-sheet:has([data-takeoff]:not([hidden])) { width:min(100%,910px); }
+.zone-sheet .pool-takeoff [data-receipt] { top:76px; }
+.zone-sheet [data-build] { margin-top:12px;white-space:normal; }
+.zone-sheet .pool-takeoff .cfo-grid-2 { grid-template-columns:minmax(0,1fr); }
+@media(min-width:920px){.zone-sheet .pool-takeoff .cfo-grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}}

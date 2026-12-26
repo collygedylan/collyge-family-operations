@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="840" viewBox="0 0 1400 840">
+<title>Westville · zone diagram</title>
+<defs><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#5d829c" opacity=".32"/></pattern>
+<pattern id="rows" width="16" height="32" patternUnits="userSpaceOnUse" patternTransform="rotate(25)"><circle cx="8" cy="8" r="5" fill="#648661" opacity=".38"/><circle cx="8" cy="24" r="6" fill="#63805c" opacity=".38"/></pattern></defs>
+<rect width="1400" height="840" fill="#142728"/><rect x="245" y="102" width="881" height="650" fill="url(#rows)"/>
+<g font-family="Consolas,monospace" font-weight="bold" fill="#eee8d7">
+<text x="42" y="62" font-size="30" letter-spacing="3">WESTVILLE   /   AERIAL ZONE DIAGRAM</text>
+<text x="1355" y="62" font-size="21" text-anchor="end">6,293 PLANTS   •   20 AREAS</text>
+<path d="M40 86H1360M40 767H1360" stroke="#82939e"/>
+<text x="40" y="808" font-size="20">S 4725 RD   /   2027–2031   •   PLANNING OUTLINES   •   NOT A SURVEY</text>
+<path d="M1040 139L1027 181L1040 173L1053 181Z"/><text x="1033" y="207" font-size="23">N</text>
+<polygon points="349,242 429,240 503,375 464,396 352,365" stroke="#50e2ac" stroke-width="2.5" fill="#50e2ac" fill-opacity="0.33" />
+<polygon points="346,126 367,124 429,240 349,242" stroke="#8ad7c3" stroke-width="2.5" fill="#8ad7c3" fill-opacity="0.33" />
+<polygon points="352,365 464,396 492,442 380,487 353,416" stroke="#cf98ff" stroke-width="2.5" fill="#cf98ff" fill-opacity="0.33" />
+<polygon points="464,396 529,414 511,451 492,442" stroke="#58deef" stroke-width="2.5" fill="#58deef" fill-opacity="0.33" />
+<polygon points="442,489 562,525 540,592 469,592 473,567 442,564 414,527" stroke="#ff8cb7" stroke-width="2.5" fill="#ff8cb7" fill-opacity="0.33" />
+<polygon points="373,558 433,570 429,623 368,613" stroke="#51d2ff" stroke-width="2.5" fill="#51d2ff" fill-opacity="0.33" />
+<polygon points="442,567 473,570 469,596 440,593" stroke="#f1c38c" stroke-width="2.5" fill="#f1c38c" fill-opacity="0.33" />
+<polygon points="521,457 542,466 532,483 511,473" stroke="#f1c38c" stroke-width="2.5" fill="#f1c38c" fill-opacity="0.33" />
+<polygon points="610,515 660,549 639,585 592,567" stroke="#ff535e" stroke-width="2.5" fill="#ff535e" fill-opacity="0.33" stroke-dasharray="8 4"/>
+<polygon points="719,538 796,574 739,656 674,623" stroke="#ffc15a" stroke-width="2.5" fill="#ffc15a" fill-opacity="0.33" />
+<polygon points="796,574 850,598 785,678 739,656" stroke="#69baff" stroke-width="2.5" fill="#69baff" fill-opacity="0.33" />
+<polygon points="850,598 933,635 856,699 785,678" stroke="#55dacb" stroke-width="2.5" fill="#55dacb" fill-opacity="0.33" />
+<polygon points="933,635 1015,669 930,712 856,699" stroke="#82adff" stroke-width="2.5" fill="#82adff" fill-opacity="0.33" />
+<polygon points="1015,669 1097,701 994,722 930,712" stroke="#71dabc" stroke-width="2.5" fill="#71dabc" fill-opacity="0.33" />
+<polygon points="387,133 395,130 562,444 615,493 726,517 793,548 790,556 724,526 610,503 554,450" stroke="#e0ee73" stroke-width="2.5" fill="#e0ee73" fill-opacity="0.33" />
+<polygon points="489,464 432,479 398,526 437,558 441,552 408,526 437,487 488,471" stroke="#e0ee73" stroke-width="2.5" fill="#e0ee73" fill-opacity="0.33" />
+<polygon points="365,550 411,558 410,566 373,558 368,611 360,609" stroke="#e0ee73" stroke-width="2.5" fill="#e0ee73" fill-opacity="0.33" />
+<polygon points="433,570 441,572 435,631 397,627 398,619 429,623" stroke="#e0ee73" stroke-width="2.5" fill="#e0ee73" fill-opacity="0.33" />
+<polygon points="522,430 530,432 527,440 519,438" stroke="#f1c38c" stroke-width="2.5" fill="#f1c38c" fill-opacity="0.33" />
+<polygon points="472,407 508,416 505,424 468,414" stroke="#f1c38c" stroke-width="2.5" fill="#f1c38c" fill-opacity="0.33" />
+<path d="M373,183L233 149" stroke="#8ad7c3" opacity=".7" fill="none"/><circle cx="373" cy="183" r="4" fill="#8ad7c3"/><text x="221" y="156" fill="#8ad7c3" font-size="19" text-anchor="end">28.CT-NW2 · 450</text>
+<path d="M419,324L233 213" stroke="#50e2ac" opacity=".7" fill="none"/><circle cx="419" cy="324" r="4" fill="#50e2ac"/><text x="221" y="220" fill="#50e2ac" font-size="19" text-anchor="end">27.CT-NW1 · 800</text>
+<path d="M408,421L233 277" stroke="#cf98ff" opacity=".7" fill="none"/><circle cx="408" cy="421" r="4" fill="#cf98ff"/><text x="221" y="284" fill="#cf98ff" font-size="19" text-anchor="end">27.BR-1B · 1,508</text>
+<path d="M488,415L233 341" stroke="#f1c38c" opacity=".7" fill="none"/><circle cx="488" cy="415" r="4" fill="#f1c38c"/><text x="221" y="348" fill="#f1c38c" font-size="19" text-anchor="end">27.PROP</text>
+<path d="M499,426L233 405" stroke="#58deef" opacity=".7" fill="none"/><circle cx="499" cy="426" r="4" fill="#58deef"/><text x="221" y="412" fill="#58deef" font-size="19" text-anchor="end">27.CIT-GH · 60</text>
+<path d="M441,508L233 469" stroke="#e0ee73" opacity=".7" fill="none"/><circle cx="441" cy="508" r="4" fill="#e0ee73"/><text x="221" y="476" fill="#e0ee73" font-size="19" text-anchor="end">27.LS-DRV · 54</text>
+<path d="M381,575L233 533" stroke="#e0ee73" opacity=".7" fill="none"/><circle cx="381" cy="575" r="4" fill="#e0ee73"/><text x="221" y="540" fill="#e0ee73" font-size="19" text-anchor="end">27.LS-HSE · 40</text>
+<path d="M401,591L233 597" stroke="#51d2ff" opacity=".7" fill="none"/><circle cx="401" cy="591" r="4" fill="#51d2ff"/><text x="221" y="604" fill="#51d2ff" font-size="19" text-anchor="end">27.PH-POOL</text>
+<path d="M422,607L233 661" stroke="#e0ee73" opacity=".7" fill="none"/><circle cx="422" cy="607" r="4" fill="#e0ee73"/><text x="221" y="668" fill="#e0ee73" font-size="19" text-anchor="end">27.LS-POOL · 40</text>
+<path d="M456,582L233 725" stroke="#f1c38c" opacity=".7" fill="none"/><circle cx="456" cy="582" r="4" fill="#f1c38c"/><text x="221" y="732" fill="#f1c38c" font-size="19" text-anchor="end">BLD-SHP</text>
+<path d="M616,430L1140 149" stroke="#e0ee73" opacity=".7" fill="none"/><circle cx="616" cy="430" r="4" fill="#e0ee73"/><text x="1152" y="156" fill="#e0ee73" font-size="19" text-anchor="start">27.LS-RD · 56</text>
+<path d="M525,435L1140 213" stroke="#f1c38c" opacity=".7" fill="none"/><circle cx="525" cy="435" r="4" fill="#f1c38c"/><text x="1152" y="220" fill="#f1c38c" font-size="19" text-anchor="start">BLD-WELL</text>
+<path d="M527,470L1140 277" stroke="#f1c38c" opacity=".7" fill="none"/><circle cx="527" cy="470" r="4" fill="#f1c38c"/><text x="1152" y="284" fill="#f1c38c" font-size="19" text-anchor="start">BLD-STD</text>
+<path d="M477,551L1140 341" stroke="#ff8cb7" opacity=".7" fill="none"/><circle cx="477" cy="551" r="4" fill="#ff8cb7"/><text x="1152" y="348" fill="#ff8cb7" font-size="19" text-anchor="start">27.CH-Z2 · 180</text>
+<path d="M625,554L1140 405" stroke="#ff535e" opacity=".7" fill="none"/><circle cx="625" cy="554" r="4" fill="#ff535e"/><text x="1152" y="412" fill="#ff535e" font-size="19" text-anchor="start">EX-DAD 472648</text>
+<path d="M732,598L1140 469" stroke="#ffc15a" opacity=".7" fill="none"/><circle cx="732" cy="598" r="4" fill="#ffc15a"/><text x="1152" y="476" fill="#ffc15a" font-size="19" text-anchor="start">28.OR-3A · 355</text>
+<path d="M793,627L1140 533" stroke="#69baff" opacity=".7" fill="none"/><circle cx="793" cy="627" r="4" fill="#69baff"/><text x="1152" y="540" fill="#69baff" font-size="19" text-anchor="start">28.CT-SE1 · 350</text>
+<path d="M856,653L1140 597" stroke="#55dacb" opacity=".7" fill="none"/><circle cx="856" cy="653" r="4" fill="#55dacb"/><text x="1152" y="604" fill="#55dacb" font-size="19" text-anchor="start">29.CT-SE2 · 800</text>
+<path d="M934,679L1140 661" stroke="#82adff" opacity=".7" fill="none"/><circle cx="934" cy="679" r="4" fill="#82adff"/><text x="1152" y="668" fill="#82adff" font-size="19" text-anchor="start">30.CT-SE3 · 800</text>
+<path d="M1009,701L1140 725" stroke="#71dabc" opacity=".7" fill="none"/><circle cx="1009" cy="701" r="4" fill="#71dabc"/><text x="1152" y="732" fill="#71dabc" font-size="19" text-anchor="start">31.CT-SE4 · 800</text>
+<path d="M1180 786v9h108v-9" stroke="white" fill="none" stroke-width="3"/><text x="1298" y="801" font-size="18">200 ft</text>
+</g></svg>

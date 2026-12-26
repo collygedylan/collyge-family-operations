@@ -1,7 +1,10 @@
-const CACHE_VERSION = 'cfo-v12.26.26.08';
+const CACHE_VERSION = 'cfo-v12.26.26.09';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
+  './assets/homestead-vision.jpg', './assets/pool-hangout-render.jpg', './assets/homestead-blueprint.jpg', './assets/google-earth-zones.jpg',
+  './assets/homestead-vision.svg', './assets/pool-hangout-render.svg', './assets/homestead-blueprint.svg', './assets/google-earth-zones.svg',
+  './src/core/pool-hangout-plan.js', './src/views/pool-hangout-panel.js',
   './index.html', './manifest.webmanifest', './version.json',
   './src/ui/theme-red-black.css', './src/ui/workspace-components.css', './src/ui/app-shell.js',
   './src/ui/mobile-nav.js', './src/ui/pwa-install-modal.js', './src/ui/fast-keypad.js', './src/ui/login-modal.js',
@@ -47,6 +50,7 @@ function shellKey(request) {
   const path = url.href.slice(scope.length);
   if (!path || path === 'index.html') return scope + 'index.html';
   if (path === 'manifest.webmanifest' || path === 'version.json') return url.href;
+  if (/^assets\/[\w-]+\.(svg|jpg)$/.test(path)) return url.href;
   if (/^src\/.+\.(css|js)$/.test(path)) return url.href;
 }
 

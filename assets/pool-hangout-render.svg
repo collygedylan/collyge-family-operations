@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="740" viewBox="0 0 1200 740">
+<title>27.PH-POOL · conceptual overhead arrangement</title>
+<defs>
+<pattern id="deck" width="50" height="25" patternUnits="userSpaceOnUse"><rect width="50" height="25" fill="#463933"/><path d="M0 0H50V25H0Z" fill="none" stroke="#624c3e"/></pattern>
+<pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#27313b"/></pattern>
+<pattern id="roof" width="12" height="20" patternUnits="userSpaceOnUse"><rect width="12" height="20" fill="#1a2029"/><path d="M1 0V20" stroke="#333c46" stroke-width="2"/></pattern>
+<radialGradient id="fire"><stop stop-color="#ffe483"/><stop offset=".25" stop-color="#ea733a"/><stop offset="1" stop-color="#6b3033" stop-opacity="0"/></radialGradient>
+<g id="bush"><circle r="21" fill="#305749" stroke="#afd19a"/><path d="M-19 0H19M0 -19V19M-13 -13L13 13M-13 13L13 -13" stroke="#95b278"/></g>
+</defs>
+<rect width="1200" height="740" fill="#101821"/><rect width="1200" height="740" fill="url(#grid)"/>
+<g font-family="Segoe UI, sans-serif" fill="#f3e2c6" font-weight="600" font-size="21">
+<text x="70" y="53" letter-spacing="4" fill="#f39f87">27.PH-POOL   /   TERRACE CONCEPT</text>
+<text x="1125" y="53" text-anchor="end" fill="#b4c4cd">WESTVILLE   •   01</text>
+<path d="M70 86H1130M70 670H1130" stroke="#65717c"/>
+<rect x="120" y="144" width="960" height="480" fill="url(#deck)" stroke="#d8aa77" stroke-width="12" rx="12"/>
+<path d="M120 122H1080M120 113V130M1080 113V130M89 144V624M79 144H100M79 624H100" stroke="#efd5ae" stroke-width="2"/>
+<text x="600" y="115" text-anchor="middle">64′</text><text x="75" y="385" text-anchor="end">32′</text>
+<rect x="153" y="172" width="630" height="240" fill="url(#roof)" stroke="#f8d7a0" stroke-width="3"/>
+<rect x="153" y="172" width="150" height="240" fill="#4e343e" stroke="#f8d7a0" stroke-width="3"/>
+<rect x="170" y="190" width="86" height="40" fill="#b8865e"/><rect x="196" y="226" width="37" height="31" rx="10" fill="#8c6260"/>
+<g text-anchor="middle"><text x="228" y="303">OFFICE</text><text x="228" y="333">10′ × 16′</text>
+<text x="540" y="284" font-size="29" fill="#fff">PAVILION</text><text x="540" y="322">42′ × 16′   /   INCL. OFFICE</text></g>
+<rect x="146" y="165" width="14" height="14" fill="#f3bd7f"/><rect x="303.5" y="165" width="14" height="14" fill="#f3bd7f"/><rect x="461" y="165" width="14" height="14" fill="#f3bd7f"/><rect x="618.5" y="165" width="14" height="14" fill="#f3bd7f"/><rect x="776" y="165" width="14" height="14" fill="#f3bd7f"/><rect x="146" y="405" width="14" height="14" fill="#f3bd7f"/><rect x="303.5" y="405" width="14" height="14" fill="#f3bd7f"/><rect x="461" y="405" width="14" height="14" fill="#f3bd7f"/><rect x="618.5" y="405" width="14" height="14" fill="#f3bd7f"/><rect x="776" y="405" width="14" height="14" fill="#f3bd7f"/>
+<rect x="153" y="451" width="600" height="136" rx="5" fill="#234b42" stroke="#95b278" stroke-width="2"/>
+<path d="M250 451V587M655 451V587" stroke="#f4ead8" stroke-dasharray="8 5" stroke-width="3"/>
+<path d="M175 501H235V537H175ZM670 501H730V537H670Z" fill="#cea06d"/>
+<circle cx="188" cy="519" r="6" fill="#251b20"/><circle cx="718" cy="519" r="6" fill="#251b20"/>
+<g text-anchor="middle"><text x="453" y="510">40′ CORNHOLE COURT</text><text x="453" y="543" fill="#a7d2bb">27′ FOUL TO FOUL</text></g>
+<circle cx="928" cy="301" r="100" fill="url(#fire)"/><circle cx="928" cy="301" r="41" stroke="#e6bc84" stroke-width="14" stroke-dasharray="20 3" fill="none"/>
+<rect x="-24" y="-105" width="48" height="37" rx="5" transform="translate(928 301) rotate(0)" fill="#a86b46" stroke="#e6b775"/><rect x="-24" y="-105" width="48" height="37" rx="5" transform="translate(928 301) rotate(60)" fill="#a86b46" stroke="#e6b775"/><rect x="-24" y="-105" width="48" height="37" rx="5" transform="translate(928 301) rotate(120)" fill="#a86b46" stroke="#e6b775"/><rect x="-24" y="-105" width="48" height="37" rx="5" transform="translate(928 301) rotate(180)" fill="#a86b46" stroke="#e6b775"/><rect x="-24" y="-105" width="48" height="37" rx="5" transform="translate(928 301) rotate(240)" fill="#a86b46" stroke="#e6b775"/><rect x="-24" y="-105" width="48" height="37" rx="5" transform="translate(928 301) rotate(300)" fill="#a86b46" stroke="#e6b775"/>
+<text x="928" y="444" text-anchor="middle">FIRE RING</text>
+<path d="M810 511Q852 459 905 491T1043 476V583H810Z" fill="#579a9f" stroke="#a6d5ca" stroke-width="3"/>
+<path d="M810 515Q852 463 905 495T1043 480" stroke="#b89574" fill="none" stroke-width="25" stroke-dasharray="32 5"/>
+<text x="928" y="559" text-anchor="middle" fill="#101821">WATERFALL</text>
+<use href="#bush" x="805" y="617"/><use href="#bush" x="844" y="630"/><use href="#bush" x="883" y="617"/><use href="#bush" x="922" y="630"/><use href="#bush" x="961" y="617"/><use href="#bush" x="1000" y="630"/><use href="#bush" x="1039" y="617"/><use href="#bush" x="1078" y="630"/>
+<path d="M355 617H545V662H355Z" fill="#26313c" stroke="#deb584"/><path d="M355 625H545M355 634H545M355 643H545M355 652H545" stroke="#deb584"/>
+<text x="70" y="710" fill="#b7c9ce">5 STEPS TO POOL   /   VERIFY FIELD DIMENSIONS &amp; CLEARANCES</text><text x="1125" y="710" text-anchor="end" fill="#ffc68e">27.LS-POOL  ·  40</text></g></svg>

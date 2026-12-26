@@ -1,13 +1,15 @@
+import { mountView as mountPool } from './pool-hangout-panel.js';
 import { getSnapshot, syncNow, uploadPhotoToDrive, upsertRow } from '../core/cfo-data-client.js';
 
 const key = 'property_media_json';
 const slots = {
   vision: 'Aerial Property Vision Photo',
+  pool: '27.PH-POOL · Pool Hangout',
   blueprint: 'Master Site & Planting Blueprint',
+  zones: 'Aerial Zone Map',
   greenhouse: '30×84 Greenhouse',
   woodshop: '32×30 East-Hill Wood Shop',
-  stand: '52×58 Roadside Stand',
-  pool: '64×32 Pool Hangout'
+  stand: '52×58 Roadside Stand'
 };
 
 const css = `
@@ -44,16 +46,20 @@ export function driveId(url) {
 export function mediaSources(slot, pin) {
   const id = driveId(pin);
   const urls = id ? ['https://drive.google.com/thumbnail?id=' + id + '&sz=w2048'] : [];
-  if (slot === 'vision' || slot === 'blueprint') {
-    const path = './assets/homestead-' + slot;
-    urls.push(path + '.jpg', path + '.png');
-  }
+  const file = { vision: 'homestead-vision', blueprint: 'homestead-blueprint', pool: 'pool-hangout-render', zones: 'google-earth-zones' }[slot];
+  if (file) urls.push('./assets/' + file + '.jpg', './assets/' + file + '.png');
   return urls;
 }
 
 function loadPhoto(target, slot, pin, display) {
   const urls = mediaSources(slot, pin);
   const source = JSON.stringify(urls);
+  const drawing = urls.find(url => url.endsWith('.jpg'));
+  if (drawing) urls.splice(urls.indexOf(drawing) + 1, 0, drawing.replace('.jpg', '.svg'));
+  const sketch = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 280"><rect width="600" height="280" fill="#131820"/>'
+    + '<path d="M40 213H560 M116 130L216 60L316 130V212H116V130L345 130L445 60L216 60 M445 60L515 130V212H316 M186 212V156H232V212 M368 157H463V188H368Z" fill="none" stroke="#deac88" stroke-width="3"/>'
+    + '<text x="300" y="255" text-anchor="middle" font-family="sans-serif" fill="#fbd4b4">' + slots[slot] + ' · concept</text></svg>';
+  urls.push('data:image/svg+xml,' + encodeURIComponent(sketch));
   if (target.dataset.sources === source) return;
   target.dataset.sources = source;
   target.replaceChildren();
@@ -89,7 +95,7 @@ export function renderVision(hero, snapshot) {
     if (!visible) return;
     frame.firstChild.style.cssText = 'width:100%;height:100%;object-fit:cover;object-position:65% center';
     const shade = document.createElement('div');
-    shade.style.cssText = 'position:absolute;inset:0;background:linear-gradient(110deg,#260811d9,#41071754 72%,#09090b55)';
+    shade.style.cssText = 'position:absolute;inset:0;background:linear-gradient(108deg,#3b0719e0,#74051b45 62%,#09090b14)';
     frame.append(shade);
   });
 }
@@ -240,6 +246,12 @@ function lightbox(dialog) {
   dialog.querySelector('[data-dismiss]').onclick = () => dialog.close();
   dialog.onclose = () => points.clear();
   return photo => {
+    image.onerror = () => {
+      image.removeAttribute('src');
+      dialog.close();
+      delete photo.parentElement.dataset.sources;
+      photo.closest('.property-hub').querySelector('[data-retry]').click();
+    };
     image.src = photo.src;
     image.alt = photo.alt;
     dialog.showModal();
@@ -260,7 +272,7 @@ function card(slot) {
       ${compare ? '<div data-vector hidden></div>' : ''}
     </div>
     <div class="buttons">
-      <button class="cfo-btn-primary" data-upload>📷 Pin / Upload Photo or Blueprint</button>
+      <button class="cfo-btn-primary" data-upload>📷 Upload / Replace Photo</button>
       <input type="file" accept="image/*" hidden>
       ${compare}
       <a data-drive hidden target="_blank" rel="noopener noreferrer">Open original in Drive ↗</a>
@@ -270,12 +282,13 @@ function card(slot) {
 }
 
 function gallery() {
-  const extra = Object.keys(slots).slice(2).map(card).join('');
+  const extra = Object.keys(slots).slice(4).map(card).join('');
   return `<style>${css}</style>
     <div class="buttons"><h2>Property vision &amp; master blueprints</h2><button data-retry>Reload images</button></div>
     <p>Tap an image to zoom. Pinning a new image replaces the displayed version and keeps the old file in Drive.</p>
     <div data-warning role="status"></div>
-    ${card('vision')}${card('blueprint')}
+    <details class="cfo-card"><summary>🏊 Open 27.PH-POOL Build Plan &amp; Takeoff</summary><div data-build-plan></div></details>
+    <div class="cfo-grid-2">${['vision','pool','blueprint','zones'].map(card).join('')}</div>
     <h2>Building &amp; Zone Blueprints</h2>${extra}
     <dialog class="lightbox" aria-label="Full-screen property image">
       <div class="buttons"><button data-less aria-label="Zoom out">−</button>
@@ -294,7 +307,7 @@ function patchSlot(article, pins) {
   loadPhoto(button, slot, pins[slot], (visible, drive) => {
     button.hidden = !visible;
     article.querySelector('.empty').hidden = visible;
-    const fallback = id ? 'Showing the site image. Check access to the pinned Drive file.' : 'Site image';
+    const fallback = id ? 'Concept shown. Check access to the pinned Drive file.' : 'Concept drawing · replace with a property photo';
     article.querySelector('[data-source]').textContent = visible ? (drive ? 'Pinned in Drive' : fallback) : '';
   });
 }
@@ -363,7 +376,11 @@ export function mountView(container, ctx) {
     vector.parentElement.classList.toggle('compare', !vector.hidden);
     patchGallery(root, getSnapshot(), ctx);
   };
-  const refresh = snapshot => patchGallery(root, snapshot, ctx);
+  const refreshPool = mountPool(root.querySelector('[data-build-plan]'), ctx);
+  const refresh = snapshot => {
+    refreshPool();
+    patchGallery(root, snapshot, ctx);
+  };
   refresh(getSnapshot());
   return refresh;
 }

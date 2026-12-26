@@ -1,6 +1,7 @@
 import { APP_NAME } from '../core/env-config.js';
 import { setOffline, state, summary } from '../core/state.js';
 import { accounts, getVaultPin, householdLogin, isHouseholdFinanceAuthorized } from '../core/family-auth.js';
+import { schedule } from '../engine/planting-schedule-engine.js';
 import { countPlants } from '../core/seed-blueprint-data.js';
 import { getSnapshot, restoreDevice, resumeQueue, subscribe, syncNow } from '../core/cfo-data-client.js';
 import { createLoginModal, syncMessage } from './login-modal.js';
@@ -141,7 +142,7 @@ function showPlan() {
     planSection('Crop blocks', tables.Crop_Blocks, row =>
       [row.zone_id, row.quantity, row.crop, row.variety].join(' · ')),
     planSection('Irrigation', tables.Irrigation_Zones, row => row.name + ' · ' + row.schedule),
-    planSection('2027–2031 schedule', tables.Schedule_Tasks, row => row.title),
+    planSection('2027–2031 schedule', schedule(tables), job => [job.year, job.badge, job.title].join(' · ')),
     planSection('Container and supply targets', tables.Containers_Supplies, row => row.name),
     planSection('Wood Shop', tables.Woodshop_SKUs, row => row.id + ' · ' + row.name)
   );
@@ -292,6 +293,14 @@ async function registerWorker() {
   }
 }
 
+function wirePool() {
+  const link = document.createElement('a');
+  link.href = '#map-zones/27.PH-POOL';
+  link.className = 'pool-shortcut';
+  link.textContent = '27.PH-POOL · Explore the terrace ↗';
+  home.querySelector('.hero').append(link);
+}
+
 function start() {
   const date = new Date();
   byId('today').dateTime = date.toISOString();
@@ -301,6 +310,7 @@ function start() {
   for (const button of document.querySelectorAll('.dismiss')) {
     button.onclick = () => button.closest('dialog').close();
   }
+  wirePool();
   wireInstaller(byId('install'), byId('installer'));
   wireSync();
   wireRelease();

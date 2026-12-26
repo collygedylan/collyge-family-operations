@@ -1,3 +1,4 @@
+import { mountView as mountPool } from './pool-hangout-panel.js';
 import { getSnapshot } from '../core/cfo-data-client.js';
 import { plantGuide, targetRange, timeline } from '../engine/agronomy-lifecycle-engine.js';
 import { nextValue } from '../ui/fast-keypad.js';
@@ -17,13 +18,15 @@ const css = `
 .zone-sheet [data-keys]{display:grid;gap:6px;margin:10px 0;grid-template-columns:repeat(3,minmax(0,1fr))}
 .zone-sheet [data-stages] button{display:grid;justify-content:stretch;gap:2px;font-size:13px;padding:10px 4px}
 .zone-sheet [data-stages] b{font-size:18px}
-.zone-sheet output{font-size:22px;font-weight:bold;min-width:3ch;text-align:center;flex:1;color:#ff8585}
+.zone-sheet [data-log] output{font-size:22px;font-weight:bold;min-width:3ch;text-align:center;flex:1;color:#ff8585}
 `;
 
 function drawer() {
   return `<style>${css}</style>
     <div class="zone-heading"><strong id="field-title"></strong><button class="cfo-btn-secondary" data-close>✕ Close</button></div>
     <p data-info></p><p data-capacity style="color:#ffb987"></p><button data-focus-block>Zoom to block</button>
+    <button class="cfo-btn-primary" data-build hidden>🏊 Open 27.PH-POOL Build Plan &amp; Takeoff</button>
+    <div data-takeoff hidden></div>
     <div class="cfo-card" data-log>
       <label class="cfo-field">Crop block<select></select></label><p data-variety></p>
       <progress class="cfo-progress-bar" aria-label="Planted / Target"></progress>
@@ -106,10 +109,13 @@ function blockLabel(area, row) {
 
 function openArea(dialog, id, selected) {
   const area = resolveZone(id).areas[0];
-  const rows = getSnapshot().Crop_Blocks.filter(row => area.quantity && row.zone_id === area.zoneId);
+  const rows = (getSnapshot()?.Crop_Blocks ?? []).filter(row => area.quantity && row.zone_id === area.zoneId);
   dialog.dataset.area = area.id;
+  dialog.querySelector('[data-build]').hidden = area.code !== '27.PH-POOL';
+  dialog.querySelector('[data-takeoff]').hidden = true;
   dialog.querySelector('strong').textContent = area.label;
-  dialog.querySelector('[data-info]').textContent = areaNotes(area);
+  dialog.querySelector('[data-info]').textContent = area.code === '27.PH-POOL'
+    ? '472620 farmhouse · oval pool, sunken terrace, waterfall and pavilion' : areaNotes(area);
   dialog.querySelector('[data-capacity]').textContent = capacityNote(area, getSnapshot());
   dialog.dataset.focus = area.code;
   dialog.querySelector('[data-log]').hidden = !rows.length;
@@ -166,14 +172,23 @@ export function mountView(container, ctx) {
   dialog.className = 'cfo-modal-dark zone-sheet';
   dialog.setAttribute('aria-labelledby', 'field-title');
   dialog.innerHTML = drawer();
+  const panel = dialog.querySelector('[data-takeoff]');
+  let refreshPool;
+  dialog.querySelector('[data-build]').onclick = event => {
+    event.currentTarget.hidden = true;
+    panel.hidden = false;
+    if (refreshPool) refreshPool();
+    else refreshPool = mountPool(panel, ctx);
+  };
   bindDrawer(dialog, ctx.focus);
   container.append(dialog);
   return {
     open(id, selected) {
-      if (getSnapshot()) openArea(dialog, id, selected);
+      if (getSnapshot() || id === '27.PH-POOL') openArea(dialog, id, selected);
       else ctx.message.textContent = 'Open a family session to view zone details.';
     },
     refresh(rows) {
+      if (dialog.open && !panel.hidden) refreshPool();
       if (dialog.open) patchDrawer(dialog, rows);
     },
     close: () => dialog.close()

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fillEstimate } from '../src/core/pool-hangout-plan.js';
 import * as agro from '../src/engine/agronomy-lifecycle-engine.js';
 import * as store from '../src/engine/store-shipping-engine.js';
 import * as tax from '../src/engine/finance-tax-engine.js';
@@ -132,6 +133,9 @@ async function checkUpdates() {
   assert.deepEqual(actions, [owned, 'reload']);
 }
 function checkFamilyPlan() {
+  assert.deepEqual(fillEstimate(), { area: 2048, compacted: 7168, loose: 8960, yards: 8960/27, select: 7680, selectYards: 7680/27, loads: 19, cap: 1230, tons: 64, reserve: 50 });
+  assert.deepEqual([1, 5].map(lift => fillEstimate(lift).loose), [2560, 12800]);
+  for (const invalid of [0.9, 5.1, NaN]) assert.throws(() => fillEstimate(invalid), /lift/);
   assert.deepEqual(accounts.map(a => a.username), ['dylan', 'clarissa', 'jeff', 'karen', 'boston'].map(name => name + '_collyge'));
   assert(accounts.every(account => account.role === 'FULL_APP_EQUAL'), 'Unequal permissions');
   assert.deepEqual([...accounts.map(a => a.username), 'bpston_collyge', 'unknown', null].filter(isHouseholdFinanceAuthorized), ['dylan_collyge', 'clarissa_collyge']);
@@ -149,8 +153,7 @@ function checkFamilyPlan() {
   }
   assert(Object.keys(rest).length === 8 && rest.Zones.length === 8, 'Missing blueprint tables or areas');
   assert.deepEqual([countPlants(blocks), plantTotals], [{ production: 6103, ornamental: 190 }, { trees: 4000, landscape: 190, all: 6293 }]);
-  const totals = rest.Zones.map(z => blocks.reduce((n, row) => row.zone_id === z.id ? n + row.quantity : n, 0));
-  assert.deepEqual(totals, [1250, 1508, 60, 180, 0, 355, 2750, 190], 'Zone counts');
+  assert.deepEqual(rest.Zones.map(z => blocks.reduce((n, row) => row.zone_id === z.id ? n + row.quantity : n, 0)), [1250, 1508, 60, 180, 0, 355, 2750, 190], 'Zone counts');
   assert(blocks.every(row => row.zone_id !== 'DAD_EXCLUSION'), 'Exclusion zone planted');
   assert(water.length === 12 && water.every((row, i) => row.schedule.startsWith('Sequential ' + (i + 1) + ' of 12')), 'Irrigation sequence');
   assert(stock.length === 8 && stock.every(r => r.quantity == null && r.par === (r.id === 'POT_20' ? 60 : null)), 'Initial stock / par');
@@ -265,8 +268,7 @@ async function checkSchedule(tables) {
   assert.deepEqual(jobs.filter(job => job.harvestJob).map(job => job.month + job.year), ['December2031']);
   assert.deepEqual(plan.map(line => [line.deck, line.target]), [[60, 800], [60, 1600], [42, 2400], [42, 3200], [42, 4000]]);
   assert(jobs.every(job => job.badge && job.blockCode && job.guide), 'Missing field placement');
-  const annual = plan.map(({ year }) => filterTasks(jobs, { year }).reduce((n, job) => n + job.trees, 0));
-  assert.deepEqual(annual, [800, 800, 800, 800, 800]);
+  assert.deepEqual(plan.map(({ year }) => filterTasks(jobs, { year }).reduce((n, job) => n + job.trees, 0)), [800, 800, 800, 800, 800]);
   const [tree] = filterTasks(jobs, { year: 2027, season: 'Spring', zone: 'ZONE_1A', status: 'Open' });
   updateTask(tree.row.id, 'check', 2);
   updateTask(tree.row.id, 'done');
@@ -283,8 +285,7 @@ async function checkSchedule(tables) {
 async function checkInventory(tables) {
   assert(inventory.parReport(client.getSnapshot()).items.every(item => item.status === 'UNSET'));
   const par = (stock, min) => inventory.evaluatePar({ on_hand_qty: stock, min_par_qty: min, allocated_21d_qty: 2 });
-  const unset = [null, undefined, '', ' '].flatMap(empty => [par(empty, 60), par(0, empty)]);
-  assert(unset.every(item => item.status === 'UNSET' && !item.orderQty));
+  for (const value of [null, undefined, '', ' ']) assert([par(value, 60), par(0, value)].every(item => item.status === 'UNSET' && !item.orderQty));
   assert.deepEqual([8, 7, 5, 0].map(q => par(q, 5).status), ['HOLD', 'WATCH', 'REORDER', 'REORDER']);
   setCount('BLUE', 'Planted', 10);
   const start = performance.now();
@@ -307,12 +308,11 @@ async function checkInventory(tables) {
 }
 async function checkWoodshop(tables) {
   const codes = tables.Woodshop_SKUs.map(row => row.id);
-  const fingerprints = [2415323688, 1120902284, 3554007983, 2591246030, 2237089702];
   for (const [i, sku] of codes.entries()) {
     const route = resolveRoute('#manual/' + sku);
     assert(route.public && route.sku === sku && await loadView(route) === reader, 'Public manual-reader route');
     assert(manualPdf(sku).startsWith('%PDF-1.4') && shop.designs[sku].steps.length >= 4);
-    assert.equal(crc32(Buffer.from(manualMatrix(sku).flat())), fingerprints[i], 'Version 5-L QR ' + sku);
+    assert.equal(crc32(Buffer.from(manualMatrix(sku).flat())), [2415323688, 1120902284, 3554007983, 2591246030, 2237089702][i], 'Version 5-L QR ' + sku);
   }
   const input = { price: 100, lumber: 20, hardware: 5, carton: 2, minutes: 30, parcel: [24, 12, 6, 10] };
   assert.deepEqual(shop.unitMargin(input), { cogs: 2700, fee: 320, net: 6980, perHour: 13960, percent: 69.8 });
