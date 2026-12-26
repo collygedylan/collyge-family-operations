@@ -1,0 +1,233 @@
+import { blockCodeOf, ownerResolver, readFarmSetting } from '../core/block-owner-resolver.js';
+import { shop } from '../core/seed-schedule-and-shop.js';
+import { plants } from './agronomy-lifecycle-engine.js';
+import { harvestCounts } from './inventory-par-engine.js';
+import { openOrders } from './store-shipping-engine.js';
+import { designs, shopData } from './woodshop-bom-engine.js';
+import { counts } from '../views/property-plan-svg.js';
+
+export const evaluationKey = 'canonical_evals_json';
+const upper = value => String(value ?? '').trim().toUpperCase();
+const byItem = new Map(plants.map(p => [p.id, p]));
+const byBlock = new Map(plants.map(p => [p.blockCode, plants.filter(q => q.blockCode === p.blockCode)]));
+const skuIds = new Set(shop.map(row => row.id));
+const day = 86400000;
+
+function identity(input) {
+  const [item, block, lot] = typeof input === 'string' ? input.split(/[:|/]+/) : [];
+  let itemCode = upper(item ?? input.itemCode ?? input.item_code ?? input.id);
+  let blockCode = blockCodeOf(block ?? input.blockCode ?? input.block_code);
+  const lotCode = blockCodeOf(lot ?? input.lotCode ?? input.lot_code);
+  if (!blockCode && byBlock.has(blockCodeOf(itemCode))) blockCode = blockCodeOf(itemCode);
+  const single = byBlock.get(blockCode);
+  if (single?.length === 1 && (!itemCode || blockCodeOf(itemCode) === blockCode || single[0].area.blockId === itemCode)) {
+    itemCode = single[0].id;
+  }
+  const plant = byItem.get(itemCode);
+  if (plant && (!blockCode || blockCode === plant.zoneId || blockCode === plant.area.code)) blockCode = plant.blockCode;
+  if (!blockCode && skuIds.has(itemCode)) blockCode = 'BLD-SHP';
+  return { itemCode, blockCode, lotCode };
+}
+
+const pairKey = key => key.itemCode + '|' + key.blockCode;
+export const farmKey = key => pairKey(key) + '|' + key.lotCode;
+
+function evaluationRows(tables) {
+  const records = readFarmSetting(tables, evaluationKey, {});
+  if (Array.isArray(records)) return records;
+  return Object.entries(records).map(([id, row]) => {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) throw Error('Invalid evaluation.');
+    return { ...identity(id), ...row };
+  });
+}
+
+export function evaluations(tables) {
+  const result = new Map();
+  for (const record of evaluationRows(tables)) {
+    const key = identity(record);
+    if (!key.itemCode || !key.blockCode) throw Error('Invalid evaluation key.');
+    const id = farmKey(key);
+    const previous = result.get(id);
+    if (!previous || (previous.updatedAt ?? '') <= (record.updatedAt ?? '')) {
+      result.set(id, { ...previous, ...record, ...key });
+    }
+  }
+  return result;
+}
+
+function ensure(groups, key) {
+  const id = pairKey(key);
+  if (!groups.has(id)) groups.set(id, { ...key, lots: new Set(), crops: [], logs: [], evals: new Map() });
+  const group = groups.get(id);
+  if (key.lotCode) group.lots.add(key.lotCode);
+  return group;
+}
+
+function collect(tables) {
+  const groups = new Map();
+  for (const plant of plants) ensure(groups, identity(plant)).plant = plant;
+  for (const sku of [...shop, ...(tables.Woodshop_SKUs ?? [])]) {
+    const key = identity({ ...sku, blockCode: 'BLD-SHP' });
+    ensure(groups, key).sku = sku;
+  }
+  for (const crop of tables.Crop_Blocks ?? []) {
+    const key = identity(crop);
+    if (!key.blockCode || !key.itemCode || crop.zone_id === 'DAD_EXCLUSION') continue;
+    ensure(groups, key).crops.push(crop);
+  }
+  for (const row of evaluations(tables).values()) ensure(groups, row).evals.set(row.lotCode, row);
+  const logs = readFarmSetting(tables, 'agronomy_logs_json', []);
+  if (!Array.isArray(logs)) throw Error('Invalid agronomy logs.');
+  for (const log of logs) {
+    const key = identity(log);
+    if (key.itemCode && key.blockCode) ensure(groups, key).logs.push(log);
+  }
+  return [...groups.values()];
+}
+
+function groupRows(group, tables) {
+  const { plant, crops, sku, lots } = group;
+  const sharedId = plant?.area.blockId;
+  const counter = sharedId && tables.Crop_Blocks?.find(row => row.id === sharedId && !identity(row).blockCode);
+  const keys = lots.size ? [...lots] : [''];
+  const shared = counter ?? (keys.length > 1 ? crops.find(crop => crop.id && !identity(crop).lotCode) : undefined);
+  const rows = keys.map(lotCode => {
+    const belongs = row => identity(row).lotCode === lotCode || (keys.length === 1 && !identity(row).lotCode);
+    const sources = crops.filter(belongs);
+    const logs = group.logs.filter(belongs).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const evaluation = { ...group.evals.get(''), ...group.evals.get(lotCode) };
+    if (keys.length > 1 && group.evals.get(lotCode)?.plantedQty == null) delete evaluation.plantedQty;
+    const live = Object.assign({}, sku, ...sources);
+    const key = { itemCode: group.itemCode, blockCode: group.blockCode, lotCode };
+    return { key, plant, sku, logs, sources, shared, live, evaluation };
+  });
+  // A catalog plan belongs to the pair once. Explicit lot targets take their share first.
+  const planned = plant?.qty ?? sku?.targetQty ?? sku?.target_qty;
+  let remaining = planned;
+  for (const row of rows) {
+    const qty = row.live.targetQty ?? row.live.target_qty ?? row.evaluation.targetQty ?? row.live.quantity;
+    row.targetQty = qty == null ? null : Math.min(Number(qty), remaining ?? Infinity);
+    if (remaining != null) remaining -= row.targetQty ?? 0;
+  }
+  for (const row of rows) {
+    if (rows.length === 1 && planned != null) row.targetQty = Number(planned);
+    if (row.targetQty != null) continue;
+    row.targetQty = Math.max(0, remaining ?? 0);
+    remaining = 0;
+  }
+  return rows;
+}
+
+function quantities(row, orders) {
+  const { key, live, sku, evaluation, logs } = row;
+  const recorded = logs.find(log => log.type === 'plant');
+  const onHand = sku && Object.hasOwn(designs, sku.id) ? shopData(sku).on_hand_finished_qty : 0;
+  const field = live.status?.includes('[Field:') ? counts(live).at(-1) : undefined;
+  const planted = sku ? live.on_hand_finished_qty ?? live.plantedQty ?? onHand
+    : field ?? evaluation.plantedQty ?? live.plantedQty ?? live.planted_qty ?? recorded?.plantedQty ?? recorded?.qty ?? 0;
+  const plantedQty = Number(planted);
+  const stand = evaluation.standQty ?? live.standQty ?? live.standReservedQty ?? harvestCounts(live)[2];
+  const standReservedQty = Number(stand) + orders;
+  const reservedQty = Number(evaluation.reservedQty ?? live.reservedQty ?? live.reserved_qty ?? standReservedQty);
+  const matchPct = Number(evaluation.matchPct ?? live.matchPct ?? live.match_pct ?? 0);
+  const readyMatchQty = Math.round((matchPct / 100) * plantedQty);
+  return { ...key, plantedQty, standReservedQty, reservedQty, availableQty: plantedQty - reservedQty, matchPct, readyMatchQty };
+}
+
+function soil(row) {
+  const { plant, evaluation, logs, live } = row;
+  const log = logs.find(entry => entry.type === 'ph');
+  const revised = Object.hasOwn(evaluation, 'soilPh') && (!log || (evaluation.soilTestedAt ?? evaluation.updatedAt) >= log.date);
+  const reading = revised ? evaluation.soilPh : log?.ph ?? live.soilPh ?? live.soil_ph;
+  const soilPh = String(reading ?? '').trim() && Number.isFinite(Number(reading)) ? Number(reading) : null;
+  const { phMin, phMax } = plant ?? live;
+  if (soilPh == null || phMin == null || phMax == null) return { soilPh, phStatus: 'UNSET' };
+  const phStatus = soilPh < phMin ? 'LOW_ADD_LIME' : soilPh > phMax ? 'HIGH_ADD_SULFUR' : 'IN_RANGE';
+  return { soilPh, phStatus };
+}
+
+function evidence(row, ready, now) {
+  const photos = new Map();
+  for (const source of [row.sku, ...row.sources, ...row.logs, row.evaluation].filter(Boolean)) {
+    const single = source.photo_url ? [{ url: source.photo_url, uploadedAt: source.uploadedAt ?? source.date }] : [];
+    for (const photo of [...single, ...(source.photos ?? [])]) {
+      const entry = typeof photo === 'string' ? { url: photo } : photo;
+      const url = entry.url ?? entry.driveUrl;
+      if (!url) continue;
+      const uploadedAt = entry.uploadedAt ?? null;
+      const time = Date.parse(uploadedAt);
+      const freshnessExpired = ready <= 0 || !Number.isFinite(time) || now - time > 14 * day;
+      photos.set(url, { ...entry, url, uploadedAt, freshnessExpired });
+    }
+  }
+  return [...photos.values()];
+}
+
+function hydrate(row, context) {
+  const { key, plant, live, evaluation, shared, sources, targetQty } = row;
+  const metrics = quantities(row, context.orders.get(farmKey(key)) ?? 0);
+  const photos = evidence(row, metrics.readyMatchQty, context.now);
+  const evalOwner = context.owner(key.itemCode, key.blockCode);
+  const completedLock = evaluation.completedLock ?? live.completedLock ?? { locked: false, lockedBy: null, lockedAt: null };
+  return {
+    ...metrics, ...soil(row), targetQty, name: plant?.name ?? live.name ?? live.crop ?? key.itemCode,
+    category: plant?.category ?? (row.sku ? 'WOODSHOP' : 'PRODUCTION'),
+    spec: evaluation.spec ?? live.spec ?? '', avNote: evaluation.avNote ?? live.avNote ?? '',
+    photos, freshnessExpired: !photos.some(p => !p.freshnessExpired), evalOwner, ownerUsername: evalOwner.ownerUsername,
+    completedLock, status: completedLock.locked ? '✅ COMPLETED' : 'OPEN',
+    cropIds: [...new Set(sources.map(crop => crop.id).filter(Boolean))],
+    sharedId: shared?.id, plantedOn: row.logs.find(log => log.type === 'plant')?.date ?? live.planted_on ?? null
+  };
+}
+
+function orderCounts(tables, rows) {
+  const totals = new Map();
+  if (!tables.Store_Orders?.length) return totals;
+  for (const { row, info } of openOrders(tables)) {
+    const key = identity({ ...info, ...row, itemCode: info.itemCode ?? row.itemCode ?? row.sku_id });
+    const match = select(rows, key);
+    if (!match) continue;
+    const id = farmKey(match);
+    totals.set(id, (totals.get(id) ?? 0) + Number(row.quantity));
+  }
+  return totals;
+}
+
+function select(rows, key) {
+  const matches = rows.filter(row => row.itemCode === key.itemCode && (!key.blockCode || key.blockCode === row.blockCode));
+  if (matches.length > 1 && !key.blockCode) return null;
+  return matches.find(row => row.lotCode === key.lotCode) ?? matches.find(row => !row.lotCode)
+    ?? (matches.length === 1 && !key.lotCode ? matches[0] : null);
+}
+
+// Shared field counters predate lot-level counts. Never claim the same plants for several lots.
+function reconcileCounters(rows, tables) {
+  const assigned = new Map();
+  for (const row of rows) {
+    if (row.sharedId) assigned.set(row.sharedId, (assigned.get(row.sharedId) ?? 0) + row.plantedQty);
+  }
+  for (const row of rows) {
+    if (!row.sharedId) continue;
+    const total = tables.Crop_Blocks.find(crop => crop.id === row.sharedId);
+    row.sharedPlantedQty = counts(total).at(-1);
+    row.sharedUnallocatedQty = Math.max(0, row.sharedPlantedQty - assigned.get(row.sharedId));
+  }
+}
+
+export function listCanonicalFarmRows(state, filter = {}) {
+  const tables = state?.tables ?? state ?? {};
+  const rows = collect(tables).flatMap(group => groupRows(group, tables));
+  const orders = orderCounts(tables, rows.map(row => row.key));
+  const context = { owner: ownerResolver(tables), now: Date.now(), orders };
+  const all = rows.map(row => hydrate(row, context));
+  reconcileCounters(all, tables);
+  if (typeof filter === 'function') return all.filter(filter);
+  const key = typeof filter === 'string' ? { blockCode: blockCodeOf(filter) } : identity(filter);
+  if (!filter.itemCode && !filter.item_code && !filter.id) key.itemCode = '';
+  return all.filter(row => (!key.itemCode || key.itemCode === row.itemCode) && (!key.blockCode || key.blockCode === row.blockCode)
+    && (!key.lotCode || !row.lotCode || key.lotCode === row.lotCode) && (!filter.category || filter.category === row.category));
+}
+
+export function resolveCanonicalFarmRow(key, state) {
+  return select(listCanonicalFarmRows(state), identity(key));
+}
