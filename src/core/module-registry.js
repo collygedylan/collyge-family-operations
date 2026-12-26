@@ -25,6 +25,8 @@ export const workspaces = Object.freeze([
     load: () => import('../views/crop-agronomy-view.js') },
   { id: 'ops-equipment', title: 'Equipment & Ops Log', icon: 'hammer', refreshOnOpen: true,
     load: () => import('../views/ops-equipment-view.js') },
+  { id: 'materials-bom', title: 'Materials, Solar, Irrigation & Holidays BOM', icon: 'basket',
+    load: () => import('../views/materials-bom-view.js') },
   { id: 'farm-photos', title: '📸 Farm Photos', icon: 'map', refreshOnOpen: true,
     load: () => import('../views/farm-photos-view.js') }
 ]);

@@ -40,7 +40,7 @@ const contracts = [['map-zones', 'map-zones', 'Map, Zones & Irrigation'], ['sche
   ['inventory', 'inventory-containers', 'Picking & Container Par'], ['woodshop', 'woodshop', 'Wood Shop & QR Manuals'],
   ['labor', 'labor', 'Family Labor Tracker'], ['finance', 'finance-tax', 'Cash Guard & Tax Vault'],
   ['storefront', 'storefront', 'Online Store & Shipping'], ['agronomy', 'crop-agronomy', 'Crops, Landscape & Agronomy'],
-  ['ops-equipment', 'ops-equipment', 'Equipment & Ops Log'], ['farm-photos', 'farm-photos', '📸 Farm Photos']];
+  ['ops-equipment', 'ops-equipment', 'Equipment & Ops Log'], ['materials-bom', 'materials-bom', 'Materials, Solar, Irrigation & Holidays BOM'], ['farm-photos', 'farm-photos', '📸 Farm Photos']];
 function checkKeypad() {
   assert.deepEqual([nextValue('1.2', '.'), nextValue('123', '⌫'), nextValue('', '.')], ['1.2', '12', '0.']);
   const grid = new EventTarget(), output = { value: '' };

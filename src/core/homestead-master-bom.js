@@ -1,0 +1,158 @@
+import { getSnapshot, upsertRow } from './cfo-data-client.js';
+import { state } from './state.js';
+import { holidayDecor } from './holiday-decor-catalog.js';
+
+export const progressKey = 'master_bom_progress_json';
+export const systems = {
+  FENCE_GATE: ['Fence & 24′ Gate', '1,520 LF · S 4725 Rd', '630 LF North Wedge + 230 LF Dad’s 472648 frontage + 660 LF SE Wave-2 pasture. Four matte-black rails on both sides of the gate.'],
+  SOLAR_LIGHTING: ['Solar & Lights', '11 panels · 5 micro-stations', '2,000 W lighting array plus the 50 W gate panel. Six 12.8V batteries store 7.68 kWh nominal.'],
+  YARD_IRRIGATION: ['Yard Irrigation', '46 core heads · 58 with Dad’s', 'Well House · 10–12 GPM. Run sequential zones with four rotors each. Quantities include the optional 472648 extension.'],
+  WHITE_BLACK_EXTERIORS: ['White/Black Roofs', 'Six buildings & greenhouse', 'Quote each exterior package against field measurements. Greenhouse film is separate.'],
+  HOLIDAYS: ['All-8-Holidays', 'Eight holiday sets', '1,520 LF frontage · 196 posts · 49 stations at every fourth post · 24 ft gate · 430 LF drive.']
+};
+
+function section(system, phaseStage, rows) {
+  return rows.map(([id, name, qtyNeeded, unit, specNote, includedIn]) => Object.freeze({
+    id, system, phaseStage, name, qtyNeeded, unit, estUnitCost: includedIn ? 0 : null, specNote, includedIn
+  }));
+}
+
+const buildings = [
+  ['house', '472620 Farmhouse & Carport'], ['pool', 'Pool House'], ['shop', '32×30 Wood Shop'],
+  ['well', 'Well House'], ['shed', '3-Bay Implement Shed'], ['pavilion', '42×16 Pool Pavilion']
+];
+
+function exterior([id, name]) {
+  return section('WHITE_BLACK_EXTERIORS', name, [
+    [id + '-paint', 'White exterior finish', 1, 'package', 'Crisp white siding / exterior brick paint'],
+    [id + '-roof', 'Matte-black metal roof', 1, 'package', '26-ga roofing']
+  ]);
+}
+
+export const items = Object.freeze([
+  ...section('FENCE_GATE', 'Road frontage & backyard', [
+    ['posts', '6×6 × 8′ PT fence posts', 208, 'posts', '8 ft O.C. · 30″–36″ deep'],
+    ['pool-posts', '6×6 × 8′ PT pool posts', 20, 'posts', 'Backyard extension'],
+    ['rails', '2×6 × 16′ PT rails', 412, 'rails', 'Four rails · S 4725 Rd'],
+    ['pool-rails', '2×6 × 16′ PT pool rails', 38, 'rails', 'Backyard extension'],
+    ['screws', 'Coated structural screws', 3000, 'screws', '3½″ · rails to posts'],
+    ['gravel', '#57 gravel', 200, 'bags', 'Post bases'],
+    ['concrete', 'Concrete', 40, 'bags', '80 lb bags'],
+    ['stain', 'Matte-black penetrating oil stain', 60, 'gal', '1,520 LF road + 270 LF backyard']
+  ]),
+  ...section('FENCE_GATE', '24 ft dual entrance', [
+    ['hinges', 'Gate hinge posts', 2, 'posts', 'Heavy 6×6 × 10′ or 4″ × 4″ steel · 42″–48″ concrete set'],
+    ['gate', 'Estate swing gate', 1, 'set', 'Two 12 ft leaves · black powder coat'],
+    ['opener', 'Dual-arm solar opener', 1, 'kit', '50 W panel · 50 Ah 12V battery · gooseneck keypad and exit wand']
+  ]),
+  ...section('SOLAR_LIGHTING', 'Off-grid 12V power', [
+    ['array', '200 W monocrystalline panels', 10, 'panels', 'Two per station · 2,000 W total'],
+    ['gate-panel', '50 W gate panel', 1, 'panel', 'Included in the dual-arm opener kit', 'opener'],
+    ['battery', 'Low-temperature LiFePO4 batteries', 6, 'batteries', '12.8V · 100 Ah each'],
+    ['mppt', 'MPPT dusk-timer controllers', 5, 'units', 'NEMA-4X · one per station'],
+    ['cable', 'Burial low-voltage wire', 2500, 'LF', '12/2 cable']
+  ]),
+  ...section('SOLAR_LIGHTING', 'Year-round & Christmas lighting', [
+    ['caps', 'Solar LED post caps', 196, 'lights', 'Matte-black · 6×6 posts'],
+    ['bollards', 'Matte-black bollards', 44, 'lights', '12V · 3 W · both sides of 430 LF S-curve'],
+    ['uplights', 'Gate uplights', 4, 'lights', '12V · dual gate'],
+    ['rgbw', 'Smart RGBW under-eave track', 450, 'LF', '12V / 24V · House 210′ · Shop 120′ · Pavilion / Pool House 120′'],
+    ['bistro', 'S14 bistro strings', 4, 'strings', '12V · 48 ft each · pool'],
+    ['torches', 'Matte-black tiki torches', 10, 'torches', 'Pool terrace · same set as the pool takeoff'],
+    ['waterfall', 'Waterfall lights', 3, 'lights', 'Pool terrace']
+  ]),
+  ...section('YARD_IRRIGATION', 'Heads & connections', [
+    ['rotors', '4″ gear-drive rotors', 36, 'heads', '472620 + driveway / shop · 9 zones'],
+    ['dad', 'Optional 4″ gear-drive rotors', 12, 'heads', 'Dad’s 472648 · 3 zones'],
+    ['sprays', '4″ MP Rotator sprays', 10, 'heads', 'Core spray zone'],
+    ['joints', 'Swing joints', 58, 'joints', '½″ · one per head']
+  ]),
+  ...section('YARD_IRRIGATION', 'Distribution & controls', [
+    ['main', 'Schedule 40 PVC mainline', 950, 'LF', '1¼″ · from Well House'],
+    ['laterals', 'PVC laterals', 2370, 'LF', '1″ / ¾″ · 1,850 ft core + 520 ft Dad’s'],
+    ['drip', 'Pressure-compensating drip tubing', 2800, 'LF', '½″ · 0.9 GPH emitters at 12″ · 2,800 LF beds'],
+    ['valves', '1″ solenoid valves', 16, 'valves', '13 turf + 3 drip with 25 PSI regulators'],
+    ['boxes', 'Jumbo valve boxes', 4, 'boxes', 'Valve manifolds'],
+    ['wire', 'Valve wire', 1200, 'LF', '18/7 control wire'],
+    ['wifi', 'Smart Wi-Fi controller', 1, 'unit', '16 zones'],
+    ['blowout', 'Air blowout port', 1, 'port', 'Winter service']
+  ]),
+  ...buildings.flatMap(exterior),
+  ...section('WHITE_BLACK_EXTERIORS', 'Gothic greenhouse', [
+    ['film', 'UV poly film re-skin', 1, 'package', '6-mil film · existing Gothic steel frame']
+  ]),
+  ...holidayDecor
+]);
+
+const byId = new Map(items.map(item => [item.id, item]));
+
+export function headland(lane = 20) {
+  if (![16, 20, 24].includes(lane)) throw Error('Select a 16, 20 or 24 ft lane.');
+  return { lane, setback: lane + 5, clear: lane - 3.5 };
+}
+
+function validate(item, record) {
+  const { qtyBought = 0, estUnitCost = item.estUnitCost } = record;
+  if (!Number.isInteger(qtyBought) || qtyBought < 0 || qtyBought > item.qtyNeeded) {
+    throw Error('Enter a whole quantity from 0 to ' + item.qtyNeeded + '.');
+  }
+  if (estUnitCost !== null && (!Number.isFinite(estUnitCost) || estUnitCost < 0 || estUnitCost > 9999999 ||
+    Number(estUnitCost.toFixed(2)) !== estUnitCost)) throw Error('Enter a nonnegative unit cost in dollars and cents.');
+  return { qtyBought, estUnitCost };
+}
+
+function progress(snapshot) {
+  const value = snapshot?.App_Settings?.find(row => row.key === progressKey)?.value;
+  const data = value ? JSON.parse(value) : { lane: 20, entries: {} };
+  if (!data?.entries || typeof data.entries !== 'object' || Array.isArray(data.entries)) {
+    throw Error('Invalid saved shopping list. Check Sheets before editing.');
+  }
+  headland(data.lane);
+  return data;
+}
+
+function hydrate(item, entries) {
+  const record = entries[item.includedIn || item.id] ?? {};
+  const { qtyBought, estUnitCost } = validate(item, item.includedIn ? { qtyBought: record.qtyBought } : record);
+  const remaining = item.qtyNeeded - qtyBought;
+  const cents = estUnitCost === null ? null : remaining * Math.round(estUnitCost * 100);
+  return { ...item, estUnitCost, qtyBought, remaining, cents };
+}
+
+export function shoppingList(snapshot) {
+  const { lane, entries } = progress(snapshot);
+  const rows = items.map(item => hydrate(item, entries));
+  const open = rows.filter(row => row.remaining && !row.includedIn);
+  return {
+    rows, headland: headland(lane), purchased: rows.filter(row => !row.remaining).length,
+    unpriced: open.filter(row => row.cents === null).length,
+    cents: open.reduce((sum, row) => sum + (row.cents ?? 0), 0)
+  };
+}
+
+export function savePurchase(owner, change) {
+  const snapshot = getSnapshot();
+  if (!snapshot || state.username !== owner) throw Error('Session changed. Reopen Materials.');
+  const data = progress(snapshot);
+  if (change.lane !== undefined) data.lane = headland(change.lane).lane;
+  else {
+    const item = byId.get(change.id);
+    if (!item || !['qtyBought', 'estUnitCost'].includes(change.field)) throw Error('Unknown purchase.');
+    const key = item.includedIn || item.id;
+    const next = { ...data.entries[key], [change.field]: change.value };
+    data.entries[key] = validate(byId.get(key), next);
+  }
+  upsertRow('App_Settings', { key: progressKey, value: JSON.stringify(data) });
+}
+
+function csvRow(fields) {
+  return fields.map(value => '"' + String(value ?? '').replaceAll('"', '""') + '"').join(',');
+}
+
+export function shoppingCsv(snapshot) {
+  const rows = shoppingList(snapshot).rows.filter(row => row.remaining && !row.includedIn);
+  const header = ['System', 'Phase', 'Item', 'Needed', 'Bought', 'To buy', 'Unit', 'USD per unit', 'Remaining USD', 'Specification'];
+  const lines = rows.map(row => csvRow([systems[row.system][0], row.phaseStage, row.name, row.qtyNeeded,
+    row.qtyBought, row.remaining, row.unit, row.estUnitCost, row.cents === null ? '' : (row.cents / 100).toFixed(2), row.specNote]));
+  return [csvRow(header), ...lines].join('\r\n');
+}
