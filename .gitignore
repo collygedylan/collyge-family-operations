@@ -1,0 +1,5 @@
+.env*
+.clasp.json
+apps-script/cfo-sheets-db/.clasp.json
+.overnight-prompts/
+node_modules/
