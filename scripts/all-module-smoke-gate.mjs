@@ -2,6 +2,9 @@ import vm from 'node:vm';
 import { filesUnder, parse, read } from './fast-regression-lock.mjs';
 import { loadView, resolveRoute, workspaces } from '../src/core/module-registry.js';
 import { bindKeys, nextValue } from '../src/ui/fast-keypad.js';
+import { accounts, normalizeUsername, validateEndpoint } from '../src/core/family-auth.js';
+import { blueprint, countPlants } from '../src/core/seed-blueprint-data.js';
+import * as client from '../src/core/cfo-data-client.js';
 
 const started = performance.now();
 const contracts = [
@@ -169,6 +172,170 @@ function checkInstall() {
   }
 }
 
+function expectError(run, code) {
+  try {
+    run();
+  } catch (error) {
+    assert(error.message === code, 'Unexpected error for ' + code);
+    return;
+  }
+  throw new Error('Expected rejection for ' + code);
+}
+
+function checkFamily() {
+  const expected = ['dylan', 'clarissa', 'jeff', 'karen', 'boston'].map(name => name + '_collyge');
+  const usernames = accounts.map(account => account.username);
+  assert(JSON.stringify(usernames) === JSON.stringify(expected), 'Wrong family accounts');
+  assert(accounts.every(account => account.role === 'FULL_APP_EQUAL'), 'Unequal permissions');
+  assert(normalizeUsername('bpston_collyge') === 'boston_collyge', 'Missing Boston alias');
+  expectError(() => normalizeUsername('unknown'), 'invalid_member');
+  expectError(() => validateEndpoint('https://example.invalid/exec'), 'invalid_endpoint');
+  expectError(() => validateEndpoint(validateEndpoint() + '?redirect=true'), 'invalid_endpoint');
+}
+
+function checkBlueprint() {
+  const plan = blueprint();
+  const blocks = plan.Crop_Blocks;
+  const totals = countPlants(blocks);
+  assert(Object.keys(plan).length === 11 && plan.Zones.length === 8, 'Missing blueprint tables or areas');
+  assert(totals.production === 6103 && totals.ornamental === 190, 'Westville plant totals');
+  const expected = [1250, 1508, 60, 180, 0, 355, 2750, 190];
+  for (const [index, zone] of plan.Zones.entries()) {
+    const rows = blocks.filter(row => row.zone_id === zone.id);
+    assert(rows.reduce((n, row) => n + row.quantity, 0) === expected[index], 'Zone count ' + zone.id);
+  }
+  assert(blocks.every(row => row.zone_id !== 'DAD_EXCLUSION'), 'Exclusion zone planted');
+  const water = plan.Irrigation_Zones;
+  assert(water.length === 12 && water.every((row, i) => row.schedule.startsWith('Sequential ' + (i + 1) + ' of 12')), 'Irrigation sequence');
+  const stock = plan.Containers_Supplies;
+  assert(stock.length === 8 && stock.every(row => row.quantity == null), 'Stock must start blank');
+  assert(stock.every(row => row.par === (row.id === 'POT_20' ? 60 : null)), 'Incorrect par target');
+  assert(plan.Woodshop_SKUs.length === 5 && !plan.Finance_Ledger.length, 'Shop or finance seed');
+  for (let year = 2027; year <= 2031; year++) {
+    const tasks = plan.Schedule_Tasks.filter(task => task.title.startsWith(String(year)));
+    assert(tasks.some(task => task.title.includes('250 Christmas')), 'North tree plan');
+    assert(tasks.some(task => task.title.includes('550 Christmas')), 'South tree plan');
+  }
+}
+
+function fakeStorage() {
+  const values = new Map();
+  return {
+    get length() { return values.size; },
+    key: index => [...values.keys()][index],
+    setItem: (key, value) => values.set(key, String(value)),
+    getItem: key => values.get(key) ?? null,
+    removeItem: key => values.delete(key)
+  };
+}
+
+function seedTestTable(tables, { tab, rows }) {
+  if (!tab) {
+    tables.Family_Users = structuredClone(accounts);
+    tables.App_Settings = blueprint().App_Settings;
+    return;
+  }
+  assert(!tables[tab].length, 'Nonempty tab was reseeded');
+  if (tab === 'Crop_Blocks') assert(rows.every(row => !('quantity' in row)), 'Unsupported crop field');
+  if (tab === 'Containers_Supplies') assert(rows.every(row => !('par' in row)), 'Unsupported supply field');
+  tables[tab] = rows;
+}
+
+function testReceipt(server, body) {
+  const { tables } = server;
+  if (body.action === 'bootstrap') return { username: body.username, tables: structuredClone(tables) };
+  if (body.action === 'seed_if_empty') {
+    seedTestTable(tables, body);
+    return { written: body.rows?.length };
+  }
+  if (body.action === 'upload_photo') {
+    assert(body.tab === 'Woodshop_SKUs', 'Wrong photo folder');
+    return { fileId: 'photo' };
+  }
+  if (server.rejectBatch && body.action === 'batch_upsert') return { written: 0 };
+  const rows = body.rows ?? [body.row];
+  tables[body.tab].push(...rows);
+  return { written: rows.length };
+}
+
+function fakeTransport(server, login) {
+  return async (url, options) => {
+    const target = new URL(url);
+    assert(target.origin + target.pathname === login.url, 'Unexpected URL');
+    if (!options.method) {
+      assert(!options.body && !target.search.includes(login.passcode), 'Public credential leak');
+      return { ok: true, json: async () => ({ ok: true, query: target.searchParams.get('action') }) };
+    }
+    const body = JSON.parse(options.body);
+    assert(options.method === 'POST' && options.redirect === 'follow', 'Wrong POST transport');
+    assert(Object.keys(options.headers).length === 1, 'Unexpected request headers');
+    assert(options.headers['Content-Type'] === 'text/plain;charset=utf-8', 'Wrong media type');
+    assert(body.username === 'boston_collyge' && body.passcode === login.passcode, 'Incorrect login');
+    server.actions.push(body.action);
+    const receipt = testReceipt(server, body);
+    return { ok: true, json: async () => ({ ok: true, ...receipt }) };
+  };
+}
+
+async function checkQueue(server) {
+  const start = performance.now();
+  client.upsertRow('Labor_Logs', { id: 'one', hours: 1 });
+  client.batchUpsert('Labor_Logs', [{ id: 'two', hours: 2 }, { id: 'three', hours: 3 }]);
+  const local = client.getSnapshot().Labor_Logs.length;
+  const duration = performance.now() - start;
+  assert(local === 3 && !server.tables.Labor_Logs.length, 'Local writes did not precede transport');
+  assert(duration < 8, 'Local read/write budget exceeded');
+  const failure = await client.syncNow().then(() => null, error => error.message);
+  assert(failure === 'incomplete_write', 'Missing receipt accepted');
+  client.restoreDevice();
+  assert(client.getSnapshot().Labor_Logs.length === 3, 'Pending edits lost on reload');
+  server.rejectBatch = false;
+  await client.syncNow();
+  assert(server.tables.Labor_Logs.length === 3, 'Incorrect retry or duplicate receipt');
+  assert(server.actions.filter(action => action === 'upsert_row').length === 1, 'Acknowledged write replayed');
+  expectError(() => client.upsertRow('Zones', { id: 'test', name: '=1' }), 'invalid_value');
+  client.upsertRow('Labor_Logs', { id: 'four', hours: 4 });
+  await Promise.resolve();
+  assert(server.actions.at(-1) === 'upsert_row', 'Background upload never started');
+  await client.syncNow();
+  assert(server.tables.Labor_Logs.length === 4, 'Concurrent sync sent duplicate writes');
+  return duration;
+}
+
+async function checkClient() {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const transport = globalThis.fetch;
+  const login = { username: 'bpston_collyge', passcode: crypto.randomUUID(), url: validateEndpoint() };
+  const tables = Object.fromEntries(Object.keys(blueprint()).map(tab => [tab, []]));
+  const server = { tables, rejectBatch: true, actions: [] };
+  Object.defineProperty(globalThis, 'localStorage', { value: fakeStorage(), configurable: true });
+  globalThis.fetch = fakeTransport(server, login);
+  try {
+    client.workOffline();
+    client.upsertRow('Zones', { id: 'preview', name: 'Local only' });
+    assert(server.actions.length === 0, 'Preview contacted Sheets');
+    await client.signIn(login);
+    assert(tables.Zones.length === 8 && tables.Schedule_Tasks.length > 0, 'Missing automatic seed');
+    assert(countPlants(client.getSnapshot().Crop_Blocks).production === 6103, 'Counts lost after sync');
+    await client.signIn(login);
+    const duration = await checkQueue(server);
+    await client.uploadPhotoToDrive({ folderKey: 'product', fileName: 'test.jpg', mimeType: 'image/jpeg', base64: '/9j/' });
+    assert((await client.fetchPublicManual('TEST')).query === 'public_manual', 'Manual GET');
+    assert((await client.fetchPublicCatalog()).query === 'public_catalog', 'Catalog GET');
+    client.signOut();
+    assert(!client.getSnapshot(), 'Sign out retained active data');
+    return duration;
+  } finally {
+    globalThis.fetch = transport;
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete globalThis.localStorage;
+  }
+}
+
+checkFamily();
+checkBlueprint();
+const localMs = await checkClient();
+console.log('Westville passed | 5 equal accounts | 6103 production | 190 ornamentals | 12 irrigation zones');
 checkExamples();
 checkRegistry();
 checkInstall();
@@ -179,4 +346,4 @@ await checkWorker();
 const elapsed = performance.now() - started;
 assert(elapsed < 4000, 'All-module smoke exceeded 4 seconds');
 console.log('Smoke passed | ' + count + ' modules | 7 workspaces | ' + elapsed.toFixed(1)
-  + ' ms | keypad logic mean ' + average + ' ms');
+  + ' ms | keypad logic mean ' + average + ' ms | local writes + read ' + localMs.toFixed(2) + ' ms');

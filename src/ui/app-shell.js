@@ -1,5 +1,9 @@
 import { APP_NAME } from '../core/env-config.js';
-import { members, setOffline, state, summary, syncSheets } from '../core/state.js';
+import { setOffline, state, summary } from '../core/state.js';
+import { accounts } from '../core/family-auth.js';
+import { countPlants } from '../core/seed-blueprint-data.js';
+import { getSnapshot, restoreDevice, resumeQueue, subscribe, syncNow } from '../core/cfo-data-client.js';
+import { createLoginModal, syncMessage } from './login-modal.js';
 import { loadView, resolveRoute, workspaces } from '../core/module-registry.js';
 import { openKeypad } from './fast-keypad.js';
 import { wireInstaller } from './pwa-install-modal.js';
@@ -10,8 +14,7 @@ const panel = byId('workspace');
 const back = byId('global-header-inline-back');
 const member = byId('member');
 const badge = byId('connection');
-const signin = byId('signin');
-const form = byId('credentials');
+const previewPlan = document.createElement('details');
 let active;
 
 function renderLinks() {
@@ -25,79 +28,128 @@ function renderLinks() {
   }
 }
 
-function renderSummary() {
+function cropTotal(rows, status) {
+  const matching = rows.filter(row => String(row.status).toLowerCase() === status);
+  if (matching.some(row => !Number.isFinite(row.quantity))) return '—';
+  return matching.reduce((sum, row) => sum + row.quantity, 0).toLocaleString('en-US');
+}
+
+function homeMetrics() {
   const values = summary();
-  for (const [id, value] of Object.entries(values)) byId(id).textContent = value;
-  const time = state.lastSync?.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  const note = time ? 'Last synced at ' + time + '. Dashes indicate unset values.'
-    : 'Sync Sheets to load your family’s numbers.';
-  byId('sync-note').textContent = state.syncing ? 'Syncing Google Sheets…' : note;
+  const tables = getSnapshot();
+  if (!tables) return values;
+  const crops = tables.Crop_Blocks;
+  const containers = tables.Containers_Supplies;
+  const targets = containers.filter(row => Number.isFinite(row.par));
+  if (crops.length && values.planted === '—') values.planted = cropTotal(crops, 'planted');
+  if (crops.length && values.pickable === '—') values.pickable = cropTotal(crops, 'pickable');
+  if (containers.length && values.containers === '—') {
+    values.containers = targets.length + '/' + containers.length + ' set';
+  }
+  return values;
+}
+
+function connectionNote() {
+  if (state.syncing) return 'Syncing Google Sheets…';
+  if (state.preview) {
+    const totals = countPlants(getSnapshot().Crop_Blocks);
+    return 'Offline preview · ' + totals.production.toLocaleString('en-US') + ' production plants · '
+      + totals.ornamental + ' ornamentals · ' + getSnapshot().Irrigation_Zones.length + ' irrigation zones. Edits stay here.';
+  }
+  if (state.pending) return state.pending + ' pending edits on this device. Sync Sheets to retry.';
+  if (state.syncError) return syncMessage(state.syncError);
+  const time = state.lastSync?.toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'short' });
+  return time ? 'Last synced ' + time + '. Dashes indicate unset values.'
+    : 'Sign in to sync Sheets or open the offline preview.';
+}
+
+function planSection(title, rows, describe) {
+  const section = document.createElement('details');
+  const heading = document.createElement('summary');
+  heading.textContent = title + ' (' + rows.length + ')';
+  heading.style.cssText = 'padding:10px 0;cursor:pointer;font-weight:600';
+  section.append(heading);
+  const list = document.createElement('ul');
+  list.style.cssText = 'padding-left:20px;line-height:1.65;color:var(--text-muted);font-size:14px';
+  for (const row of rows) {
+    const item = document.createElement('li');
+    item.textContent = describe(row);
+    list.append(item);
+  }
+  section.append(list);
+  return section;
+}
+
+function showPlan() {
+  if (!previewPlan.open || !state.preview) return;
+  const tables = getSnapshot();
+  const content = document.createElement('div');
+  content.append(
+    planSection('Areas', tables.Zones, row => row.id + ' · ' + row.description),
+    planSection('Crop blocks', tables.Crop_Blocks, row =>
+      [row.zone_id, row.quantity, row.crop, row.variety].join(' · ')),
+    planSection('Irrigation', tables.Irrigation_Zones, row => row.name + ' · ' + row.schedule),
+    planSection('2027–2031 schedule', tables.Schedule_Tasks, row => row.title),
+    planSection('Container and supply targets', tables.Containers_Supplies, row => row.name),
+    planSection('Wood Shop', tables.Woodshop_SKUs, row => row.id + ' · ' + row.name)
+  );
+  previewPlan.replaceChildren(previewPlan.firstElementChild, content);
+}
+
+function wirePreview() {
+  const summary = document.createElement('summary');
+  summary.textContent = 'Explore the Westville blueprint';
+  summary.style.cssText = 'font-weight:650;cursor:pointer;color:#ff9191';
+  previewPlan.style.cssText = 'margin:-8px 0 24px;padding:16px;background:var(--bg-carbon);border-radius:14px';
+  previewPlan.append(summary);
+  previewPlan.ontoggle = showPlan;
+  byId('sync-note').after(previewPlan);
+}
+
+function renderSummary() {
+  previewPlan.hidden = !state.preview;
+  if (!state.preview) previewPlan.open = false;
+  for (const [id, value] of Object.entries(homeMetrics())) byId(id).textContent = value;
+  byId('sync-note').textContent = connectionNote();
   badge.classList.toggle('live', state.online);
   const status = state.online ? 'Live' : 'Offline';
   badge.querySelector('b').textContent = state.syncing ? 'Syncing' : status;
   badge.setAttribute('aria-label', 'Google Sheets ' + badge.querySelector('b').textContent);
-  member.querySelector('span').textContent = state.username ? displayName(state.username) : 'Sign in';
+  const account = accounts.find(item => item.username === state.username);
+  const fallback = state.preview ? 'Preview' : 'Sign in';
+  member.querySelector('span').textContent = account?.display_name.split(' ')[0] ?? fallback;
   member.disabled = state.syncing;
   byId('sync').disabled = state.syncing;
 }
 
-function displayName(username) {
-  return username[0].toUpperCase() + username.split('_')[0].slice(1);
-}
-
-function showLogin() {
-  form.elements.username.value = state.username || members[0] + '_collyge';
-  byId('sync-error').textContent = '';
-  signin.showModal();
-}
-
-function syncMessage(error) {
-  if (error.message === 'unauthorized') return 'Check your family passcode and try again.';
-  if (error.message === 'try_later') return 'Too many attempts. Wait a minute and try again.';
-  if (error.name === 'TimeoutError') return 'Sheets timed out. Please try again.';
-  return 'Could not sync. Check your connection and Google Sheets access.';
-}
-
-async function submitSync(event) {
-  event.preventDefault();
-  if (state.syncing) return;
-  const submit = form.querySelector('[type=submit]');
-  const fields = form.elements;
-  const request = syncSheets(fields.username.value, fields.passcode.value);
-  fields.passcode.value = '';
-  fields.username.disabled = submit.disabled = true;
-  submit.textContent = 'Syncing…';
-  byId('sync-error').textContent = '';
-  renderSummary();
-  try {
-    await request;
-    signin.close();
-    if (home.hidden && !resolveRoute(location.hash)?.public) renderRoute();
-  } catch (error) {
-    byId('sync-error').textContent = syncMessage(error);
-  } finally {
-    fields.username.disabled = submit.disabled = false;
-    submit.textContent = 'Sync Sheets';
-    renderSummary();
-    if (!signin.open && byId('sync-error').textContent) {
-      byId('sync-note').textContent = byId('sync-error').textContent;
-    }
-  }
-}
-
 function wireSync() {
-  for (const name of members) {
-    const username = name + '_collyge';
-    form.elements.username.add(new Option(displayName(username) + ' Collyge', username));
-  }
+  wirePreview();
+  const showLogin = createLoginModal(byId('signin'), renderRoute);
   member.onclick = showLogin;
-  byId('sync').onclick = showLogin;
-  signin.onclose = () => { form.elements.passcode.value = ''; };
-  form.onsubmit = submitSync;
+  byId('sync').onclick = async () => {
+    if (!state.username) return showLogin();
+    try {
+      await syncNow();
+    } catch (error) {
+      byId('sync-note').textContent = syncMessage(error.message);
+    }
+  };
+  let frame;
+  subscribe(() => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(renderSummary);
+  });
   window.addEventListener('offline', () => {
     setOffline();
     renderSummary();
   });
+  window.addEventListener('online', resumeQueue);
+  try {
+    restoreDevice();
+    if (!resolveRoute(location.hash)?.public) resumeQueue();
+  } catch (error) {
+    state.syncError = error.message;
+  }
 }
 
 function showMessage(container, route, message) {
