@@ -15,7 +15,8 @@ import { quickTabs } from '../src/ui/mobile-nav.js';
 import { checkLoader, checkViews, checkMarkup, checkRelease, checkWorker, filesUnder, read } from './fast-regression-lock.mjs';
 import { loadView, resolveRoute, workspaces } from '../src/core/module-registry.js';
 import { bindKeys, nextValue } from '../src/ui/fast-keypad.js';
-import { accounts, normalizeUsername, validateEndpoint } from '../src/core/family-auth.js';
+import { accounts, isHouseholdFinanceAuthorized, normalizeUsername, validateEndpoint } from '../src/core/family-auth.js';
+import { householdRequest } from '../src/services/household-banking-client.js';
 import { blueprint, countPlants } from '../src/core/seed-blueprint-data.js';
 import * as client from '../src/core/cfo-data-client.js';
 import { mediaSources } from '../src/views/property-media-hub.js';
@@ -129,6 +130,7 @@ async function checkUpdates() {
 function checkFamilyPlan() {
   assert.deepEqual(accounts.map(a => a.username), ['dylan', 'clarissa', 'jeff', 'karen', 'boston'].map(name => name + '_collyge'));
   assert(accounts.every(account => account.role === 'FULL_APP_EQUAL'), 'Unequal permissions');
+  assert.deepEqual([...accounts.map(a => a.username), 'bpston_collyge', 'unknown', null].filter(isHouseholdFinanceAuthorized), ['dylan_collyge', 'clarissa_collyge']);
   assert(normalizeUsername('bpston_collyge') === 'boston_collyge', 'Missing Boston alias');
   expectError(() => normalizeUsername('unknown'), 'invalid_member');
   for (const url of ['https://example.invalid/exec', validateEndpoint() + '?redirect=true']) expectError(() => validateEndpoint(url), 'invalid_endpoint');
@@ -158,8 +160,7 @@ class TestStorage extends Map {
 }
 function seedTestTable(tables, { tab, rows }) {
   if (!tab) {
-    tables.Family_Users = structuredClone(accounts);
-    tables.App_Settings = blueprint().App_Settings;
+    Object.assign(tables, { Family_Users: structuredClone(accounts), App_Settings: blueprint().App_Settings });
     return { written: rows?.length };
   }
   assert(!tables[tab].length, 'Nonempty tab was reseeded');
@@ -185,22 +186,20 @@ function testReceipt({ tables, rejectBatch }, body) {
   }
   return { written: body.rows?.length ?? 1 };
 }
-function fakeTransport(server, login) {
-  return async (url, options) => {
-    const target = new URL(url);
-    assert(target.origin + target.pathname === login.url, 'Unexpected URL');
-    if (!options.method) {
-      assert(!options.body && !target.search.includes(login.passcode), 'Public credential leak');
-      return { ok: true, json: async () => ({ ok: true, query: target.searchParams.get('action') }) };
-    }
-    const body = JSON.parse(options.body);
-    assert(options.method === 'POST' && options.redirect === 'follow', 'Wrong POST transport');
-    assert.deepEqual(Object.entries(options.headers), [['Content-Type', 'text/plain;charset=utf-8']]);
-    assert(body.username === 'boston_collyge' && body.passcode === login.passcode, 'Incorrect login');
-    server.actions.push(body.action);
-    return Response.json({ ok: true, ...testReceipt(server, body) });
-  };
-}
+const fakeTransport = (server, login) => async (url, options) => {
+  const target = new URL(url);
+  assert(target.origin + target.pathname === login.url, 'Unexpected URL');
+  if (!options.method) {
+    assert(!options.body && !target.search.includes(login.passcode), 'Public credential leak');
+    return { ok: true, json: async () => ({ ok: true, query: target.searchParams.get('action') }) };
+  }
+  const body = JSON.parse(options.body);
+  assert(options.method === 'POST' && options.redirect === 'follow', 'Wrong POST transport');
+  assert.deepEqual(Object.entries(options.headers), [['Content-Type', 'text/plain;charset=utf-8']]);
+  assert(body.username === 'boston_collyge' && body.passcode === login.passcode, 'Incorrect login');
+  server.actions.push(body.action);
+  return Response.json({ ok: true, ...testReceipt(server, body) });
+};
 async function checkQueue(server) {
   const start = performance.now();
   client.upsertRow('Labor_Logs', { id: 'one', hours: 1 });
@@ -362,6 +361,7 @@ async function checkClient() {
   await client.signIn(login);
   assert(server.tables.Zones.length === 8 && server.tables.Schedule_Tasks.length && countPlants(client.getSnapshot().Crop_Blocks).production === 6103, 'Seed sync');
   await client.signIn(login);
+  await assert.rejects(householdRequest('household_status', { username: 'dylan_collyge' }), { message: 'unauthorized' });
   const duration = await checkQueue(server);
   for (const verify of [checkMapZones, checkSchedule, checkInventory, checkWoodshop, checkTax]) await verify(server.tables);
   for (const p of agro.plants) agro.record({ type: 'ph', id: p.id, date: '2025-01-01', ph: p.phMin }, accounts[0].username);

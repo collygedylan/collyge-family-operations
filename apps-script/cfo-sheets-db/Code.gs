@@ -12,15 +12,9 @@ const TREE = {
   '06_Family': ['01_Family_Documents', '02_Backups']
 };
 const PHOTOS = {
-  Zones: TREE['01_Farm'][0],
-  Crop_Blocks: TREE['01_Farm'][1],
-  Irrigation_Zones: TREE['01_Farm'][2],
-  Schedule_Tasks: TREE['02_Operations'][0],
-  Containers_Supplies: TREE['02_Operations'][1],
-  Labor_Logs: TREE['02_Operations'][2],
-  Woodshop_SKUs: TREE['03_Woodshop'][0],
-  Finance_Ledger: TREE['04_Finance'][0],
-  Store_Orders: TREE['05_Store'][0]
+  Zones: TREE['01_Farm'][0], Crop_Blocks: TREE['01_Farm'][1], Irrigation_Zones: TREE['01_Farm'][2],
+  Schedule_Tasks: TREE['02_Operations'][0], Containers_Supplies: TREE['02_Operations'][1], Labor_Logs: TREE['02_Operations'][2],
+  Woodshop_SKUs: TREE['03_Woodshop'][0], Finance_Ledger: TREE['04_Finance'][0], Store_Orders: TREE['05_Store'][0]
 };
 const SCHEMA = {
   Family_Users: 'username display_name role',
@@ -42,19 +36,11 @@ const SEEDS = {
   }),
   App_Settings: [['app_name', 'Collyge Family Operations'], ['time_zone', 'America/Chicago']]
 };
-
 function require_(valid, code) {
   if (!valid) throw new Error(code);
 }
-
-function properties_() {
-  return PropertiesService.getScriptProperties();
-}
-
-function folders_() {
-  return JSON.parse(properties_().getProperty('CFO_FOLDER_IDS_JSON') || '{}');
-}
-
+const properties_ = () => PropertiesService.getScriptProperties();
+const folders_ = () => JSON.parse(properties_().getProperty('CFO_FOLDER_IDS_JSON') || '{}');
 function ensureFolder_(ids, name, parent) {
   if (ids[name]) return DriveApp.getFolderById(ids[name]);
   const folder = parent.createFolder(name);
@@ -62,7 +48,6 @@ function ensureFolder_(ids, name, parent) {
   properties_().setProperty('CFO_FOLDER_IDS_JSON', JSON.stringify(ids));
   return folder;
 }
-
 function prepareDrive_() {
   const ids = folders_();
   const root = ensureFolder_(ids, ROOT, DriveApp);
@@ -75,13 +60,11 @@ function prepareDrive_() {
   manuals.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   return root;
 }
-
 function database_() {
   const id = properties_().getProperty('CFO_SPREADSHEET_ID');
   require_(id, 'not_initialized');
   return SpreadsheetApp.openById(id);
 }
-
 function prepareDatabase_(root) {
   const props = properties_();
   if (!props.getProperty('CFO_SPREADSHEET_ID')) {
@@ -97,24 +80,22 @@ function prepareDatabase_(root) {
   for (const name of Object.keys(SCHEMA)) prepareSheet_(db, name);
   return db;
 }
-
 function checkHeader_(sheet, fields) {
   const actual = sheet.getRange(1, 1, 1, fields.length).getValues()[0];
   require_(actual.every((field, i) => field === fields[i]), 'schema_mismatch');
 }
-
-function prepareSheet_(db, name) {
+function prepareSheet_(db, name, schema = SCHEMA) {
   const sheet = db.getSheetByName(name) || db.insertSheet(name);
-  const fields = SCHEMA[name].split(' ');
+  if (schema === HOUSEHOLD && sheet.getLastRow()) return;
+  const fields = schema[name].split(' ');
   const header = sheet.getRange(1, 1, 1, fields.length);
   if (sheet.getLastRow()) checkHeader_(sheet, fields);
   else header.setValues([fields]);
   header.setBackground('#991b1b').setFontColor('#ffffff').setFontWeight('bold');
-  sheet.getRange('A:A').setNumberFormat('@');
+  sheet.getRange(schema === HOUSEHOLD ? 'A:R' : 'A:A').setNumberFormat('@');
   sheet.setFrozenRows(1);
   seed_(sheet, name);
 }
-
 function seed_(sheet, name) {
   const rows = SEEDS[name];
   if (!rows || sheet.getLastRow() !== 1) return 0;
@@ -122,7 +103,6 @@ function seed_(sheet, name) {
   sheet.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
   return rows.length;
 }
-
 function setup_() {
   const root = prepareDrive_();
   const db = prepareDatabase_(root);
@@ -130,7 +110,6 @@ function setup_() {
   properties_().setProperty('CFO_SETUP_COMPLETE', '1');
   return { folderUrl: root.getUrl(), sheetUrl: db.getUrl() };
 }
-
 function locked_(command) {
   const lock = LockService.getScriptLock();
   require_(lock.tryLock(10000), 'busy');
@@ -142,38 +121,28 @@ function locked_(command) {
     lock.releaseLock();
   }
 }
-
 function bootstrapCollygeFamilySheetsAndDrive() {
   return locked_(setup_);
 }
-
-function passcodeHash_(passcode) {
-  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, passcode, Utilities.Charset.UTF_8);
-  return Utilities.base64Encode(digest);
-}
-
+const digest_ = value => Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, value, Utilities.Charset.UTF_8);
+const passcodeHash_ = passcode => Utilities.base64Encode(digest_(passcode));
 function acceptsPasscode_(saved, passcode) {
   if (!saved) return passcodeHash_(passcode) === INITIAL_PASSCODE_PLACEHOLDER;
   if (saved.startsWith('sha256:')) return saved === 'sha256:' + passcodeHash_(passcode);
   return saved === passcode;
 }
-
-function rotatePasscode_(username, body) {
+function rotatePasscode_(username, { newPasscode: next, passcode }) {
   require_(username === 'dylan_collyge', 'unauthorized');
-  const next = body.newPasscode;
-  require_(typeof next === 'string' && next.length > 0 && next !== body.passcode, 'invalid_passcode');
+  require_(typeof next === 'string' && next.length > 0 && next !== passcode, 'invalid_passcode');
   const digest = passcodeHash_(next);
   // All five usernames share a credential. Only allow the owner-staged replacement.
   require_(digest === INITIAL_PASSCODE_PLACEHOLDER, 'invalid_passcode');
   properties_().setProperty(PASSCODE_KEY, 'sha256:' + digest);
   return { rotated: true };
 }
-
-function authenticate_(body) {
-  const username = String(body.username || '').trim().toLowerCase().replace(/^bpston_collyge$/, 'boston_collyge');
-  const props = properties_();
-  const saved = props.getProperty(PASSCODE_KEY);
-  const passcode = body.passcode;
+function authenticate_({ username: input, passcode }) {
+  const username = String(input || '').trim().toLowerCase().replace(/^bpston_collyge$/, 'boston_collyge');
+  const saved = properties_().getProperty(PASSCODE_KEY);
   require_(typeof passcode === 'string' && passcode.length > 0 && MEMBERS.includes(username), 'unauthorized');
   const attempts = CacheService.getScriptCache();
   const failures = Number(attempts.get('failed') || 0);
@@ -182,34 +151,27 @@ function authenticate_(body) {
     attempts.put('failed', String(failures + 1), 60);
     throw new Error('unauthorized');
   }
-  if (!saved) props.setProperty(PASSCODE_KEY, 'sha256:' + passcodeHash_(passcode));
+  if (!saved) properties_().setProperty(PASSCODE_KEY, 'sha256:' + passcodeHash_(passcode));
   attempts.remove('failed');
   return username;
 }
-
-function readRows_(db, name) {
+function readRows_(db, name, schema = SCHEMA) {
   const sheet = db.getSheetByName(name);
-  const fields = SCHEMA[name].split(' ');
+  const fields = schema[name].split(' ');
   checkHeader_(sheet, fields);
   const count = sheet.getLastRow() - 1;
-  if (!count) return [];
-  const values = sheet.getRange(2, 1, count, fields.length).getValues();
+  const values = count ? sheet.getRange(2, 1, count, fields.length).getValues() : [];
   return values.map(row => Object.fromEntries(fields.map((field, i) => [field, row[i]])));
 }
-
-function snapshot_(db, username) {
-  const tables = {};
-  for (const name of Object.keys(SCHEMA)) tables[name] = readRows_(db, name);
+function snapshot_(db, username, schema = SCHEMA) {
+  const tables = Object.fromEntries(Object.keys(schema).map(name => [name, readRows_(db, name, schema)]));
   return { username, tables };
 }
-
 function validateCell_(value) {
-  if (typeof value === 'number' || typeof value === 'boolean') return;
+  if (Number.isFinite(value) || typeof value === 'boolean') return;
   require_(typeof value === 'string' && value.length <= 49000, 'invalid_value');
   require_(!/^\s*=/.test(value), 'formula_rejected');
-  return value;
 }
-
 function validateRow_(row, fields) {
   require_(row && typeof row === 'object' && !Array.isArray(row), 'invalid_row');
   const key = row[fields[0]];
@@ -220,12 +182,11 @@ function validateRow_(row, fields) {
   }
   return key;
 }
-
-function upsert_(db, name, rows, seedOnly) {
-  require_(typeof name === 'string' && Object.keys(SCHEMA).includes(name), 'invalid_tab');
+function upsert_(db, name, rows, seedOnly, schema = SCHEMA) {
+  require_(typeof name === 'string' && Object.keys(schema).includes(name), 'invalid_tab');
   require_(name !== 'Family_Users', 'fixed_members');
   require_(Array.isArray(rows) && rows.length > 0 && rows.length <= 200, 'invalid_rows');
-  const fields = SCHEMA[name].split(' ');
+  const fields = schema[name].split(' ');
   const keys = rows.map(row => validateRow_(row, fields));
   require_(new Set(keys).size === keys.length, 'duplicate_key');
   const sheet = db.getSheetByName(name);
@@ -242,14 +203,12 @@ function upsert_(db, name, rows, seedOnly) {
   if (added.length) sheet.getRange(count + 2, 1, added.length, fields.length).setValues(added);
   return { written: rows.length };
 }
-
 function patchRow_(sheet, number, fields, row) {
   for (const field of Object.keys(row)) {
     const column = fields.indexOf(field) + 1;
     if (column !== 1) sheet.getRange(number, column).setValue(row[field]);
   }
 }
-
 function upload_(body) {
   require_(typeof body.tab === 'string' && Object.keys(PHOTOS).includes(body.tab), 'invalid_tab');
   require_(typeof body.base64 === 'string' && body.base64.length <= 7000000, 'invalid_photo');
@@ -262,28 +221,19 @@ function upload_(body) {
   const file = folder.createFile(blob);
   return { fileId: file.getId(), photo_url: file.getUrl() };
 }
-
 function command_(body) {
   const username = authenticate_(body);
-  if (body.action === 'rotate_passcode') return rotatePasscode_(username, body);
-  if (body.action === 'bootstrap_setup') return setup_();
-  if (body.action === 'upload_photo') return upload_(body);
+  const { action, tab, row, rows } = body;
+  if (action === 'rotate_passcode') return rotatePasscode_(username, body);
+  if (action === 'bootstrap_setup') return setup_();
+  if (action === 'upload_photo') return upload_(body);
+  if (action.startsWith('household_')) return household_(username, body);
   const db = database_();
-  switch (body.action) {
-    case 'bootstrap':
-      return snapshot_(db, username);
-    case 'seed_if_empty':
-      if (body.tab) return upsert_(db, body.tab, body.rows, true);
-      return { written: Object.keys(SEEDS).reduce((n, tab) => n + seed_(db.getSheetByName(tab), tab), 0) };
-    case 'upsert_row':
-      return upsert_(db, body.tab, [body.row], false);
-    case 'batch_upsert':
-      return upsert_(db, body.tab, body.rows, false);
-    default:
-      throw new Error('invalid_action');
-  }
+  if (action === 'bootstrap') return snapshot_(db, username);
+  if (action === 'seed_if_empty' && !tab) return { written: Object.keys(SEEDS).reduce((n, key) => n + seed_(db.getSheetByName(key), key), 0) };
+  require_(['upsert_row', 'batch_upsert', 'seed_if_empty'].includes(action), 'invalid_action');
+  return upsert_(db, tab, action === 'upsert_row' ? [row] : rows, action === 'seed_if_empty');
 }
-
 function manual_(sku) {
   const folder = DriveApp.getFolderById(folders_()[MANUALS]);
   if (!sku) return { url: folder.getUrl() };
@@ -294,22 +244,14 @@ function manual_(sku) {
   require_(file.getMimeType() === MimeType.PDF, 'manual_missing');
   return { url: file.getUrl() };
 }
-
-function publicQuery_(query) {
-  switch (query.action) {
-    case 'health':
-      return { ready: properties_().getProperty('CFO_SETUP_COMPLETE') === '1' };
-    case 'public_manual':
-      return manual_(query.sku);
-    case 'public_catalog':
-      return { items: readRows_(database_(), 'Woodshop_SKUs')
-        .filter(row => row.published === true)
-        .map(({ id, name, description, price }) => ({ id, name, description, price })) };
-    default:
-      throw new Error('invalid_action');
-  }
+function publicQuery_({ action, sku }) {
+  if (action === 'health') return { ready: properties_().getProperty('CFO_SETUP_COMPLETE') === '1' };
+  if (action === 'public_manual') return manual_(sku);
+  require_(action === 'public_catalog', 'invalid_action');
+  return { items: readRows_(database_(), 'Woodshop_SKUs')
+    .filter(row => row.published === true)
+    .map(({ id, name, description, price }) => ({ id, name, description, price })) };
 }
-
 function respond_(run) {
   let result;
   try {
@@ -320,15 +262,137 @@ function respond_(run) {
   }
   return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
 }
-
-function doGet(e) {
+function doGet(e = { parameter: { action: 'health' } }) {
   return respond_(() => publicQuery_(e.parameter));
 }
-
 function doPost(e) {
   return respond_(() => {
     const body = JSON.parse(e.postData.contents);
-    require_(body && typeof body === 'object', 'invalid_request');
+    require_(typeof body?.action === 'string', 'invalid_request');
     return locked_(() => command_(body));
+  });
+}
+
+const HOUSEHOLD_ALLOWED_USERS = ['dylan_collyge', 'clarissa_collyge'];
+const PIN_KEY = 'CFO_HOUSEHOLD_VAULT_PIN_HASH';
+const BANK_KEY = 'CFO_SIMPLEFIN_ACCESS_URL';
+const HOUSEHOLD = {
+  Household_Accounts: 'account_id label last4 owner linked_card monthly_fee min_safe_floor starting_balance base_monthly_payroll_in paydays_json live_balance available_balance balance_updated_at simplefin_account_id',
+  Household_Bills: 'bill_id name category event_type due_day expected_amount tolerance_pct expected_account_last4 match_keywords autopay_method active paid_cycle_ym paid_status paid_by_last4 paid_amount paid_date matched_tx_id mismatch_note',
+  Household_Transactions: 'tx_id account_last4 posted_date amount payee description pending source matched_bill_id envelope_bucket imported_at',
+  Household_Transfers: 'transfer_id due_day from_last4 to_last4 amount label transfer_type completed_cycle_ym completed_tx_id',
+  Household_Catchup: 'queue_id due_date biller amount account_last4 status required_action paid_by_last4 paid_date matched_tx_id'
+};
+function authorizeVault_({ username, vaultPin, passcode }) {
+  require_(HOUSEHOLD_ALLOWED_USERS.includes(username), 'unauthorized');
+  const props = properties_();
+  const saved = props.getProperty(PIN_KEY);
+  require_(saved && typeof vaultPin === 'string' && vaultPin && vaultPin !== passcode, 'vault_locked');
+  require_(Date.now() >= Number(props.getProperty('CFO_PIN_RETRY')), 'try_later');
+  if (saved.replace(/^sha256:/, '') !== passcodeHash_(vaultPin)) {
+    props.setProperty('CFO_PIN_RETRY', String(Date.now() + 30000));
+    throw new Error('vault_locked');
+  }
+}
+function householdDb_() {
+  const db = database_();
+  const file = DriveApp.getFileById(db.getId());
+  require_(file.getSharingAccess() === DriveApp.Access.PRIVATE && !file.getEditors().length && !file.getViewers().length, 'sharing_unsafe');
+  for (const name of Object.keys(HOUSEHOLD)) prepareSheet_(db, name, HOUSEHOLD);
+  return db;
+}
+function household_(username, body) {
+  authorizeVault_(body);
+  const { action, newVaultPin, tab, row, rows } = body;
+  if (action === 'household_status') return { connected: Boolean(properties_().getProperty(BANK_KEY)) };
+  if (action === 'household_set_pin') {
+    require_(typeof newVaultPin === 'string' && /^\d{8,32}$/.test(newVaultPin) && newVaultPin !== body.passcode, 'invalid_pin');
+    properties_().setProperty(PIN_KEY, 'sha256:' + passcodeHash_(newVaultPin));
+    return { rotated: true };
+  }
+  if (action === 'household_connect_simplefin') return connectBank_(body.setupToken);
+  require_(['household_sync_banks', 'household_bootstrap', 'household_upsert', 'household_batch_upsert'].includes(action), 'invalid_action');
+  const db = householdDb_();
+  if (action === 'household_sync_banks') return syncBanks_(db);
+  if (action === 'household_bootstrap') return snapshot_(db, username, HOUSEHOLD);
+  return upsert_(db, tab, action === 'household_upsert' ? [row] : rows, false, HOUSEHOLD);
+}
+function bridge_(url, options) {
+  try {
+    const result = UrlFetchApp.fetch(url, { ...options, followRedirects: false, muteHttpExceptions: true });
+    require_(result.getResponseCode() === 200, 'simplefin_failed');
+    const content = result.getContentText().trim();
+    return options.method === 'get' ? JSON.parse(content) : content;
+  } catch {
+    throw new Error('simplefin_failed');
+  }
+}
+function accessParts_(access) {
+  const parts = /^https:\/\/([\w.%~-]+:[\w.%~-]+)@((?:beta-)?bridge\.simplefin\.org\/simplefin)\/?$/.exec(access);
+  require_(parts, 'invalid_connection');
+  return { Authorization: 'Basic ' + Utilities.base64Encode(decodeURIComponent(parts[1])), url: 'https://' + parts[2] };
+}
+function connectBank_(token) {
+  require_(typeof token === 'string' && token.length <= 2048, 'invalid_token');
+  const claim = Utilities.newBlob(Utilities.base64Decode(token)).getDataAsString();
+  require_(/^https:\/\/(?:beta-)?bridge\.simplefin\.org\/simplefin\/claim\/[\w-]+$/.test(claim), 'invalid_token');
+  const access = bridge_(claim, { method: 'post', payload: '' });
+  accessParts_(access);
+  properties_().setProperty(BANK_KEY, access);
+  return { connected: true };
+}
+function bankFeed_() {
+  const props = properties_();
+  const { Authorization, url } = accessParts_(props.getProperty(BANK_KEY));
+  require_(Date.now() >= Number(props.getProperty('CFO_BANK_RETRY')), 'try_later');
+  props.setProperty('CFO_BANK_RETRY', String(Date.now() + 3600000));
+  const start = Math.floor(Date.now() / 1000) - 30 * 86400;
+  const data = bridge_(url + '/accounts?version=2&start-date=' + start, { method: 'get', headers: { Authorization } });
+  require_(!data.errlist?.length && !data.errors?.length && Array.isArray(data.accounts), 'bank_feed_error');
+  return data.accounts.sort((a, b) => a.id.localeCompare(b.id) || String(a.conn_id).localeCompare(b.conn_id));
+}
+function money_(value) {
+  require_(typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value) && Number.isFinite(Number(value)), 'invalid_amount');
+  return Number(value);
+}
+function bankAccount_({ account_id, last4, simplefin_account_id }, feed, transactions) {
+  const suffix = a => String(a.extra?.mask || a.extra?.last4 || a.extra?.['account-number'] || a.name).match(/(\d{4})\D*$/)?.[1];
+  const bank = feed.find(a => simplefin_account_id ? a.id === simplefin_account_id : suffix(a) === last4);
+  require_(typeof bank?.id === 'string' && bank.id && bank.currency === 'USD', 'account_unmapped');
+  require_(bank['balance-date'] > 0 && (!bank.transactions || Array.isArray(bank.transactions)), 'bank_feed_error');
+  const imported_at = new Date().toISOString();
+  for (const tx of bank.transactions || []) {
+    require_(tx.id && tx.posted > 0 && !tx.pending, 'invalid_transaction');
+    const id = Utilities.base64EncodeWebSafe(digest_(JSON.stringify([account_id, tx.id]))).replace(/=/g, '');
+    transactions.set(id, {
+      tx_id: id, account_last4: last4, posted_date: Utilities.formatDate(new Date(tx.posted * 1000), 'America/Chicago', 'yyyy-MM-dd'),
+      amount: money_(tx.amount), payee: tx.payee || '', description: tx.description, pending: false, source: 'simplefin', imported_at
+    });
+  }
+  return {
+    account_id, simplefin_account_id: bank.id, live_balance: money_(bank.balance),
+    available_balance: money_(bank['available-balance'] ?? bank.balance), balance_updated_at: new Date(bank['balance-date'] * 1000).toISOString()
+  };
+}
+function syncBanks_(db) {
+  const accounts = readRows_(db, 'Household_Accounts', HOUSEHOLD);
+  require_(accounts.length === 3 && accounts.every(a => typeof a.last4 === 'string' && /^\d{4}$/.test(a.last4)), 'configure_accounts');
+  require_(new Set(accounts.map(a => a.last4)).size === 3, 'duplicate_account');
+  const feed = bankFeed_();
+  // Choose one stable feed per configured account, even across joint logins.
+  const transactions = new Map();
+  const balances = accounts.map(a => bankAccount_(a, feed, transactions));
+  require_(new Set(balances.map(a => a.simplefin_account_id)).size === 3, 'duplicate_account');
+  // Preserve bill matches and envelope allocations on overlapping imports.
+  for (const row of readRows_(db, 'Household_Transactions', HOUSEHOLD)) transactions.delete(row.tx_id);
+  const rows = [...transactions.values()];
+  for (let i = 0; i < rows.length; i += 200) upsert_(db, 'Household_Transactions', rows.slice(i, i + 200), false, HOUSEHOLD);
+  upsert_(db, 'Household_Accounts', balances, false, HOUSEHOLD);
+  return { accounts: balances.length, imported: rows.length };
+}
+function scheduledHouseholdBankSync() {
+  return locked_(() => {
+    require_(properties_().getProperty(PIN_KEY) && properties_().getProperty(BANK_KEY), 'vault_locked');
+    return syncBanks_(householdDb_());
   });
 }
