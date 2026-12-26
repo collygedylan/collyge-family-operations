@@ -1,5 +1,9 @@
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
+import { crc32 } from 'node:zlib';
+import * as shop from '../src/engine/woodshop-bom-engine.js';
+import { manualMatrix } from '../src/ui/qr-svg-generator.js';
+import { manualPdf, mountView as reader } from '../src/views/manual-reader-view.js';
 import * as inventory from '../src/engine/inventory-par-engine.js';
 import { conveyor, filterTasks, schedule, updateTask } from '../src/engine/planting-schedule-engine.js';
 import { protocol } from '../src/views/auger-field-card.js';
@@ -12,7 +16,6 @@ import * as client from '../src/core/cfo-data-client.js';
 import { areas, counts, progress, setCount, stages } from '../src/views/property-plan-svg.js';
 import { toggleWater, waterState } from '../src/views/irrigation-diagram-svg.js';
 import { mountView, patchDrawer } from '../src/views/map-zones-view.js';
-
 const started = performance.now();
 const expectError = (run, message) => assert.throws(run, { message });
 const contracts = [
@@ -28,22 +31,6 @@ function checkLoader(route, name) {
   const body = parse('(' + route.load.toString() + ')', route.id).body[0].expression.body;
   assert(body.type === 'ImportExpression' && body.source.value === '../views/' + name + '-view.js', route.id + ' import mismatch');
 }
-function checkRegistry() {
-  assert(workspaces.length === contracts.length, 'Expected seven workspaces');
-  for (const [index, [id, file, title]] of contracts.entries()) {
-    const route = workspaces[index];
-    assert(route.id === id && route.title === title, 'Invalid workspace ' + id);
-    assert(resolveRoute('#' + id) === route && !route.public, 'Routing error for ' + id);
-    checkLoader(route, file);
-  }
-  const manual = resolveRoute('#manual/A-01');
-  const shop = resolveRoute('#shop');
-  assert(manual?.public && manual.sku === 'A-01' && shop?.public, 'Invalid public routes');
-  checkLoader(manual, 'manual-reader');
-  checkLoader(shop, 'storefront');
-  assert(!resolveRoute('#manual/../private') && !resolveRoute('#home'), 'Unexpected route');
-}
-
 function hasMount(ast) {
   const bindings = new Map();
   let local;
@@ -67,9 +54,6 @@ function checkViews() {
     const ast = parse(read(file), file);
     if (file.startsWith('src/views/')) assert(hasMount(ast), file + ' must export mountView(container, ctx)');
   }
-  return modules.length;
-}
-function checkExamples() {
   const check = (source, expected) => assert.equal(hasMount(parse(source, 'fixture')), expected, source);
   check('export async function mountView(container, ctx) {}', true);
   check('export const mountView = (el, ctx) => el.append(ctx.title)', true);
@@ -79,12 +63,11 @@ function checkExamples() {
   check('export const mountView = 42', false);
   check('export function mountView(container) {}', false);
   check('function mountView(el, ctx) {} export const other = true', false);
+  return modules.length;
 }
-
 function checkKeypad() {
-  assert(nextValue('1.2', '.') === '1.2', 'Duplicate decimal');
-  assert(nextValue('123', '⌫') === '12', 'Backspace failed');
-  assert(nextValue('', '.') === '0.', 'Leading decimal failed');
+  const cases = [['1.2', '.', '1.2'], ['123', '⌫', '12'], ['', '.', '0.']];
+  for (const [value, key, result] of cases) assert.equal(nextValue(value, key), result);
   const grid = new EventTarget();
   const output = { value: '' };
   bindKeys(grid, output);
@@ -99,8 +82,19 @@ function checkKeypad() {
   assert(average < 8, 'Slow keypad input');
   return average.toFixed(5);
 }
-
 async function checkShell() {
+  assert(workspaces.length === contracts.length, 'Expected seven workspaces');
+  for (const [index, [id, file, title]] of contracts.entries()) {
+    const route = workspaces[index];
+    assert(route.id === id && route.title === title, 'Invalid workspace ' + id);
+    assert(resolveRoute('#' + id) === route && !route.public, 'Routing error for ' + id);
+    checkLoader(route, file);
+  }
+  const [manual, storefront] = ['#manual/A-01', '#shop'].map(path => resolveRoute(path));
+  assert(manual?.public && manual.sku === 'A-01' && storefront?.public, 'Invalid public routes');
+  checkLoader(manual, 'manual-reader');
+  checkLoader(storefront, 'storefront');
+  assert(!resolveRoute('#manual/../private') && !resolveRoute('#home'), 'Unexpected route');
   const html = read('index.html');
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
   const targets = new Set(ids);
@@ -110,6 +104,13 @@ async function checkShell() {
   const missing = async () => { throw new TypeError('Failed to fetch dynamically imported module'); };
   assert(await loadView({ load: missing }) === null, 'Missing view did not fall back');
   assert.equal(await loadView({ load: async () => ({ mountView }) }), mountView, 'Available module did not load');
+  const manifest = JSON.parse(read('manifest.webmanifest'));
+  assert(manifest.scope === './' && manifest.start_url === './', 'Non-relative install scope');
+  for (const size of [192, 512]) {
+    const icon = manifest.icons.find(entry => entry.sizes === size + 'x' + size);
+    const data = Buffer.from(icon.src.split(',')[1], 'base64');
+    assert(data.readUInt32BE(16) === size && data.readUInt32BE(20) === size, 'Incorrect icon size');
+  }
 }
 async function checkWorker() {
   const handlers = {};
@@ -135,17 +136,7 @@ async function checkWorker() {
   };
   assert(await request(scope, 'GET') === 'network', 'Cache timeout blocked network');
 }
-function checkInstall() {
-  const manifest = JSON.parse(read('manifest.webmanifest'));
-  assert(manifest.scope === './' && manifest.start_url === './', 'Non-relative install scope');
-  for (const size of [192, 512]) {
-    const icon = manifest.icons.find(entry => entry.sizes === size + 'x' + size);
-    const data = Buffer.from(icon.src.split(',')[1], 'base64');
-    assert(data.readUInt32BE(16) === size && data.readUInt32BE(20) === size, 'Incorrect icon size');
-  }
-}
-
-function checkFamily() {
+function checkFamilyPlan() {
   const expected = ['dylan', 'clarissa', 'jeff', 'karen', 'boston'].map(name => name + '_collyge');
   assert.deepEqual(accounts.map(account => account.username), expected, 'Wrong family accounts');
   assert(accounts.every(account => account.role === 'FULL_APP_EQUAL'), 'Unequal permissions');
@@ -153,24 +144,19 @@ function checkFamily() {
   expectError(() => normalizeUsername('unknown'), 'invalid_member');
   expectError(() => validateEndpoint('https://example.invalid/exec'), 'invalid_endpoint');
   expectError(() => validateEndpoint(validateEndpoint() + '?redirect=true'), 'invalid_endpoint');
-}
-function checkBlueprint() {
   const plan = blueprint();
-  const blocks = plan.Crop_Blocks;
+  const { Crop_Blocks: blocks, Containers_Supplies: stock, Irrigation_Zones: water } = plan;
   const totals = countPlants(blocks);
   assert(Object.keys(plan).length === 11 && plan.Zones.length === 8, 'Missing blueprint tables or areas');
   assert(totals.production === 6103 && totals.ornamental === 190, 'Westville plant totals');
   const zoneTotal = zone => blocks.filter(row => row.zone_id === zone.id).reduce((n, row) => n + row.quantity, 0);
   assert.deepEqual(plan.Zones.map(zoneTotal), [1250, 1508, 60, 180, 0, 355, 2750, 190], 'Zone counts');
   assert(blocks.every(row => row.zone_id !== 'DAD_EXCLUSION'), 'Exclusion zone planted');
-  const water = plan.Irrigation_Zones;
   assert(water.length === 12 && water.every((row, i) => row.schedule.startsWith('Sequential ' + (i + 1) + ' of 12')), 'Irrigation sequence');
-  const stock = plan.Containers_Supplies;
   assert(stock.length === 8 && stock.every(row => row.quantity == null), 'Stock must start blank');
   assert(stock.every(row => row.par === (row.id === 'POT_20' ? 60 : null)), 'Incorrect par target');
   assert(plan.Woodshop_SKUs.length === 5 && !plan.Finance_Ledger.length, 'Shop or finance seed');
 }
-
 class TestStorage extends Map {
   get length() { return this.size; }
   key(index) { return [...this.keys()][index]; }
@@ -218,15 +204,13 @@ function fakeTransport(server, login) {
     }
     const body = JSON.parse(options.body);
     assert(options.method === 'POST' && options.redirect === 'follow', 'Wrong POST transport');
-    assert(Object.keys(options.headers).length === 1, 'Unexpected request headers');
-    assert(options.headers['Content-Type'] === 'text/plain;charset=utf-8', 'Wrong media type');
+    assert.deepEqual(Object.entries(options.headers), [['Content-Type', 'text/plain;charset=utf-8']]);
     assert(body.username === 'boston_collyge' && body.passcode === login.passcode, 'Incorrect login');
     server.actions.push(body.action);
     const receipt = testReceipt(server, body);
     return { ok: true, json: async () => ({ ok: true, ...receipt }) };
   };
 }
-
 async function checkQueue(server) {
   const start = performance.now();
   client.upsertRow('Labor_Logs', { id: 'one', hours: 1 });
@@ -250,7 +234,6 @@ async function checkQueue(server) {
   assert(server.tables.Labor_Logs.length === 4, 'Concurrent sync sent duplicate writes');
   return duration;
 }
-
 function checkBadges(rows) {
   const badges = stages.map(() => ({}));
   const buttons = badges.map(badge => ({ setAttribute() {}, querySelector: () => badge }));
@@ -289,9 +272,8 @@ async function checkSchedule(tables) {
   const plan = conveyor(jobs);
   assert.equal(new Set(jobs.map(job => job.row.id)).size, jobs.length);
   assert.equal(jobs.filter(job => job.propagation).length, 10);
-  assert.equal(jobs.filter(job => job.month === 'November' && job.title.includes('35–40 PSI')).length, 5);
-  assert.equal(jobs.filter(job => job.month === 'June' && job.title.includes('Shear')).length, 10);
-  assert.equal(jobs.filter(job => job.month === 'October' && job.title.includes('citrus')).length, 5);
+  const seasons = [['November', '35–40 PSI', 5], ['June', 'Shear', 10], ['October', 'citrus', 5]];
+  for (const [m, text, n] of seasons) assert.equal(jobs.filter(job => job.month === m && job.title.includes(text)).length, n);
   assert(jobs.some(job => job.year === 2027 && job.zone === 'ZONE_3B' && job.title.includes('1.36 ac')));
   assert.deepEqual(jobs.filter(job => job.harvestJob).map(job => job.month + job.year), ['December2031']);
   assert.deepEqual(plan.map(line => line.deck), [60, 60, 42, 42, 42]);
@@ -331,10 +313,9 @@ async function checkInventory(tables) {
   inventory.moveLiners('BLUE', 0, 6);
   inventory.moveLiners('BLUE', 1, 6);
   expectError(() => inventory.moveLiners('BLUE', 2, 3), 'Set On Hand for #1 pots first.');
-  inventory.saveField('POT_1', 'on_hand_qty', 8);
+  const pot = { on_hand_qty: 8, min_par_qty: 5, unit_cost_usd: '2.50' };
+  for (const [key, value] of Object.entries(pot)) inventory.saveField('POT_1', key, value);
   inventory.saveField('POT_3', 'on_hand_qty', 4);
-  inventory.saveField('POT_1', 'min_par_qty', 5);
-  inventory.saveField('POT_1', 'unit_cost_usd', '2.50');
   inventory.saveField(null, 'operating_balance_usd', 102);
   inventory.saveField(null, 'minimum_cash_floor_usd', 100);
   inventory.moveLiners('BLUE', 2, 3);
@@ -349,7 +330,30 @@ async function checkInventory(tables) {
   assert(inventory.harvestCounts(berry)[1] === 4 && counts(berry).at(-1) === 10, 'Crop tallies lost');
   assert.equal(inventory.harvestCounts(berry, '2099-01-01')[1], 0);
 }
-
+async function checkWoodshop(tables) {
+  assert(await loadView(resolveRoute('#woodshop')), 'Missing woodshop');
+  const codes = tables.Woodshop_SKUs.map(row => row.id);
+  const fingerprints = [2415323688, 1120902284, 3554007983, 2591246030, 2237089702];
+  for (const [i, sku] of codes.entries()) {
+    const route = resolveRoute('#manual/' + sku);
+    assert(route.public && route.sku === sku && await loadView(route) === reader, 'Public manual-reader route');
+    assert(manualPdf(sku).startsWith('%PDF-1.4') && shop.designs[sku].steps.length >= 4);
+    assert.equal(crc32(Buffer.from(manualMatrix(sku).flat())), fingerprints[i], 'Version 5-L QR ' + sku);
+  }
+  const input = { price: 100, lumber: 20, hardware: 5, carton: 2, minutes: 30, parcel: [24, 12, 6, 10] };
+  assert.deepEqual(shop.unitMargin(input), { cogs: 2700, fee: 320, net: 6980, perHour: 13960, percent: 69.8 });
+  assert(!shop.parcelCheck(input.parcel).large && shop.parcelCheck([100, 8, 8, 10]).large);
+  shop.saveKit(codes[0], input);
+  shop.setPublished(codes[0], true);
+  for (const id of ['CEDAR', 'FASTENERS', 'CARTON']) inventory.saveField(id, 'on_hand_qty', 7);
+  shop.recordCompletedBatch(codes[0], 2, accounts[0].username);
+  assert.throws(() => shop.recordCompletedBatch(codes[0], 1, accounts[0].username), /Not enough CEDAR/);
+  await client.syncNow();
+  const stock = id => tables.Containers_Supplies.find(row => row.id === id).quantity;
+  assert.deepEqual(['CEDAR', 'FASTENERS', 'CARTON'].map(stock), [1, 5, 5]);
+  const kit = shop.shopData(tables.Woodshop_SKUs[0]);
+  assert(kit.published && kit.on_hand_finished_qty === 2 && kit.lastBatch.builtBy === accounts[0].username);
+}
 async function checkClient() {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const transport = globalThis.fetch;
@@ -367,8 +371,9 @@ async function checkClient() {
     assert(countPlants(client.getSnapshot().Crop_Blocks).production === 6103, 'Counts lost after sync');
     await client.signIn(login);
     const duration = await checkQueue(server);
-    for (const verify of [checkMapZones, checkSchedule, checkInventory]) await verify(tables);
-    await client.uploadPhotoToDrive({ folderKey: 'product', fileName: 'test.jpg', mimeType: 'image/jpeg', base64: '/9j/' });
+    for (const verify of [checkMapZones, checkSchedule, checkInventory, checkWoodshop]) await verify(tables);
+    const photo = { fileName: 'test.jpg', mimeType: 'image/jpeg', base64: '/9j/' };
+    for (const folderKey of ['product', 'Woodshop_SKUs']) await client.uploadPhotoToDrive({ folderKey, ...photo });
     assert((await client.fetchPublicManual('TEST')).query === 'public_manual', 'Manual GET');
     assert((await client.fetchPublicCatalog()).query === 'public_catalog', 'Catalog GET');
     client.signOut();
@@ -380,14 +385,9 @@ async function checkClient() {
     else delete globalThis.localStorage;
   }
 }
-
-checkFamily();
-checkBlueprint();
+checkFamilyPlan();
 const localMs = await checkClient();
 console.log('Westville passed | 5 equal accounts | 6103 production | 190 ornamentals | 12 irrigation zones');
-checkExamples();
-checkRegistry();
-checkInstall();
 await checkShell();
 const count = checkViews();
 const average = checkKeypad();
