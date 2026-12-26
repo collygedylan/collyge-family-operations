@@ -1,3 +1,5 @@
+import { visibleWorkspaces, workspaces } from '../core/module-registry.js';
+
 export function quickTabs(workspaces) {
   const crops = workspaces.find(route => route.id === 'agronomy');
   return [
@@ -26,24 +28,22 @@ function quickLink({ id, label, icon }) {
   return link;
 }
 
-export function wireNavigation(workspaces) {
+export function wireNavigation() {
   const home = document.getElementById('workspaces');
   const sheet = document.getElementById('workspace-menu');
   const menu = document.getElementById('menu-links');
   const open = document.getElementById('open-menu');
-  document.querySelector('#view-home .section-title span').textContent = workspaces.length;
-  for (const workspace of workspaces) {
-    const link = workspaceLink(workspace);
-    home.append(link);
-    menu.append(link.cloneNode(true));
-  }
   const tabs = quickTabs(workspaces).map(quickLink);
   open.before(...tabs);
   open.onclick = () => sheet.showModal();
   menu.onclick = event => {
     if (event.target.closest('a')) sheet.close();
   };
-  return route => {
+  return (route, username) => {
+    const links = visibleWorkspaces(username).map(workspaceLink);
+    document.querySelector('#view-home .section-title span').textContent = links.length;
+    home.replaceChildren(...links);
+    menu.replaceChildren(...links.map(link => link.cloneNode(true)));
     const hash = '#' + (route?.id ?? 'home');
     for (const link of [...tabs, ...menu.children]) {
       if (link.hash === hash) link.setAttribute('aria-current', 'page');

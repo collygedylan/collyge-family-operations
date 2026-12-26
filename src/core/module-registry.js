@@ -1,4 +1,10 @@
+import { isHouseholdFinanceAuthorized } from './family-auth.js';
+
 const storefront = () => import('../views/storefront-view.js');
+const banking = Object.freeze({
+  id: 'household-banking', title: 'Household Banking & Bills', icon: 'shield',
+  load: () => import('../views/household-banking-view.js')
+});
 
 export const workspaces = Object.freeze([
   { id: 'map-zones', title: 'Map, Zones & Irrigation', icon: 'map', refreshOnOpen: true,
@@ -20,7 +26,11 @@ export const workspaces = Object.freeze([
     load: () => import('../views/ops-equipment-view.js') }
 ]);
 
-export function resolveRoute(hash) {
+export function visibleWorkspaces(username) {
+  return isHouseholdFinanceAuthorized(username) ? [...workspaces, banking] : workspaces;
+}
+
+export function resolveRoute(hash, username) {
   const id = hash.replace(/^#/, '');
   if (id === 'shop') return { id, title: 'Shop', public: true, load: storefront };
   const plant = /^agronomy\/([A-Z0-9_]{1,48})$/.exec(id);
@@ -30,7 +40,7 @@ export function resolveRoute(hash) {
     return { id: 'manual', title: 'Assembly Manual', public: true, sku: manual[1],
       load: () => import('../views/manual-reader-view.js') };
   }
-  return workspaces.find(item => item.id === id) ?? null;
+  return visibleWorkspaces(username).find(item => item.id === id) ?? null;
 }
 
 export async function loadView(route) {

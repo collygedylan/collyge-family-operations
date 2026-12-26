@@ -1,10 +1,10 @@
 import { APP_NAME } from '../core/env-config.js';
 import { setOffline, state, summary } from '../core/state.js';
-import { accounts } from '../core/family-auth.js';
+import { accounts, getVaultPin, householdLogin, isHouseholdFinanceAuthorized } from '../core/family-auth.js';
 import { countPlants } from '../core/seed-blueprint-data.js';
 import { getSnapshot, restoreDevice, resumeQueue, subscribe, syncNow } from '../core/cfo-data-client.js';
 import { createLoginModal, syncMessage } from './login-modal.js';
-import { loadView, resolveRoute, workspaces } from '../core/module-registry.js';
+import { loadView, resolveRoute } from '../core/module-registry.js';
 import { openKeypad } from './fast-keypad.js';
 import { renderVision } from '../views/property-media-hub.js';
 import { wireInstaller } from './pwa-install-modal.js';
@@ -19,8 +19,13 @@ const member = byId('member');
 const badge = byId('connection');
 const previewPlan = document.createElement('details');
 const release = createVersionCheck(() => state.cameraCaptureInFlight === true, renderRelease);
-const markRoute = wireNavigation(workspaces);
+const markRoute = wireNavigation();
 let active;
+
+function activeUser() {
+  if (!isHouseholdFinanceAuthorized(state.username)) return state.username;
+  return householdLogin()?.username === state.username ? state.username : null;
+}
 
 function renderRelease({ live, message, busy, capturing, update }) {
   const banner = byId('release-banner');
@@ -65,7 +70,7 @@ function wireRelease() {
     if (document.hidden) release.refresh();
     else {
       release.check();
-      refreshFamilyViews(resolveRoute(location.hash));
+      refreshFamilyViews(resolveRoute(location.hash, activeUser()));
     }
   });
   release.check();
@@ -255,8 +260,10 @@ async function mountRoute(route, signal) {
 function renderRoute() {
   active?.abort();
   active = new AbortController();
-  const route = resolveRoute(location.hash);
-  markRoute(route);
+  const username = activeUser();
+  const route = resolveRoute(location.hash, username);
+  if (!route && location.hash === '#household-banking') history.replaceState(null, '', '#home');
+  markRoute(route, username);
   refreshFamilyViews(route);
   release.refresh();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
@@ -298,6 +305,10 @@ function start() {
   wireSync();
   wireRelease();
   window.addEventListener('hashchange', renderRoute);
+  window.addEventListener('storage', () => {
+    if (!isHouseholdFinanceAuthorized(state.username)) return;
+    if (!activeUser() || (location.hash === '#household-banking' && !getVaultPin())) renderRoute();
+  });
   renderRoute();
   registerWorker();
 }

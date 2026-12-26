@@ -13,9 +13,12 @@ import { protocol } from '../src/views/auger-field-card.js';
 import { createVersionCheck, runningVersion } from '../src/core/version-check.js';
 import { quickTabs } from '../src/ui/mobile-nav.js';
 import { checkLoader, checkViews, checkMarkup, checkRelease, checkWorker, filesUnder, read } from './fast-regression-lock.mjs';
-import { loadView, resolveRoute, workspaces } from '../src/core/module-registry.js';
+import { loadView, resolveRoute, visibleWorkspaces, workspaces } from '../src/core/module-registry.js';
 import { bindKeys, nextValue } from '../src/ui/fast-keypad.js';
 import { accounts, isHouseholdFinanceAuthorized, normalizeUsername, validateEndpoint } from '../src/core/family-auth.js';
+import { parseArvestCsv, parsePlan } from '../src/services/bank-csv-importer.js';
+import { autoMatch } from '../src/engine/bill-auto-matcher.js';
+import { projectLedger } from '../src/engine/cashflow-ledger-engine.js';
 import { householdRequest } from '../src/services/household-banking-client.js';
 import { blueprint, countPlants } from '../src/core/seed-blueprint-data.js';
 import * as client from '../src/core/cfo-data-client.js';
@@ -58,14 +61,23 @@ async function checkShell() {
     checkLoader(route, file);
     assert(await loadView(route), 'Missing workspace ' + id);
   }
-  const [manual, storefront, tree] = ['#manual/A-01', '#shop', '#agronomy/TREES_N'].map(resolveRoute);
+  const [manual, storefront, tree] = ['#manual/A-01', '#shop', '#agronomy/TREES_N'].map(hash => resolveRoute(hash));
   assert(manual?.public && manual.sku === 'A-01' && storefront?.public, 'Invalid public routes');
   checkLoader(manual, 'manual-reader');
   checkLoader(storefront, 'storefront');
   assert.equal(await loadView(storefront), await loadView(resolveRoute('#storefront')), 'Public shop route');
-  assert(!resolveRoute('#manual/../private') && !resolveRoute('#home'), 'Unexpected route');
+  assert(!resolveRoute('#manual/../private') && !resolveRoute('#home') && !resolveRoute('#household-banking', 'bpston_collyge'), 'Unexpected route');
   assert.match(agro.countdown(agro.plantGuide(tree.plantId)[0], '2025-03-31', '2025-04-01'), /2030-12-01/);
-  checkMarkup(workspaces);
+  assert(await loadView(resolveRoute('#household-banking', accounts[0].username)));
+  checkMarkup(visibleWorkspaces(accounts[0].username));
+  const checking = [1, 2, 3].map(n => ({ account_id: 'test' + n, last4: String(n).padStart(4, '0'), starting_balance: n }));
+  const bill = { bill_id: 'test', name: 'Fixture', due_day: 1, expected_amount: 2, expected_account_last4: checking[0].last4 };
+  const plan = parsePlan(JSON.stringify({ Household_Accounts: checking, Household_Bills: [bill] }));
+  const transactions = await parseArvestCsv('Date,Description,Amount\n1/2/2027,Fixture,-2\n1/2/2027,Fixture,-2', checking[1].last4);
+  const [match] = autoMatch({ ...plan, transactions }, '2027-01').bills;
+  assert(transactions.length === 1 && match.paid_status === 'AUTO_MATCHED' && /Wrong account/.test(match.mismatch_note));
+  const [low, safe] = projectLedger(plan, '2027-01-01').accounts;
+  assert(low.days.length === 31 && low.min31DayBalance === -1 && low.availableToSpend === 0 && low.status.includes('BELOW FLOOR') && safe.status === 'SAFE');
   assert.equal(await loadView({ load: () => Promise.reject(new TypeError('Failed to fetch dynamically imported module')) }), null);
   assert.equal(await loadView({ load: async () => ({ mountView }) }), mountView, 'Available module did not load');
 }
@@ -74,23 +86,15 @@ function checkSurfaces() {
   const green = /(?:button|primary|submit)[^{}]*\{[^{}]*background(?:-color)?\s*:[^;}]*#(?:14532d|166534|198754|0f5132)\b/i;
   const styles = source => source.replace(/<(button|input|main|section|article|form|div)\b([^>]*\bstyle=[^>]*)>/gi, '$1 $2{$2}');
   const legacy = source => white.test(styles(source)) || green.test(styles(source));
-  assert(legacy('.page{background:#fff}') && legacy('body { background: #ffffff }'));
-  const greens = ['14532d', '166534', '198754', '0f5132'];
-  assert(greens.every(hex => legacy('button[type=submit]{background:#' + hex + '}') && legacy('<button style="background:#' + hex + '">')));
+  assert(['.page{background:#fff}', 'body { background: #ffffff }', '<section style="background:#fff">', '.cfo-guide{background:#fffdf6}'].every(legacy));
+  assert(['14532d', '166534', '198754', '0f5132'].every(hex => legacy('button[type=submit]{background:#' + hex + '}') && legacy('<button style="background:#' + hex + '">')));
   assert(!legacy('.page{background:#121217;color:#fff}.badge{background:#166534}.qr{background:#fff}'));
-  assert(legacy('<section style="background:#fff">') && legacy('.cfo-guide{background:#fffdf6}'));
   for (const file of filesUnder('src/views')) assert(!legacy(read(file)), file + ' legacy workspace colors');
 }
-async function withGlobals(test, ...keys) {
-  const before = keys.map(key => Object.getOwnPropertyDescriptor(globalThis, key));
-  try {
-    return await test();
-  } finally {
-    for (const [i, key] of keys.entries()) {
-      if (before[i]) Object.defineProperty(globalThis, key, before[i]);
-      else delete globalThis[key];
-    }
-  }
+function withGlobals(test, ...keys) {
+  const before = Object.getOwnPropertyDescriptors(globalThis);
+  const restore = key => before[key] ? Object.defineProperty(globalThis, key, before[key]) : delete globalThis[key];
+  return test().finally(() => keys.forEach(restore));
 }
 async function checkUpdates() {
   assert.equal(runningVersion, checkRelease());
@@ -101,10 +105,12 @@ async function checkUpdates() {
   const release = createVersionCheck(() => capturing, value => { status = value; });
   globalThis.location = { reload: () => actions.push('reload') };
   globalThis.caches = { keys: async () => [owned, 'unrelated'], delete: async name => actions.push(name) };
+  const replies = [Response.json({ version: '01.01.00.01' }), Response.json({ version: 'invalid' }),
+    Response.json({ version: runningVersion }, { headers: { 'X-CFO-Offline': '1' } })];
   globalThis.fetch = async (url, options) => {
     assert.match(url, /^\.\/version\.json\?t=\d+$/);
     assert.equal(options.cache, 'no-store');
-    return Response.json({ version: '01.01.00.01' });
+    return replies.shift() ?? Response.json({ version: runningVersion });
   };
   const pending = release.check();
   assert.equal(release.check(), pending);
@@ -115,13 +121,10 @@ async function checkUpdates() {
   capturing = false;
   release.refresh();
   assert(status.update);
-  globalThis.fetch = async () => Response.json({ version: 'invalid' });
   await release.check();
   assert(!status.update && !status.live);
-  globalThis.fetch = async () => Response.json({ version: runningVersion }, { headers: { 'X-CFO-Offline': '1' } });
   await release.reload();
   assert.deepEqual(actions, []);
-  globalThis.fetch = async () => Response.json({ version: runningVersion });
   await release.check();
   assert(!status.update && status.live === runningVersion);
   await release.reload();
@@ -158,33 +161,31 @@ class TestStorage extends Map {
   getItem(key) { return this.get(key) ?? null; }
   removeItem(key) { this.delete(key); }
 }
-function seedTestTable(tables, { tab, rows }) {
-  if (!tab) {
+function testReceipt({ tables, rejectBatch }, body) {
+  const { action, tab, rows } = body;
+  if (action === 'bootstrap') return { username: body.username, tables: structuredClone(tables) };
+  if (action === 'seed_if_empty' && !tab) {
     Object.assign(tables, { Family_Users: structuredClone(accounts), App_Settings: blueprint().App_Settings });
     return { written: rows?.length };
   }
-  assert(!tables[tab].length, 'Nonempty tab was reseeded');
-  const localField = { Crop_Blocks: 'quantity', Containers_Supplies: 'par' }[tab];
-  if (localField) assert(rows.every(row => !(localField in row)), 'Unsupported field in ' + tab);
-  tables[tab] = rows;
-  return { written: rows.length };
-}
-function testReceipt({ tables, rejectBatch }, body) {
-  if (body.action === 'bootstrap') return { username: body.username, tables: structuredClone(tables) };
-  if (body.action === 'seed_if_empty') return seedTestTable(tables, body);
-  if (body.action === 'upload_photo') {
-    const tab = body.fileName === 'product.jpg' ? 'Woodshop_SKUs' : body.fileName.slice(0, -4);
-    assert.equal(body.tab, body.fileName === 'FARM_SCHEDULE_F_2026-07-01_receipt.jpg' ? 'Finance_Ledger' : tab);
+  if (action === 'seed_if_empty') {
+    assert(!tables[tab].length, 'Nonempty tab was reseeded');
+    const localField = { Crop_Blocks: 'quantity', Containers_Supplies: 'par' }[tab];
+    if (localField) assert(rows.every(row => !(localField in row)), 'Unsupported field in ' + tab);
+  }
+  if (action === 'upload_photo') {
+    const expected = body.fileName === 'product.jpg' ? 'Woodshop_SKUs' : body.fileName.slice(0, -4);
+    assert.equal(tab, body.fileName === 'FARM_SCHEDULE_F_2026-07-01_receipt.jpg' ? 'Finance_Ledger' : expected);
     return { fileId: 'photo' };
   }
-  if (rejectBatch && body.action === 'batch_upsert') return { written: 0 };
-  for (const row of body.rows ?? [body.row]) {
-    const current = tables[body.tab].find(item => body.tab === 'App_Settings' ? item.key === row.key : item.id === row.id);
-    if (current && body.tab === 'Labor_Logs') throw Error('Duplicate labor receipt');
+  if (rejectBatch && action === 'batch_upsert') return { written: 0 };
+  for (const row of rows ?? [body.row]) {
+    const current = tables[tab].find(item => tab === 'App_Settings' ? item.key === row.key : item.id === row.id);
+    if (current && tab === 'Labor_Logs') throw Error('Duplicate labor receipt');
     if (current) Object.assign(current, row);
-    else tables[body.tab].push(row);
+    else tables[tab].push(row);
   }
-  return { written: body.rows?.length ?? 1 };
+  return { written: rows?.length ?? 1 };
 }
 const fakeTransport = (server, login) => async (url, options) => {
   const target = new URL(url);
@@ -204,16 +205,15 @@ async function checkQueue(server) {
   const start = performance.now();
   client.upsertRow('Labor_Logs', { id: 'one', hours: 1 });
   client.batchUpsert('Labor_Logs', [{ id: 'two', hours: 2 }, { id: 'three', hours: 3 }]);
-  assert.equal(client.getSnapshot().Labor_Logs.length, 3);
+  assert(client.getSnapshot().Labor_Logs.length === 3 && !server.tables.Labor_Logs.length, 'Local writes must precede transport');
   const duration = performance.now() - start;
-  assert(duration < 8 && !server.tables.Labor_Logs.length, 'Local writes must precede transport in under 8 ms');
+  assert(duration < 8, 'Local writes must complete in under 8 ms');
   await assert.rejects(client.syncNow(), { message: 'incomplete_write' });
   client.restoreDevice();
   assert(client.getSnapshot().Labor_Logs.length === 3, 'Pending edits lost on reload');
   server.rejectBatch = false;
   await client.syncNow();
-  assert(server.tables.Labor_Logs.length === 3, 'Incorrect retry or duplicate receipt');
-  assert(server.actions.filter(action => action === 'upsert_row').length === 1, 'Acknowledged write replayed');
+  assert.deepEqual([server.tables.Labor_Logs.length, server.actions.filter(action => action === 'upsert_row').length], [3, 1], 'Retry or replay error');
   expectError(() => client.upsertRow('Zones', { id: 'test', name: '=1' }), 'invalid_value');
   tax.logHours({ username: accounts[0].username, date: '2026-07-01', hours: 0.25, category: 'Farm', paid: true });
   await Promise.resolve();
