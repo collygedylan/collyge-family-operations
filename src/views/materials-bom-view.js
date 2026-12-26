@@ -1,5 +1,6 @@
+import { selfFundingPlan, buyingLimit, recordPurchase } from '../engine/self-funding-phase-engine.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
-import { systems, shoppingList, savePurchase, shoppingCsv } from '../core/homestead-master-bom.js';
+import { systems, shoppingList, shoppingCsv } from '../core/homestead-master-bom.js';
 
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const money = cents => currency.format(cents / 100);
@@ -46,7 +47,7 @@ function layout() {
   const metrics = ['Total Items', 'Purchased', 'Est. Remaining', 'Headland Setback'];
   return `<style>${styles}</style>
     <dl class="cfo-kpi-strip">${metrics.map(label => `<div><dt>${label}</dt><dd>—</dd></div>`).join('')}</dl>
-    <div class="bm-bar"><small data-prices></small><button data-export class="cfo-btn-primary">↓ Shopping list CSV</button></div>
+    <div class="bm-bar"><small data-prices></small><button data-export class="cfo-btn-primary">↓ Full planning CSV</button></div>
     <nav class="bm-tabs" aria-label="Materials by system">${tabs.join('')}</nav>
     <div class="bm-head"></div>
     <div class="bm-bar"><button data-open aria-pressed="false">Still needed</button><small data-count></small></div>
@@ -97,13 +98,23 @@ function balance(row) {
 function card(row) {
   return `<article data-id="${row.id}" data-done="${!row.remaining}" aria-label="${row.name}">
     <div class="bm-bar"><h4>${row.name}</h4><b>${number(row.qtyNeeded)} ${row.unit}</b></div>
-    <p>${row.specNote}</p>${editor(row)}<small data-balance>${balance(row)}</small></article>`;
+    <small data-funding style="overflow-wrap:anywhere"></small><p>${row.specNote}</p>${editor(row)}<small data-balance>${balance(row)}</small></article>`;
 }
 
-function updateCard(el, row) {
+function updateCard(el, row, plan, disabled) {
+  const { limit, badge } = buyingLimit(row, plan);
+  const message = el.querySelector('[data-funding]');
+  message.textContent = badge;
+  message.style.color = limit === row.qtyNeeded || limit > row.qtyBought ? '#99efda' : '#ffd49a';
+  const quantity = el.querySelector('[data-field=qtyBought]');
+  if (quantity) {
+    quantity.max = Math.max(limit, row.qtyBought);
+    quantity.disabled = disabled || Number(quantity.max) === 0;
+  }
   const button = el.querySelector('[data-purchase]');
   el.dataset.done = !row.remaining;
-  button.textContent = purchaseLabel(row);
+  button.disabled = disabled || Boolean(row.remaining && row.qtyBought >= limit);
+  button.textContent = row.remaining && limit && limit < row.qtyNeeded ? '✓ Record ' + limit : purchaseLabel(row);
   button.setAttribute('aria-pressed', !row.remaining);
   el.querySelector('[data-balance]').textContent = balance(row);
   for (const input of el.querySelectorAll('input')) {
@@ -111,17 +122,18 @@ function updateCard(el, row) {
   }
 }
 
-function groups(view, list) {
+function groups(view, list, plan, disabled) {
   const all = list.rows.filter(row => row.system === view.tab);
   const rows = all.filter(row => !view.open || row.remaining);
   const pending = all.filter(row => row.remaining).length;
   view.root.querySelector('[data-count]').textContent = `${pending} of ${all.length} lines still needed`;
   const host = view.root.querySelector('[data-groups]');
   const key = rows.map(row => row.id).join('|');
-  if (host.dataset.key === key) {
-    host.querySelectorAll('article').forEach((el, i) => updateCard(el, rows[i]));
-    return;
-  }
+  if (host.dataset.key !== key) renderGroups(host, rows, key);
+  host.querySelectorAll('article').forEach((el, i) => updateCard(el, rows[i], plan, disabled));
+}
+
+function renderGroups(host, rows, key) {
   const phases = [...new Set(rows.map(row => row.phaseStage))];
   host.innerHTML = phases.map(phase => {
     const cards = rows.filter(row => row.phaseStage === phase).map(card);
@@ -142,9 +154,11 @@ function refresh(view) {
   try {
     const list = shoppingList(snapshot);
     header(view, list);
-    groups(view, list);
+    const plan = selfFundingPlan(snapshot);
     const disabled = !snapshot || state.username !== view.owner;
-    for (const el of view.root.querySelectorAll('[data-lane],input,[data-purchase]')) el.disabled = disabled;
+    groups(view, list, plan, disabled);
+    for (const el of view.root.querySelectorAll('[data-lane],[data-field=estUnitCost]')) el.disabled = disabled;
+    if (plan.warning) return feedback(view, plan.warning, true);
     if (disabled) return feedback(view, 'Reopen with a family session to save purchases.');
     if (state.preview) return feedback(view, 'Preview · changes stay on this device.');
     if (state.syncError) return feedback(view, 'Saved locally. Run Sync to retry Sheets.', true);
@@ -158,7 +172,7 @@ function refresh(view) {
 
 function commit(view, change) {
   try {
-    savePurchase(view.owner, change);
+    recordPurchase(view.owner, change);
     refresh(view);
   } catch (error) {
     refresh(view);
@@ -197,8 +211,10 @@ function click(view, button) {
   if (lane) return commit(view, { lane: Number(lane) });
   if (purchase !== undefined) {
     const id = button.closest('article').dataset.id;
-    const row = shoppingList(getSnapshot()).rows.find(item => item.id === id);
-    return commit(view, { id, field: 'qtyBought', value: row.remaining ? row.qtyNeeded : 0 });
+    const snapshot = getSnapshot();
+    const row = shoppingList(snapshot).rows.find(item => item.id === id);
+    const { limit } = buyingLimit(row, selfFundingPlan(snapshot));
+    return commit(view, { id, field: 'qtyBought', value: row.remaining ? limit : 0 });
   }
   if (tab) {
     view.tab = tab;

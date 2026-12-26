@@ -1,3 +1,4 @@
+import { selfFundingPlan } from '../engine/self-funding-phase-engine.js';
 import { getSnapshot } from '../core/cfo-data-client.js';
 import { baseline, fillEstimate, itemIds, phases, readProgress, saveProgress, slope } from '../core/pool-hangout-plan.js';
 
@@ -41,6 +42,7 @@ function levels() {
 
 function layout() {
   return `<div class="take-head"><b>27.PH-POOL · 64′ × 32′</b><output data-total></output></div>
+    <div data-funding style="overflow-wrap:anywhere"></div>
     <progress max="${itemIds.length}" value="0" aria-label="Build completion"></progress>
     <div role="status" aria-live="polite" data-receipt></div>
     <p>Planning takeoff · verify dimensions, quantities and construction details on site before work.</p>
@@ -86,6 +88,17 @@ function showChecks(root, done) {
   }
 }
 
+function funding(root, snapshot) {
+  const plan = selfFundingPlan(snapshot);
+  const stage = plan.stages[4];
+  const status = root.querySelector('[data-funding]');
+  status.textContent = plan.warning || 'Stage 4 · 64×32 lumber terrace, stairs & pavilion · ' + stage.badge;
+  status.style.color = stage.status === 'FUNDED_READY' ? '#99efda' : '#ffd49a';
+  if (stage.status !== 'FUNDED_READY') {
+    for (const input of root.querySelectorAll('[data-check]:not(:checked)')) input.disabled = true;
+  }
+}
+
 function paint(view) {
   if (view.busy) return;
   const { root, status, form, slider } = view;
@@ -101,6 +114,7 @@ function paint(view) {
     showGrade(form);
     if (!snapshot) status.textContent = 'Preview calculations here. Open a family session to save.';
     for (const node of root.querySelectorAll('input, button')) node.disabled = !snapshot && !node.matches('[data-lift],[data-reset],[type=number]');
+    funding(root, snapshot);
   } catch (error) {
     status.textContent = 'Saved data unavailable. ' + error.message;
     for (const node of root.querySelectorAll('input,button')) node.disabled = true;
@@ -109,6 +123,7 @@ function paint(view) {
 
 async function commit(view, change, field) {
   if (view.busy) return;
+  if (change.checked && selfFundingPlan(getSnapshot()).stages[4].status !== 'FUNDED_READY') return paint(view);
   view.busy = true;
   view.status.textContent = 'Saving…';
   for (const node of view.root.querySelectorAll('input,button')) node.disabled = true;

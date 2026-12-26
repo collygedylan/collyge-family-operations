@@ -1,3 +1,4 @@
+import { selfFundingPlan } from '../src/engine/self-funding-phase-engine.js';
 import assert from 'node:assert/strict';
 import { fillEstimate } from '../src/core/pool-hangout-plan.js';
 import * as agro from '../src/engine/agronomy-lifecycle-engine.js';
@@ -36,11 +37,10 @@ import { listCanonicalFarmRows, resolveCanonicalFarmRow } from '../src/engine/ca
 import { publishFarmRowEvaluation } from '../src/engine/publish-farm-evaluation.js';
 const started = performance.now();
 const expectError = (run, message) => assert.throws(run, { message });
-const contracts = [['map-zones', 'map-zones', 'Map, Zones & Irrigation'], ['schedule', 'schedule', '5-Yr Planting & Field Schedule'],
-  ['inventory', 'inventory-containers', 'Picking & Container Par'], ['woodshop', 'woodshop', 'Wood Shop & QR Manuals'],
-  ['labor', 'labor', 'Family Labor Tracker'], ['finance', 'finance-tax', 'Cash Guard & Tax Vault'],
-  ['storefront', 'storefront', 'Online Store & Shipping'], ['agronomy', 'crop-agronomy', 'Crops, Landscape & Agronomy'],
-  ['ops-equipment', 'ops-equipment', 'Equipment & Ops Log'], ['materials-bom', 'materials-bom', 'Materials, Solar, Irrigation & Holidays BOM'], ['farm-photos', 'farm-photos', '📸 Farm Photos']];
+const contracts = [['map-zones', 'map-zones', 'Map, Zones & Irrigation'], ['schedule', 'schedule', '5-Yr Planting & Field Schedule'], ['inventory', 'inventory-containers', 'Picking & Container Par'],
+  ['woodshop', 'woodshop', 'Wood Shop & QR Manuals'], ['labor', 'labor', 'Family Labor Tracker'], ['finance', 'finance-tax', 'Cash Guard & Tax Vault'],
+  ['storefront', 'storefront', 'Online Store & Shipping'], ['agronomy', 'crop-agronomy', 'Crops, Landscape & Agronomy'], ['ops-equipment', 'ops-equipment', 'Equipment & Ops Log'],
+  ['materials-bom', 'materials-bom', 'Materials, Solar, Irrigation & Holidays BOM'], ['farm-photos', 'farm-photos', '📸 Farm Photos']];
 function checkKeypad() {
   assert.deepEqual([nextValue('1.2', '.'), nextValue('123', '⌫'), nextValue('', '.')], ['1.2', '12', '0.']);
   const grid = new EventTarget(), output = { value: '' };
@@ -103,10 +103,9 @@ async function checkUpdates() {
     assert.equal(options.cache, 'no-store');
     return replies.shift() ?? Response.json({ version: runningVersion });
   };
-  const pending = release.check();
-  assert.equal(release.check(), pending);
-  await pending;
-  assert(!status.update && status.capturing);
+  const checks = [release.check(), release.check()];
+  await Promise.all(checks);
+  assert(checks[0] === checks[1] && !status.update && status.capturing);
   await release.reload();
   assert(!status.busy);
   capturing = false;
@@ -292,8 +291,7 @@ async function checkWoodshop(tables) {
   const stock = id => tables.Containers_Supplies.find(row => row.id === id).quantity;
   assert.deepEqual(['CEDAR', 'FASTENERS', 'CARTON'].map(stock), [1, 5, 5]);
   assert.partialDeepStrictEqual(shop.shopData(tables.Woodshop_SKUs[0]), { published: true, on_hand_finished_qty: 2, lastBatch: { builtBy: accounts[0].username } });
-  const address = Object.fromEntries(store.required.map(key => [key, '1']));
-  store.addPaidOrder({ ...address, id: 'test', Name: 'Test, Buyer', sku: codes[0], quantity: 1, total: 1, confirmed: true });
+  store.addPaidOrder({ ...Object.fromEntries(store.required.map(key => [key, '1'])), id: 'test', Name: 'Test, Buyer', sku: codes[0], quantity: 1, total: 1, confirmed: true });
   assert.match(store.pirateShipCsv(client.getSnapshot()), /^Name,Company,Address 1,Address 2,City,State,Zip,Country,Email,Phone,Weight \(oz\),Length,Width,Height,Order ID,SKU\r\n"Test, Buyer"/);
   store.fulfill('test', 'TRACK-01');
   assert.throws(() => store.fulfill('test', 'TRACK-01'), /no longer open/);
@@ -310,6 +308,8 @@ async function checkTax(tables) {
   }
   await client.syncNow();
   assert.throws(() => tax.prepareExpense({ ...input, bucket: tax.farm, detail: 'Waterfall' }), /personal/);
+  const funding = total => selfFundingPlan({ Finance_Ledger: tables.Finance_Ledger, Store_Orders: [{ id: 'sale', status: 'Paid', total }, { id: 'pay', status: 'Paid', category: tax.personal, total: 50000 }] });
+  assert.deepEqual([1602, 1603, 6003, 12670, 21336, 32003].map(n => funding(n).stages.filter(s => s.status === 'FUNDED_READY').length), [0, 1, 2, 3, 4, 5]);
   const csv = tax.cpaCsv(tables, 2026);
   assert(!/PERSONAL_HOMESTEAD|House paint|pool pit/i.test(csv));
   assert([tax.farm, tax.shop, 'drive.google.com/file/d/photo', '0.25'].every(token => csv.includes(token)));

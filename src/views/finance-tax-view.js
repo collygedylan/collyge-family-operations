@@ -1,3 +1,4 @@
+import { selfFundingPlan } from '../engine/self-funding-phase-engine.js';
 import { getSnapshot } from '../core/cfo-data-client.js';
 import {
   businessRate, cashFields, cashGuard, cpaCsv, farm, lines, money, personal, prepareExpense, projects,
@@ -5,10 +6,8 @@ import {
 } from '../engine/finance-tax-engine.js';
 import { beginCapture, capturePhoto, clearPhoto, uploadReceipt } from '../services/receipt-photo-service.js';
 import { mountRecords, notice, runCommand } from './labor-view.js';
-
 function cashLayout() {
-  return `<article class="cfo-card">
-    <h2>Cash Guard</h2><span class="cfo-pill" data-room></span>
+  return `<article class="cfo-card"><h2>Cash Guard</h2><span class="cfo-pill" data-room></span>
     <form data-cash>
       ${Object.entries(cashFields).map(([key, label]) => `<label class="cfo-field">${label}
         <input type="text" inputmode="decimal" name="${key}" placeholder="Unset"></label>`).join('')}
@@ -17,7 +16,7 @@ function cashLayout() {
     </form>
   </article>
   <article class="cfo-card">
-    <h2>Phase Funding</h2><div data-phases></div>
+    <h2>Manual goals · excluded from unlocks</h2><div data-phases></div>
     <form data-phase><input name="key" type="hidden">
       <label class="cfo-field">Phase name<input name="phaseName" maxlength="80" required></label>
       <div class="log-pair">
@@ -28,7 +27,6 @@ function cashLayout() {
     </form>
   </article>`;
 }
-
 function farmInputs() {
   const codes = Object.keys(lines).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
   return `<div class="log-stack" data-farm>
@@ -52,12 +50,9 @@ function farmInputs() {
     </div>
   </div>`;
 }
-
 function entryLayout() {
-  return `<article class="cfo-card">
-    <h2>Receipt Vault</h2>
-    <form data-entry><fieldset>
-      <div class="cfo-tab-bar" data-tracks role="radiogroup" aria-label="Expense track">
+  return `<article class="cfo-card"><h2>Receipt Vault</h2>
+    <form data-entry><fieldset><div class="cfo-tab-bar" data-tracks role="radiogroup" aria-label="Expense track">
         <label><input type="radio" name="bucket" value="${farm}" required>Farm Schedule F</label>
         <label><input type="radio" name="bucket" value="${shop}" required>Wood Shop COGS</label>
         <label><input type="radio" name="bucket" value="${personal}" required>Personal Homestead</label>
@@ -80,12 +75,32 @@ function entryLayout() {
         <button type="button" data-clear>Remove receipt</button>
       </div>
       <button class="cfo-btn-primary" data-submit>Save entry</button>
-    </fieldset></form>
-  </article>`;
+    </fieldset></form></article>`;
 }
-
+function showFunding(root, snapshot) {
+  const plan = selfFundingPlan(snapshot);
+  const dollars = amount => money(Math.round(amount * 100));
+  const host = root.querySelector('[data-funding]');
+  host.innerHTML = `<h2>Farm &amp; Wood Shop · ${dollars(plan.surplus)} reinvestable</h2>
+    <small>${dollars(plan.gross)} collected − ${dollars(plan.directCosts)} direct costs − ${dollars(plan.reserve)} reserve (25% of sales) · $0 personal draw</small>
+    <p data-warning hidden></p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:8px"></div>`;
+  const warning = host.querySelector('[data-warning]');
+  warning.hidden = !plan.warning;
+  warning.textContent = plan.warning;
+  for (const stage of plan.stages) {
+    const node = document.createElement('article');
+    node.className = 'cfo-card';
+    node.dataset.status = stage.status;
+    node.innerHTML = `<small>Stage ${stage.index} · ${stage.status.replaceAll('_',' ')}</small><strong>${stage.title}</strong>
+      <progress aria-label="Stage ${stage.index} target" class="cfo-progress-bar" max="${stage.target}" value="${Math.max(0, stage.target - stage.dollarsToUnlock)}"></progress>
+      <b>${dollars(stage.target)} target · ${dollars(stage.surplusAllocated)} allocated</b>
+      <small>${stage.badge}</small><small>${stage.detail}</small><span style="overflow-wrap:anywhere"></span>`;
+    node.querySelector('span').textContent = 'Fastest revenue bridge · ' + stage.fastestRevenueBridge;
+    host.querySelector('div').append(node);
+  }
+}
 function layout() {
-  return `<dl class="cfo-kpi-strip">
+  return `<section class="log-stack" data-funding></section><dl class="cfo-kpi-strip">
     <div class="cfo-kpi-tile"><dt>Operating Cash</dt><dd data-balance></dd></div>
     <div class="cfo-kpi-tile"><dt>Cash Floor</dt><dd data-floor></dd></div>
     <div class="cfo-kpi-tile"><dt>Safe Spendable Buffer</dt><dd data-buffer></dd></div>
@@ -113,7 +128,6 @@ function layout() {
     </article>
   </div>`;
 }
-
 function phaseNode(phase, form) {
   const node = document.createElement('div');
   node.className = 'cfo-card';
@@ -134,12 +148,10 @@ function phaseNode(phase, form) {
   };
   return node;
 }
-
 function balance(value) {
   const dollars = Number(value);
   return String(value ?? '').trim() && Number.isFinite(dollars) ? money(Math.round(dollars * 100)) : '—';
 }
-
 function showCash(root, settings) {
   const { room, buffer, phases, values } = cashGuard(settings);
   const form = root.querySelector('[data-cash]');
@@ -155,7 +167,6 @@ function showCash(root, settings) {
   const edit = root.querySelector('[data-phase]');
   root.querySelector('[data-phases]').replaceChildren(...phases.map(phase => phaseNode(phase, edit)));
 }
-
 function bindCash(root) {
   const form = root.querySelector('[data-cash]');
   const phase = root.querySelector('[data-phase]');
@@ -177,7 +188,6 @@ function bindCash(root) {
     });
   };
 }
-
 function receiptLink(url) {
   const link = document.createElement('a');
   link.href = url;
@@ -196,7 +206,6 @@ function receiptLink(url) {
   }
   return link;
 }
-
 function recordNode(entry) {
   const row = document.createElement('tr');
   row.insertCell().textContent = entry.date;
@@ -209,13 +218,11 @@ function recordNode(entry) {
   else receipt.textContent = '—';
   return row;
 }
-
 function reportYear(root) {
   const value = root.querySelector('[data-year]').value;
   if (!/^\d{4}$/.test(value)) throw Error('Enter a four-digit report year.');
   return value;
 }
-
 function showReport(root, data) {
   const year = reportYear(root);
   const report = taxReport(data, year);
@@ -235,7 +242,6 @@ function showReport(root, data) {
     root.querySelector(`[data-${key}]`).replaceChildren(...records.map(recordNode));
   }
 }
-
 function exportReport(root) {
   try {
     const year = reportYear(root);
@@ -250,7 +256,6 @@ function exportReport(root) {
     notice(root, error.message, true);
   }
 }
-
 function configure(form) {
   const { bucket, line, mileage, amount, review, miles, rate, date } = form.elements;
   const farming = bucket.value === farm;
@@ -273,7 +278,6 @@ function configure(form) {
   if (trip) rate.value = businessRate(date.value);
   form.querySelector('[data-estimate]').textContent = '';
 }
-
 function resetPhoto(state) {
   clearPhoto(state);
   state.form.querySelector('[data-file]').value = '';
@@ -281,7 +285,6 @@ function resetPhoto(state) {
   state.form.querySelector('[data-preview]').hidden = true;
   state.form.querySelector('[data-submit]').disabled = false;
 }
-
 async function receive(state, file) {
   const { form, root } = state;
   if (!file) return resetPhoto(state);
@@ -301,7 +304,6 @@ async function receive(state, file) {
     notice(root, error.message, true);
   }
 }
-
 function bindCamera(state) {
   const { form, root } = state;
   const file = form.querySelector('[data-file]');
@@ -320,7 +322,6 @@ function bindCamera(state) {
   file.onchange = () => receive(state, file.files[0]);
   form.querySelector('[data-clear]').onclick = () => resetPhoto(state);
 }
-
 async function submitEntry(state) {
   const { root, form } = state;
   if (state.saving || state.cameraCaptureInFlight) return;
@@ -347,7 +348,6 @@ async function submitEntry(state) {
     state.saving = false;
   }
 }
-
 function setup(root) {
   const form = root.querySelector('[data-entry]');
   const state = { root, form, cameraCaptureInFlight: false, saving: false };
@@ -380,6 +380,7 @@ function setup(root) {
   root.querySelector('[data-export]').onclick = () => exportReport(root);
   return {
     render(data) {
+      showFunding(root, data);
       showCash(root, data.App_Settings);
       showReport(root, data);
     },
@@ -389,7 +390,6 @@ function setup(root) {
     }
   };
 }
-
 export function mountView(container, ctx) {
   return mountRecords(container, ctx, layout(), setup);
 }

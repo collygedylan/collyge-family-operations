@@ -1,6 +1,6 @@
 import { mountView as mountPool } from './pool-hangout-panel.js';
 import { getSnapshot, syncNow, uploadPhotoToDrive } from '../core/cfo-data-client.js';
-import { badge, driveId, source, farmPhotos, getApprovedPhotoForSlotOrBlock } from '../core/farm-photos-catalog.js';
+import { badge, driveId, source, plans, farmPhotos, getApprovedPhotoForSlotOrBlock } from '../core/farm-photos-catalog.js';
 
 export { driveId };
 
@@ -23,11 +23,14 @@ function viewer(photo) {
   lightbox(dialog, photo);
 }
 
+// Pending catalog slots can have a planned filename before a local render ships.
+const bundled = new Set(['./assets/homestead-vision.jpg', ...Object.keys(plans).map(file => './assets/' + file)]);
+
 export function mediaSources(photo) {
   if (!photo) return [];
   const id = driveId(photo.driveUrl);
   if (id) return ['https://drive.google.com/thumbnail?id=' + id + '&sz=w2048'];
-  return !photo.driveUrl && source(photo) ? [photo.src] : [];
+  return !photo.driveUrl && bundled.has(source(photo)) ? [photo.src] : [];
 }
 
 function loadPhoto(target, photo, display) {
