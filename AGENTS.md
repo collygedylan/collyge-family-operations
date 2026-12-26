@@ -1,10 +1,10 @@
 # Collyge Family Operations
 
-## Credit-Saver Lock for Prompts 1–8
+## Credit-Saver Lock for all future prompts
 
 - Read only this file and the current prompt's ALLOWED FILES WHITELIST. Edit only files on that whitelist.
 - Stay in `collygedylan/collyge-family-operations`. Never use another project's scripts, credentials, folders, data, or backend. Keep all code free of Supabase and Greenleaf references.
-- Preserve `DEFAULT_SHEETS_WEBAPP_URL` in `src/core/env-config.js`. Never replace a deployed `/exec` URL with a placeholder. In Prompt 2, preserve the entire `apps-script/cfo-sheets-db/` directory and the existing URL.
+- Preserve the deployed `DEFAULT_SHEETS_WEBAPP_URL` in `src/core/env-config.js` and all existing files in `apps-script/cfo-sheets-db/`. Never replace a deployed `/exec` URL with a placeholder. In Prompt 2, leave the entire directory and URL unchanged.
 - Keep secrets out of Git, logs, and chat. Never stage `.env*`, `.clasp.json` at any depth, or a real passcode or verifier. Check ignored paths, working changes, and the staged diff before committing. Stage explicit paths only.
 - Keep first-party files under 400 physical lines, functions under 60 physical lines, and callback or control nesting at most three levels. Extract focused helpers. No duplicate state owners, inline database calls in UI handlers, dead code, debug output, or suppressed errors.
 - Do not run Docker Chromium for Prompts 0–7. Use only the AST lock (`node scripts/fast-regression-lock.mjs`, under 2.0 seconds) and all-module smoke (`node scripts/all-module-smoke-gate.mjs`, under 4.0 seconds) as gates. Report missing gates as unavailable. Never bypass hooks, reset baselines automatically, or force-push.
