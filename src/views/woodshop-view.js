@@ -16,10 +16,12 @@ const style = `
 .cfo-shop small{font-weight:700;letter-spacing:.08em;color:#ff9999}
 .cfo-shop ul{padding-left:20px}
 .cfo-shop li{padding:4px 0}
-.cfo-shop input[type=file]{font-size:14px}
-.cfo-shop .kit-bar,.cfo-shop .kit-links{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-.cfo-shop .kit-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:14px;margin-top:14px}
-.cfo-shop :is(.kit-stack,form){display:grid;gap:12px;align-content:start}
+.cfo-shop .kit-bar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.cfo-shop .cfo-grid-2{margin-top:12px}
+.cfo-shop .kit-preview{text-align:center}
+.cfo-shop .kit-preview :is(button,a){width:100%}
+.cfo-shop :is([data-insert],.kit-insert){min-width:0;max-width:100%;margin-inline:auto}
+.cfo-shop form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start}
 .cfo-shop .kit-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:10px}
 .cfo-shop [data-metrics]{background:var(--slate);border-radius:9px;padding:10px;font-weight:650;white-space:pre-line}
 .cfo-shop .kit-insert{border:2px dashed #474752;background:var(--slate);padding:14px;text-align:center}
@@ -39,10 +41,10 @@ const style = `
 }`;
 
 function pricingForm() {
-  const inputs = Object.entries(fields).map(([key, label]) => `<label>${label}
+  const inputs = Object.entries(fields).map(([key, label]) => `<label class="cfo-field">${label}
     <input type="number" inputmode="decimal" name="${key}" min="0" step="0.01" required></label>`);
-  return `<article>
-    <h3>Unit economics</h3>
+  return `<article class="cfo-card">
+    <h3>Unit Economics Inputs</h3>
     <p>Enter material totals for one kit. Packed dimensions and weight start as estimates.</p>
     <form data-costs>
       <div class="kit-fields">${inputs.join('')}</div>
@@ -50,27 +52,27 @@ function pricingForm() {
       <p>Stripe 2.9% + $0.30 per kit. Net excludes shipping, labor and overhead.</p>
       <strong data-size></strong>
       <a href="${ups}" target="_blank" rel="noopener">UPS domestic parcel rules</a>
-      <button class="primary">Save kit details</button>
+      <button class="cfo-btn-primary">Save kit details</button>
     </form>
     <form data-manual>
-      <label>Public Drive PDF link
+      <label class="cfo-field">Public Drive PDF link
         <input type="url" name="pdf" placeholder="https://drive.google.com/file/d/…/view">
       </label>
       <p>03_Woodshop / 02_Customer_Assembly_Manuals_PDF</p>
-      <button class="primary">Save Drive PDF link</button>
+      <button class="cfo-btn-primary">Save Drive PDF link</button>
     </form>
   </article>`;
 }
 
 function batchForm() {
-  return `<article>
+  return `<article class="cfo-card">
     <h3>Finished kits</h3>
     <form data-batch>
-      <label>Built by<select name="builder" required><option value="">Choose a family member</option></select></label>
-      <label>Kits built<input name="quantity" type="number" min="1" step="1" inputmode="numeric" required></label>
+      <label class="cfo-field">Built by<select name="builder" required><option value="">Choose a family member</option></select></label>
+      <label class="cfo-field">Kits built<input name="quantity" type="number" min="1" step="1" inputmode="numeric" required></label>
       <div data-stock></div>
       <p>Blank counts stay untracked. One fastener box is one complete kit of hardware.</p>
-      <button class="primary">🪚 Log Batch Built</button>
+      <button class="cfo-btn-primary">🪚 Log Batch Built</button>
     </form>
     <p data-last></p>
   </article>`;
@@ -79,41 +81,37 @@ function batchForm() {
 function layout() {
   return `<style>${style}</style>
     <dl class="cfo-kpi-strip">
-      <div><dt>Finished kits</dt><dd data-finished></dd></div>
-      <div><dt>Unit COGS</dt><dd data-cogs></dd></div>
-      <div><dt>Net per kit</dt><dd data-net></dd></div>
-      <div><dt>Margin</dt><dd data-margin></dd></div>
+      <div class="cfo-kpi-tile"><dt>Finished kits</dt><dd data-finished></dd></div>
+      <div class="cfo-kpi-tile"><dt>Unit COGS</dt><dd data-cogs></dd></div>
+      <div class="cfo-kpi-tile"><dt>Net per kit</dt><dd data-net></dd></div>
+      <div class="cfo-kpi-tile"><dt>Margin</dt><dd data-margin></dd></div>
     </dl>
-    <div class="cfo-panel">
+    <div class="cfo-card cfo-panel">
       <div class="kit-bar"><small>WOOD SHOP · FLAT PACK</small><span class="cfo-pill" data-visibility></span></div>
-      <label>Product<select data-product></select></label>
+      <label class="cfo-field">Product<select data-product></select></label>
       <p>Draft cut plans · Check against your stock and a test fit before production.</p>
     </div>
     <div role="status"></div>
-    <div class="kit-columns">
-      <div class="kit-stack">
-        <article data-plan></article>
-        ${batchForm()}
-        <article>
-          <h3>Online store</h3>
-          <label>Product photo<input data-file type="file" accept="image/jpeg,image/png,image/webp"></label>
-          <button class="primary" data-upload>Upload photo to Drive</button>
-          <a data-photo target="_blank" rel="noopener" hidden>View product photo</a>
-          <button class="primary" data-publish></button>
-        </article>
-      </div>
-      <div class="kit-stack">
-        ${pricingForm()}
-        <article>
-          <div class="kit-links">
-            <a data-guide target="_blank" rel="noopener">Open customer guide</a>
-            <a data-pdf>Download PDF</a>
-            <a data-drive target="_blank" rel="noopener" hidden>Open Drive PDF</a>
-          </div>
-          <div data-insert></div>
-          <button class="primary" data-print>Print QR Box Insert</button>
-        </article>
-      </div>
+    <div class="cfo-grid-2">
+      <article class="cfo-card"><h3>Cut List</h3><ul data-plan></ul></article>
+      <article class="cfo-card"><h3>Jig Notes</h3><p data-jig></p></article>
+      ${pricingForm()}
+      <article class="cfo-card kit-preview">
+        <h3>QR Box Insert Preview</h3>
+        <div data-insert></div>
+        <button class="cfo-btn-primary" data-print>🖨️ Print QR Box Insert</button>
+        <a class="cfo-btn-primary" data-guide target="_blank" rel="noopener">📖 Open Customer Guide</a>
+        <a class="cfo-btn-primary" data-pdf>⬇️ Download PDF</a>
+        <a class="cfo-btn-secondary" data-drive target="_blank" rel="noopener" hidden>Open Drive PDF</a>
+      </article>
+      ${batchForm()}
+      <article class="cfo-card">
+        <h3>Online store</h3>
+        <label class="cfo-field">Product photo<input data-file type="file" accept="image/jpeg,image/png,image/webp"></label>
+        <button class="cfo-btn-primary" data-upload>Upload photo to Drive</button>
+        <a data-photo target="_blank" rel="noopener" hidden>View product photo</a>
+        <button class="cfo-btn-primary" data-publish></button>
+      </article>
     </div>`;
 }
 
@@ -207,8 +205,12 @@ function choose(root) {
   root.querySelector('[name=pdf]').value = data.pdf;
   root.querySelector('[data-batch]').reset();
   root.querySelector('[data-file]').value = '';
-  root.querySelector('[data-plan]').innerHTML = `<h3>Cut list · one kit</h3>
-    <ul>${kit.cuts.map(cut => `<li>${cut}</li>`).join('')}</ul><h3>Jig notes</h3><p>${kit.jig}</p>`;
+  root.querySelector('[data-plan]').replaceChildren(...kit.cuts.map(cut => {
+    const item = document.createElement('li');
+    item.textContent = cut;
+    return item;
+  }));
+  root.querySelector('[data-jig]').textContent = kit.jig;
   root.querySelector('[data-insert]').innerHTML = boxInsert(sku, kit);
   root.querySelector('[data-guide]').href = manualUrl(sku);
   const pdf = root.querySelector('[data-pdf]');
@@ -275,7 +277,7 @@ function bind(root) {
 export function mountView(container, ctx) {
   const snapshot = getSnapshot();
   const root = document.createElement('section');
-  root.className = 'cfo-shop';
+  root.className = 'cfo-page cfo-shop';
   root.innerHTML = layout();
   container.replaceChildren(root);
   const products = root.querySelector('[data-product]');

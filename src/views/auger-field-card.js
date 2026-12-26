@@ -7,7 +7,7 @@ export const protocol = [
 ];
 
 function checklist() {
-  return `<details>
+  return `<details class="sf-protocol">
     <summary>Rocky-Ground Protocol Checklist <span data-score></span></summary>
     <div class="sf-steps">${protocol.map((text, i) => `
       <label><input type="checkbox" data-step="${i}"><span>${text}</span></label>`).join('')}
@@ -17,10 +17,10 @@ function checklist() {
 
 function cuttingForm() {
   return `<form class="sf-batch">
-    <label>Cuttings started
+    <label class="cfo-field">Cuttings started
       <input type="text" name="amount" maxlength="7" inputmode="numeric" pattern="[0-9]+" required>
     </label>
-    <button type="submit">Save count</button>
+    <button type="submit" class="cfo-btn-primary">Save count</button>
   </form>`;
 }
 
@@ -84,6 +84,7 @@ export function patchCard(card, task) {
   patchChecks(card, task, done);
   if (task.propagation) patchCuttings(card, task, done);
   const button = card.querySelector('.sf-action');
+  button.className = done ? 'sf-action cfo-btn-secondary' : 'sf-action cfo-btn-primary';
   button.dataset.action = done ? 'reopen' : 'done';
   button.textContent = done ? '↶ Reopen job' : '✓ MARK DONE';
   button.setAttribute('aria-label', button.textContent + ' · ' + task.title);
@@ -91,6 +92,7 @@ export function patchCard(card, task) {
 
 export function mountView(container, ctx) {
   const card = document.createElement('article');
+  card.className = 'cfo-card';
   card.dataset.job = ctx.row.id;
   card.innerHTML = structure(ctx.propagation);
   patchCard(card, ctx);

@@ -2,20 +2,14 @@ import { fetchPublicManual } from '../core/cfo-data-client.js';
 import { designs, pdfLink } from '../engine/woodshop-bom-engine.js';
 
 const style = `
-.cfo-guide{max-width:760px;margin:auto;padding:clamp(14px,4vw,32px);background:#fffdf6;color:#1c332d;
-  border-radius:16px;font:16px/1.5 system-ui,sans-serif}
-.cfo-guide h1,.cfo-guide h2{line-height:1.2;margin:18px 0 12px;color:inherit}
-.cfo-guide h1{font-size:clamp(24px,4vw,36px)}
-.cfo-guide h2{font-size:19px}
-.cfo-guide small{letter-spacing:.08em;font-weight:700}
-.cfo-guide .guide-head{background:#153e36;color:white;padding:20px;border-radius:14px}
-.cfo-guide label{display:flex;align-items:flex-start;gap:12px;cursor:pointer;border-bottom:1px solid #d6dfd8;padding:14px 2px}
-.cfo-guide input{width:24px;height:24px;flex:none;margin:0;accent-color:#1a694c}
-.cfo-guide label:has(:checked){color:#427059;background:#edf6ec}
-.cfo-guide .guide-actions{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
-.cfo-guide a{background:#155742;color:white;border-radius:10px;padding:12px 16px;text-decoration:none;font-weight:650}
-.cfo-guide [hidden]{display:none!important}
-.cfo-guide progress{width:100%;accent-color:#21815f;height:14px}
+.cfo-guide{max-width:760px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.cfo-guide h1{font-size:clamp(24px,4vw,36px);margin:12px 0}
+.cfo-guide h2{font-size:19px;margin-bottom:10px}
+.cfo-guide small{letter-spacing:.08em;font-weight:700;color:#ffaaaa}
+.cfo-guide .guide-head{border-top:3px solid var(--crimson-primary)}
+.cfo-guide label{display:flex;align-items:center;gap:12px;cursor:pointer;border-bottom:1px solid var(--edge);padding:8px 0}
+.cfo-guide label:has(:checked){color:#fda4af;background:#dc262613}
+.cfo-guide [role=status]:empty{display:none}
 @media print{.cfo-guide .guide-actions,.cfo-guide [role=status]{display:none}.cfo-guide label{break-inside:avoid}}
 `;
 
@@ -83,20 +77,20 @@ function checklist(items, numbered) {
 
 function guide(sku, kit) {
   return `<style>${style}</style>
-    <div class="guide-head">
+    <div class="guide-head cfo-card">
       <small>COLLYGE · ASSEMBLY GUIDE</small>
       <h1>${kit.name}</h1>${sku}
     </div>
     <p>Draft kit · Compare the parts with your box before assembly.</p>
-    <div class="guide-actions">
-      <a href="${pdfDownload(sku)}" download="${sku}.pdf">Download PDF</a>
-      <a data-drive hidden target="_blank" rel="noopener noreferrer">Open Drive PDF</a>
+    <div class="guide-actions cfo-grid-2">
+      <a class="cfo-btn-primary" href="${pdfDownload(sku)}" download="${sku}.pdf">Download PDF</a>
+      <a class="cfo-btn-secondary" data-drive hidden target="_blank" rel="noopener noreferrer">Open Drive PDF</a>
     </div>
     <p role="status"></p>
-    <h2>Tools required</h2>${kit.tools.join(' · ')}
-    <h2>Check the hardware</h2>${checklist(kit.hardware, false)}
-    <h2>Assemble your kit</h2>${checklist(kit.steps, true)}
-    <p aria-live="polite"></p><progress aria-label="Assembly checklist"></progress>`;
+    <section class="cfo-card"><h2>Tools required</h2>${kit.tools.join(' · ')}</section>
+    <section class="cfo-card"><h2>Check the hardware</h2>${checklist(kit.hardware, false)}</section>
+    <section class="cfo-card"><h2>Assemble your kit</h2>${checklist(kit.steps, true)}
+    <p aria-live="polite"></p><progress class="cfo-progress-bar" aria-label="Assembly checklist"></progress></section>`;
 }
 
 function progress(root) {
@@ -132,7 +126,7 @@ export function mountView(container, ctx) {
     return;
   }
   const root = document.createElement('section');
-  root.className = 'cfo-guide';
+  root.className = 'cfo-page cfo-guide';
   root.innerHTML = guide(sku, kit);
   container.replaceChildren(root);
   root.onchange = () => progress(root);

@@ -5,62 +5,62 @@ import {
 import { mountView as mountCard, patchCard, protocol } from './auger-field-card.js';
 
 const styles = `
-.cfo-field .sf-paper,.cfo-field p:empty,.cfo-field ul:empty{display:none}
-.cfo-field .sf-lead{border-top:3px solid var(--crimson-primary)}
-.cfo-field .sf-kicker{color:#ff94ab;text-transform:uppercase;letter-spacing:.12em;font-size:12px;font-weight:800}
-.cfo-field .sf-rail{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
-.cfo-field .sf-rail button{display:grid;gap:3px;padding:8px 0;font-size:13px}
-.cfo-field .sf-rail span{font-size:12px}
-.cfo-field .sf-filters{background:var(--bg-obsidian);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
-  gap:8px;padding:10px 0;border-bottom:1px solid var(--edge)}
-.cfo-field .sf-tools{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin:12px 0}
-.cfo-field .sf-feedback{grid-column:1/-1}
-.cfo-field .sf-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;align-items:start}
-.cfo-field article{padding:0;gap:0;overflow:hidden}
-.cfo-field .sf-top{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 12px;
+.cfo-schedule .sf-paper,.cfo-schedule p:empty,.cfo-schedule ul:empty{display:none}
+.cfo-page.cfo-schedule .sf-lead{border-top:3px solid var(--crimson-primary)}
+.cfo-schedule .sf-kicker{color:#ff94ab;text-transform:uppercase;letter-spacing:.12em;font-size:12px;font-weight:800}
+.cfo-schedule .sf-rail{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.cfo-schedule .sf-rail button{display:grid;gap:3px;padding:8px 0;font-size:13px}
+.cfo-schedule .sf-rail span{font-size:12px}
+.cfo-schedule .sf-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:8px;padding:12px;margin-top:12px}
+.cfo-schedule .sf-tools{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin:12px 0}
+.cfo-schedule .sf-feedback{grid-column:1/-1}
+.cfo-schedule article.cfo-card{padding:0;gap:0;overflow:hidden;border-color:#792630}
+.cfo-schedule [data-month]{border:1px solid #ad3545;background:#09090b;color:#ffb8b8;padding:5px 10px;border-radius:20px}
+.cfo-schedule .sf-protocol{padding:0 12px;background:var(--bg-obsidian);border-radius:10px}
+.cfo-schedule .sf-top{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 12px;
   background:var(--slate);font-size:13px;font-weight:650;border-left:4px solid var(--crimson-primary)}
-.cfo-field .sf-top b{margin-left:auto;text-transform:uppercase}
-.cfo-field .sf-body{padding:14px;display:grid;gap:12px}
-.cfo-field [data-guide],.cfo-field [data-note]{font-size:14px;color:#b3bed1}
-.cfo-field .sf-crops{display:flex;gap:5px;flex-wrap:wrap;list-style:none;padding:0;font-size:13px}
-.cfo-field li{border-radius:6px;background:var(--slate);padding:5px 8px}
-.cfo-field details{border-block:1px solid var(--edge);font-size:14px}
-.cfo-field [data-score]{color:#ff9999}
-.cfo-field .sf-steps label{display:flex;gap:10px;align-items:center;min-height:48px;font-weight:500}
-.cfo-field .sf-batch{display:flex;align-items:end;gap:10px}
-.cfo-field .sf-batch label{flex:1}
-@media(max-width:700px){.cfo-field .sf-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}}
+.cfo-schedule .sf-top b{margin-left:auto;text-transform:uppercase}
+.cfo-schedule .sf-body{padding:14px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.cfo-schedule [data-guide],.cfo-schedule [data-note]{font-size:14px;color:#b3bed1}
+.cfo-schedule .sf-crops{display:flex;gap:5px;flex-wrap:wrap;list-style:none;padding:0;font-size:13px}
+.cfo-schedule li{border-radius:6px;background:var(--slate);padding:5px 8px}
+.cfo-schedule details{border-block:1px solid var(--edge);font-size:14px}
+.cfo-schedule [data-score]{color:#ff9999}
+.cfo-schedule .sf-steps label{display:flex;gap:10px;align-items:center;min-height:48px;font-weight:500}
+.cfo-schedule .sf-batch{display:grid;gap:8px}
+@media(max-width:768px){.cfo-schedule .sf-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}}
 `;
 
 const paper = `
 @media print{
-  body:has(.cfo-field) :is(button,nav):not(:has(.cfo-field)),
-  :is(body,body *):has(.cfo-field)>:not(:has(.cfo-field)):not(.cfo-field),
-  .cfo-field :is(.sf-lead,.sf-filters,.sf-tools,details,form,button,.cfo-kpi-strip){display:none!important}
-  :is(body,body *):has(.cfo-field){display:block!important;height:auto!important;max-height:none!important;
+  body:has(.cfo-schedule) :is(button,nav):not(:has(.cfo-schedule)),
+  :is(body,body *):has(.cfo-schedule)>:not(:has(.cfo-schedule)):not(.cfo-schedule),
+  .cfo-schedule :is(.sf-lead,.sf-filters,.sf-tools,details,form,button,.cfo-kpi-strip){display:none!important}
+  :is(body,body *):has(.cfo-schedule){display:block!important;height:auto!important;max-height:none!important;
     position:static!important;overflow:visible!important;padding:0!important;margin:0!important}
-  .cfo-field{font-size:10pt}
-  .cfo-field .sf-paper,.cfo-field .sf-cards{display:block!important}
-  .cfo-field .sf-paper{line-height:1.7;break-inside:avoid}
-  .cfo-field .sf-paper ol{margin:4pt 0 10pt;padding-left:18pt}
-  .cfo-field .sf-paper li{padding:0;background:none}
-  .cfo-field article{break-inside:avoid;margin:8pt 0;border:1px solid #777;border-radius:0}
-  .cfo-field .sf-body{padding:6pt;gap:3pt}
-  .cfo-field .sf-body h3{font-size:12pt}
-  .cfo-field .sf-top{padding:4pt 6pt;border-bottom:1px solid #aaa}
-  .cfo-field .sf-crops li{padding:0 5pt 0 0}
-  .cfo-field [data-checkmarks]{white-space:pre-wrap}
+  .cfo-page.cfo-schedule{font-size:10pt;padding:0;overflow:visible}
+  .cfo-schedule .sf-paper,.cfo-schedule .sf-cards{display:block!important}
+  .cfo-schedule .sf-paper{line-height:1.7;break-inside:avoid}
+  .cfo-schedule .sf-paper ol{margin:4pt 0 10pt;padding-left:18pt}
+  .cfo-schedule .sf-paper li{padding:0;background:none}
+  .cfo-schedule article{break-inside:avoid;margin:8pt 0;border:1px solid #777;border-radius:0}
+  .cfo-schedule .sf-body{padding:6pt;gap:3pt}
+  .cfo-schedule .sf-body h3{font-size:12pt}
+  .cfo-schedule .sf-top{padding:4pt 6pt;border-bottom:1px solid #aaa}
+  .cfo-schedule .sf-crops li{padding:0 5pt 0 0}
+  .cfo-schedule [data-checkmarks]{white-space:pre-wrap}
 }`;
 
 function layout() {
   return `<style>${styles}${paper}</style>
     <dl class="cfo-kpi-strip">
-      <div><dt>Planting year</dt><dd data-season-year></dd></div>
-      <div><dt>Planted this year</dt><dd data-planted></dd></div>
-      <div><dt>Annual target</dt><dd>${annualTarget}</dd></div>
-      <div><dt>Jobs done · filtered</dt><dd data-completed></dd></div>
+      <div class="cfo-kpi-tile"><dt>Planting year</dt><dd data-season-year></dd></div>
+      <div class="cfo-kpi-tile"><dt>Planted this year</dt><dd data-planted></dd></div>
+      <div class="cfo-kpi-tile"><dt>Annual target</dt><dd>${annualTarget}</dd></div>
+      <div class="cfo-kpi-tile"><dt>Jobs done · filtered</dt><dd data-completed></dd></div>
     </dl>
-    <div class="sf-lead cfo-panel">
+    <div class="sf-lead cfo-card cfo-panel">
       <div class="sf-kicker">2027–2031 · Conifer conveyor</div>
       <h2>${annualTarget} trees a year · ${(annualTarget * years.length).toLocaleString('en-US')} in five years</h2>
       <p>${allocations.ZONE_1A} north + ${allocations.ZONE_3B} south · 8′ alleys<br>BigDog 60″ in years 1–2, then 42″ in years 3–5</p>
@@ -69,12 +69,12 @@ function layout() {
       </div>
       <p data-total></p><p>${harvest}.</p>
     </div>
-    <div class="sf-filters">
-      ${['Year', 'Season', 'Zone', 'Status'].map(name => `<label>${name}<select name="${name.toLowerCase()}"></select></label>`).join('')}
+    <div class="sf-filters cfo-card">
+      ${['Year', 'Season', 'Zone', 'Status'].map(name => `<label class="cfo-field">${name}<select name="${name.toLowerCase()}"></select></label>`).join('')}
       <div class="sf-feedback" role="status"></div>
     </div>
     <div class="sf-tools"><strong class="cfo-pill" data-count></strong>
-      <button type="button" data-print>🖨️ Print Field Staking Sheet</button>
+      <button type="button" class="cfo-btn-secondary" data-print>🖨️ Print Field Staking Sheet</button>
     </div>
     <div class="sf-paper">
       <h2>Field staking sheet · Westville</h2><strong data-heading></strong>
@@ -83,7 +83,7 @@ function layout() {
       <ol>${protocol.map(text => `<li>${text}</li>`).join('')}</ol>
     </div>
     <p data-empty hidden>No jobs match these filters. Try another season or status.</p>
-    <div class="sf-cards"></div>`;
+    <div class="sf-cards cfo-grid-2"></div>`;
 }
 
 function populate(root, tasks) {
@@ -191,7 +191,7 @@ function bindActions(root) {
 
 export function mountView(container, ctx) {
   const root = document.createElement('section');
-  root.className = 'cfo-field';
+  root.className = 'cfo-page cfo-schedule';
   root.innerHTML = layout();
   container.replaceChildren(root);
   const snapshot = getSnapshot();

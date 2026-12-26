@@ -9,10 +9,11 @@ const css = `
 .cfo-store p{white-space:pre-line}
 .cfo-store .banner{border-top:4px solid var(--crimson-primary);margin-bottom:14px}
 .cfo-store .banner small{color:#ff9caf;font-weight:800;letter-spacing:.15em}
-.cfo-store :is(form,.flow){display:grid;align-content:start;gap:12px}
-.cfo-store .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:14px;align-items:start}
-.cfo-store .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.cfo-store .check{display:flex;align-items:center;gap:12px}
+.cfo-store :is(form,.flow){display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:12px}
+.cfo-store :is(button,a,.check){width:100%}
+.cfo-store .check{display:flex;align-items:center;gap:12px;background:var(--slate);border:1px solid var(--edge);border-radius:10px;padding:0 12px}
+.cfo-store .check:has(:checked){border-color:var(--crimson-primary)}
+.cfo-store .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:10px}
 .cfo-store .price{font-size:22px;color:#ff9292}
 .cfo-store .group{margin:20px 0 10px;padding-left:10px;border-left:4px solid var(--crimson-primary)}
 .cfo-store img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px}
@@ -21,7 +22,8 @@ const css = `
 
 function catalogCard(item) {
   const card = document.createElement('article');
-  card.innerHTML = `<h3></h3><strong class="price"></strong><p></p><a class="primary"></a>`;
+  card.className = 'cfo-card';
+  card.innerHTML = `<h3></h3><strong class="price"></strong><p></p><a class="cfo-btn-primary"></a>`;
   card.querySelector('h3').textContent = item.name;
   card.querySelector('strong').textContent = dollars(item.price);
   card.querySelector('p').textContent = item.description;
@@ -64,7 +66,7 @@ function showCatalog(root, items) {
     heading.className = 'group';
     heading.textContent = group;
     const grid = document.createElement('div');
-    grid.className = 'grid';
+    grid.className = 'cfo-grid-2';
     grid.append(...entries.map(catalogCard));
     content.append(heading, grid);
   }
@@ -72,11 +74,11 @@ function showCatalog(root, items) {
 
 async function customerView(root) {
   root.innerHTML = `<style>${css}</style>
-    <div class="banner cfo-panel"><small>WESTVILLE · OKLAHOMA</small>
+    <div class="banner cfo-panel cfo-card"><small>WESTVILLE · OKLAHOMA</small>
       <h1>Collyge Farm &amp; Wood Shop</h1>
       <p>Flat-pack kits, seasonal harvests and days on the farm.</p>
     </div>
-    <div role="status">Checking availability…</div><section data-catalog aria-label="Public catalog"></section><button class="primary" hidden>Try again</button>`;
+    <div role="status">Checking availability…</div><section data-catalog aria-label="Public catalog"></section><button class="cfo-btn-primary" hidden>Try again</button>`;
   const retry = root.querySelector('button');
   retry.onclick = () => customerView(root);
   try {
@@ -90,19 +92,19 @@ async function customerView(root) {
 }
 
 function listingForm() {
-  return `<article>
+  return `<article class="cfo-card">
     <h2>Online listings</h2>
-    <button data-live class="primary"></button>
+    <button data-live class="cfo-btn-primary"></button>
     <form data-listing>
-      <label>Product<select name="sku"></select></label>
-      <label>Price · USD<input name="price" type="number" min="0" step="0.01" inputmode="decimal"></label>
-      <label>Public description<textarea name="description" rows="3" maxlength="600"></textarea></label>
-      <label>Stripe Payment Link<input type="url" name="link" placeholder="https://buy.stripe.com/…"></label>
+      <label class="cfo-field">Product<select name="sku"></select></label>
+      <label class="cfo-field">Price · USD<input name="price" type="number" min="0" step="0.01" inputmode="decimal"></label>
+      <label class="cfo-field">Public description<textarea name="description" rows="3" maxlength="600"></textarea></label>
+      <label class="cfo-field">Stripe Payment Link<input type="url" name="link" placeholder="https://buy.stripe.com/…"></label>
       <label class="check"><input type="checkbox" name="published">Published</label>
       <p>Match the price, shipping or pickup details and reservation dates to the Payment Link in Stripe.</p>
-      <button class="primary">Save listing</button>
+      <button class="cfo-btn-primary">Save listing</button>
     </form>
-    <a href="#shop" target="_blank" rel="noopener">Open public shop ↗</a>
+    <a class="cfo-btn-secondary" href="#shop" target="_blank" rel="noopener">Open public shop ↗</a>
   </article>`;
 }
 
@@ -110,24 +112,24 @@ function labelInput(key) {
   const numeric = dimensions.includes(key);
   const type = numeric ? 'number' : key === 'Email' ? 'email' : 'text';
   const options = numeric ? 'step="any" min="0.01" inputmode="decimal"' : '';
-  return `<label>${key}<input name="${key}" type="${type}" ${options} ${required.includes(key) ? 'required' : ''}></label>`;
+  return `<label class="cfo-field">${key}<input name="${key}" type="${type}" ${options} ${required.includes(key) ? 'required' : ''}></label>`;
 }
 
 function orderForm() {
-  return `<article><details>
+  return `<article class="cfo-card"><details>
     <summary>Record a paid order</summary>
     <form data-new autocomplete="off">
       <p>Confirm payment in Stripe first. Enter one SKU per shipment or pickup.</p>
-      <label>Order ID<input required name="id" placeholder="Unique Stripe reference"></label>
-      <label>Product<select name="sku"></select></label>
+      <label class="cfo-field">Order ID<input required name="id" placeholder="Unique Stripe reference"></label>
+      <label class="cfo-field">Product<select name="sku"></select></label>
       <div class="pair">
-        <label>Quantity<input type="number" min="1" step="1" required name="quantity" value="1"></label>
-        <label>Total · USD<input type="number" min="0.01" step="0.01" required name="total"></label>
+        <label class="cfo-field">Quantity<input type="number" min="1" step="1" required name="quantity" value="1"></label>
+        <label class="cfo-field">Total · USD<input type="number" min="0.01" step="0.01" required name="total"></label>
       </div>
       ${labelInput('Name')}
       <div class="pair">${labelInput('Email')}${labelInput('Phone')}</div>
-      <label>Fulfillment<select name="mode"><option value="ship">Ship</option><option value="pickup">Pickup or visit</option></select></label>
-      <label data-slot>Pickup / reservation details<input name="slot"></label>
+      <label class="cfo-field">Fulfillment<select name="mode"><option value="ship">Ship</option><option value="pickup">Pickup or visit</option></select></label>
+      <label class="cfo-field" data-slot>Pickup / reservation details<input name="slot"></label>
       <div class="flow" data-shipping>
         ${headers.slice(1, 4).map(labelInput).join('')}
         <div class="pair">${headers.slice(4, 8).map(labelInput).join('')}</div>
@@ -135,7 +137,7 @@ function orderForm() {
         <div class="pair">${dimensions.map(labelInput).join('')}</div>
       </div>
       <label class="check"><input type="checkbox" name="confirmed" required>Payment confirmed</label>
-      <button class="primary">Add to queue</button>
+      <button class="cfo-btn-primary">Add to queue</button>
     </form>
   </details></article>`;
 }
@@ -144,19 +146,21 @@ function adminLayout() {
   return `<style>${css}</style>
     <div class="flow">
       <dl class="cfo-kpi-strip">
-        <div><dt>Store setting</dt><dd><span class="cfo-pill" data-setting></span></dd></div>
-        <div><dt>Published listings</dt><dd data-published></dd></div>
-        <div><dt>To pack</dt><dd data-ship></dd></div>
-        <div><dt>Pickups</dt><dd data-pickups></dd></div>
+        <div class="cfo-kpi-tile"><dt>Storefront Status</dt><dd><span class="cfo-pill" data-setting></span></dd></div>
+        <div class="cfo-kpi-tile"><dt>Published Kits</dt><dd data-published></dd></div>
+        <div class="cfo-kpi-tile"><dt>Orders to Pack</dt><dd data-ship></dd></div>
+        <div class="cfo-kpi-tile"><dt>Pickups</dt><dd data-pickups></dd></div>
       </dl>
       <div role="status"></div>
-      <div class="grid">
+      <div class="cfo-grid-2">
         <div class="flow">${listingForm()}${orderForm()}</div>
         <div class="flow">
-          <h2>Open orders</h2>
-          <button class="primary" data-export>📦 Export Open Orders CSV for Pirate Ship</button>
+          <article class="cfo-card">
+            <h2>Open orders</h2>
+            <button class="cfo-btn-primary" data-export>📦 Export Open Orders CSV for Pirate Ship</button>
+          </article>
           <div class="flow" data-queue></div>
-          <article><details><summary>Tracking &amp; pickups</summary><div data-history></div></details></article>
+          <article class="cfo-card"><details><summary>Tracking &amp; pickups</summary><div data-history></div></details></article>
         </div>
       </div>
     </div>`;
@@ -192,11 +196,12 @@ function setDefaults(form) {
 
 function queueCard({ row, info }) {
   const card = document.createElement('article');
+  card.className = 'cfo-card';
   card.dataset.order = row.id;
   card.innerHTML = `<span class="cfo-pill">${info.pickup ? 'Pickup' : 'Ship'}</span><h3></h3><b></b><p></p><form>
-    ${info.pickup ? '' : `<label>Carrier tracking number<input name="tracking" required></label>
+    ${info.pickup ? '' : `<label class="cfo-field">Carrier tracking number<input name="tracking" required></label>
     <label class="check"><input type="checkbox" name="boxed">Carton already deducted at build</label>`}
-    <button class="primary">${info.pickup ? 'Confirm collection' : 'Stamp tracking & ship'}</button>
+    <button class="cfo-btn-primary">${info.pickup ? 'Confirm collection' : 'Stamp tracking & ship'}</button>
   </form>`;
   card.querySelector('h3').textContent = row.customer + ' · ' + row.id;
   card.querySelector('b').textContent = `${row.quantity} × ${row.sku_id} · ${dollars(row.total)}`;
@@ -225,7 +230,8 @@ function refresh(root) {
   const status = root.querySelector('[data-setting]');
   status.textContent = live ? 'On' : 'Off';
   status.classList.toggle('safe', live);
-  root.querySelector('[data-published]').textContent = products(snapshot).filter(item => item.published).length;
+  const kits = new Set(snapshot.Woodshop_SKUs.map(row => row.id));
+  root.querySelector('[data-published]').textContent = products(snapshot).filter(item => item.published && kits.has(item.id)).length;
   root.querySelector('[data-ship]').textContent = count;
   root.querySelector('[data-pickups]').textContent = orders.length - count;
   root.querySelector('[data-export]').disabled = !count;
@@ -293,7 +299,7 @@ function bindAdmin(root) {
 
 export function mountView(container, ctx) {
   const root = document.createElement('section');
-  root.className = 'cfo-store';
+  root.className = 'cfo-page cfo-store';
   container.replaceChildren(root);
   if (location.hash === '#shop' || ctx?.public || ctx?.route?.public) {
     root.classList.add('cfo-dashboard');

@@ -20,13 +20,14 @@ function guidance(item) {
 }
 
 function field(key, label, decimal = false) {
-  return `<label>${label}
+  return `<label class="cfo-field">${label}
     <input name="${key}" type="text" inputmode="${decimal ? 'decimal' : 'numeric'}" autocomplete="off" placeholder="—">
   </label>`;
 }
 
 function card(item) {
   const node = document.createElement('article');
+  node.className = 'cfo-card';
   node.dataset.supply = item.id;
   node.innerHTML = `<h3></h3><b data-badge></b>
     <div class="iv-grid">
@@ -72,18 +73,18 @@ export function patchPar(container, report) {
 }
 
 export function mountView(container, ctx) {
-  container.innerHTML = `<article class="iv-budget">
+  container.innerHTML = `<article class="iv-budget cfo-card">
       <h3>Cash guard</h3>
-      <div class="iv-grid" data-cash>
+      <div class="cfo-grid-2" data-cash>
         ${field('operating_balance_usd', 'Operating balance · USD', true)}
         ${field('minimum_cash_floor_usd', 'Minimum cash floor · USD', true)}
       </div>
       <strong data-summary></strong>
       <p>Only red items go on the list. Each order covers 21-day allocations and leaves one unit above par.</p>
-      <button type="button" class="iv-primary" data-copy></button>
+      <button type="button" class="cfo-btn-primary" data-copy></button>
       <textarea aria-label="Shopping list for manual copy" rows="6" readonly hidden></textarea>
     </article>
     <p>Changes save when you leave a field. Clear a count or par to mark it unset.</p>
-    <div data-supplies></div>`;
+    <div class="cfo-grid-2" data-supplies></div>`;
   patchPar(container, ctx);
 }

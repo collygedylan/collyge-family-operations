@@ -6,17 +6,22 @@
   background: #09090b;
   color: #f8fafc;
 }
-.cfo-scroll-x { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.cfo-field:where(:not(:has(.sf-filters))), .cfo-label,
+@supports (overflow: clip) {
+  .cfo-page { overflow-x: clip; }
+}
+.cfo-scroll-x { min-width: 0; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.cfo-field, .cfo-label,
 .cfo-dashboard form label:where(:has(select, textarea, input:not([type=radio], [type=checkbox]))) {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
   min-width: 0;
+  width: 100%;
   white-space: normal;
   overflow-wrap: break-word;
 }
+.cfo-field > :is(input, select, textarea) { margin-top: auto; max-width: 100%; }
 .cfo-label { font-size: 14px; font-weight: 600; color: #d6d9e3; }
 :is(.cfo-dashboard, .cfo-page) :where(form, fieldset) {
   color-scheme: dark;
@@ -35,7 +40,7 @@
   outline: 2px solid var(--crimson-primary);
   outline-offset: 2px;
 }
-.actions .primary, .primary, .cfo-store a.primary, .iv-primary, .cfo-field article:not([data-state=Done]) .sf-action,
+.actions .primary, .primary, .cfo-store a.cfo-btn-primary,
 button[aria-pressed=true], .cfo-btn-primary, .cfo-dashboard form button[type=submit]:where(:not(.cfo-btn-secondary, .cfo-btn-ghost)),
 .cfo-tab-bar :is(.active, [aria-selected=true], [aria-current=page], label:has(:checked)) {
   background: linear-gradient(135deg, #dc2626, #991b1b);
@@ -51,12 +56,19 @@ button[aria-pressed=true], .cfo-btn-primary, .cfo-dashboard form button[type=sub
   padding: 9px 14px;
   border-radius: 11px;
   font-weight: 700;
+  text-align: center;
 }
-.cfo-btn-secondary { background: #1c1c24; color: #f8fafc; border: 1px solid #34343f; }
+.cfo-btn-secondary, .cfo-store a.cfo-btn-secondary { background: #1c1c24; color: #f8fafc; border: 1px solid #34343f; }
 .cfo-btn-ghost { background: transparent; color: #ffaaaa; border: 1px solid transparent; }
 .cfo-dashboard { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .cfo-dashboard :is(article, form, fieldset, label, details, div) { min-width: 0; }
 .cfo-dashboard article, .cfo-panel { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; padding: clamp(12px, 2vw, 18px); }
+.cfo-page :is(h2, h3, summary, .cfo-label, .cfo-btn-primary, .cfo-btn-secondary) {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.cfo-page .cfo-card > :is(h2, h3, p, form, ul, details) { grid-column: 1 / -1; }
 .cfo-dashboard :is(h1, h2, h3, p, ul) { margin: 0; }
 .cfo-dashboard h1 { font-size: clamp(23px, 4vw, 32px); letter-spacing: -.035em; }
 .cfo-dashboard > h1 { margin-bottom: 18px; }
@@ -105,12 +117,21 @@ button[aria-pressed=true], .cfo-btn-primary, .cfo-dashboard form button[type=sub
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
+.cfo-metric-grid > button {
+  justify-content: stretch;
+  align-items: start;
+  min-height: 76px;
+  text-align: left;
+}
+.cfo-metric-grid > button[aria-pressed=true] > :first-child { color: white; }
 :is(.cfo-kpi-strip > *, .cfo-kpi-tile, .cfo-metric-grid > *) > :first-child {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: .06em;
   text-transform: uppercase;
   color: #b3bed1;
+  overflow-wrap: break-word;
+  line-height: 1.35;
 }
 :is(.cfo-kpi-strip > *, .cfo-kpi-tile, .cfo-metric-grid > *) > :is(dd, strong, output, :nth-child(2)) {
   margin: 0;
@@ -119,15 +140,22 @@ button[aria-pressed=true], .cfo-btn-primary, .cfo-dashboard form button[type=sub
   line-height: 1.2;
   letter-spacing: -.03em;
 }
-.cfo-grid-2 { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.cfo-grid-2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
 .cfo-grid-2 > * { min-width: 0; }
 @media (min-width: 769px) {
   .cfo-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cfo-kpi-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cfo-kpi-strip:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cfo-metric-grid:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 768px) {
   :is(.cfo-metric-grid, .cfo-kpi-strip) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (max-width: 420px) {
+  .cfo-dashboard .cfo-page { padding-inline: 0; }
+  .cfo-dashboard .cfo-card { padding: 12px; }
+  .cfo-page .cfo-kpi-tile { padding: 10px; }
+  .cfo-metric-grid > button { padding-inline: 8px; }
 }
 .cfo-pill, .cfo-stock [data-badge], .sf-top b {
   display: inline-block;
@@ -191,6 +219,11 @@ button[aria-pressed=true], .cfo-btn-primary, .cfo-dashboard form button[type=sub
 }
 .cfo-badge-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 8px; }
 .cfo-badge-grid > button { min-width: 0; height: auto; white-space: normal; overflow-wrap: anywhere; }
+.cfo-badge-grid[data-stops] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cfo-badge-grid[data-stops] > button { overflow-wrap: break-word; }
+@media (min-width: 769px) {
+  .cfo-badge-grid[data-stops] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 
 .shell-sheet { padding: 20px 16px max(20px, env(safe-area-inset-bottom)); }
 .shell-sheet h2 { margin-bottom: 20px; }

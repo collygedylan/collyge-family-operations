@@ -1,9 +1,6 @@
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
-import { plantGuide, timeline } from '../engine/agronomy-lifecycle-engine.js';
-import { nextValue } from '../ui/fast-keypad.js';
-import {
-  areas, center, counts, mountView as mountPlan, patchPlan, setCount, stages
-} from './property-plan-svg.js';
+import { mountView as mountDrawer } from './map-zone-drawer.js';
+import { areas, center, mountView as mountPlan, patchPlan } from './property-plan-svg.js';
 import { mountView as mountWater, patchWater } from './irrigation-diagram-svg.js';
 import { mountView as mountHub } from './property-media-hub.js';
 import { mountView as mountEditor } from './map-zone-editor.js';
@@ -19,17 +16,11 @@ const css = `
 .field-map [data-map] .leaflet-control-attribution a{color:#ff9999}
 .field-map .leaflet-tooltip:before{display:none}
 .field-map [role=status]{position:static}
-.field-map dialog .primary{width:auto;margin:0}
 .field-map [data-plan],.field-map [data-irrigation]{border-radius:14px;overflow:auto;background:var(--bg-carbon)}
-.field-map [data-guide] a{display:flex;align-items:center;min-height:44px;font-weight:650}
-.field-map [data-guide]{max-height:155px;overflow:auto;background:var(--slate);border-radius:12px;padding:0 12px}
-.field-map dialog p{margin:6px 0}
-.field-map [data-stages],.field-map [data-keys]{display:grid;gap:6px;margin:10px 0;grid-template-columns:repeat(3,minmax(0,1fr))}
-.field-map [data-stages] button{display:grid;gap:2px;font-size:13px;padding:6px 3px}
-.field-map [data-stages] b{font-size:18px}
-.field-map output{font-size:22px;font-weight:bold;min-width:3ch;text-align:center;flex:1;color:#ff8585}
 .field-map [data-stops]{margin-top:12px}
-.field-map [data-stops] button{display:block;text-align:left;border-left:4px solid var(--zone);padding:12px}
+@media(max-width:640px){.field-map [data-map]{height:50vh;min-height:300px;max-height:440px}}
+.field-map [data-map].scroll-page{touch-action:pan-y}
+.field-map [data-stops] button{display:block;text-align:left;border-left:4px solid var(--zone);padding:10px}
 `;
 
 function layout() {
@@ -37,10 +28,11 @@ function layout() {
     <b>472620 &amp; 472648 S 4725 Rd</b> <span class="cfo-pill">Westville</span>
     <nav class="cfo-tab-bar" aria-label="Property views">${tabs.map((name, i) => `<button data-tab="${i}">${name}</button>`).join('')}</nav>
     <div role="status" data-message></div>
-    <div data-ground>
+    <div class="cfo-card" data-ground>
       <small>Approximate layout · boundaries are unsurveyed. West ENE → WSW · East NNE → SSW</small>
       <div data-live>
-        <div class="field-line"><button data-track>📍 Track My Phone GPS</button><span data-gps role="status"></span></div>
+        <div class="field-line"><button data-track>📍 Track My Phone GPS</button><button data-gestures hidden></button>
+          <span data-gps role="status"></span></div>
         <div data-editor></div>
         <div data-map aria-label="Satellite imagery of the property"></div>
       </div>
@@ -48,130 +40,7 @@ function layout() {
       <div class="cfo-badge-grid" data-stops>${areas.map(a => `<button data-stop="${a.id}" style="--zone:${a.color}">${a.label}</button>`).join('')}</div>
     </div>
     <div data-irrigation hidden></div>
-    <div data-hub hidden></div>
-    <dialog class="cfo-modal-dark" aria-labelledby="field-title">${drawer()}</dialog>`;
-}
-
-function drawer() {
-  return `<div class="field-line"><strong id="field-title" style="flex:1;min-width:0"></strong><button data-close>Close</button></div>
-    <p data-info></p>
-    <div data-log>
-      <select aria-label="Crop block"></select><p data-variety></p>
-      <progress class="cfo-progress-bar" aria-label="Planted / Target"></progress>
-      <div data-guide></div>
-      <div data-stages>${stages.map(stage => `<button data-stage="${stage}">${stage}<b>0</b></button>`).join('')}</div>
-      <div class="field-line">
-        <button data-step="-1">−1</button><output aria-label="New total"></output><button data-step="1">+1</button>
-        <button class="primary" data-save>Set total</button>
-      </div>
-      <div data-keys>${[1,2,3,4,5,6,7,8,9,'Clear',0,'⌫'].map(key => `<button data-key="${key}">${key}</button>`).join('')}</div>
-      <span role="status"></span>
-    </div>`;
-}
-
-function currentBlock(dialog, rows) {
-  const id = dialog.querySelector('select').value;
-  return rows.find(row => row.id === id);
-}
-
-function showGuide(node, id) {
-  if (node.dataset.block === id) return;
-  node.dataset.block = id;
-  const sections = plantGuide(id).map(plant => {
-    const section = document.createElement('section');
-    const text = document.createElement('p');
-    text.textContent = `${plant.name} · Target pH ${plant.phMin}–${plant.phMax} · ${timeline(plant)}`;
-    const link = document.createElement('a');
-    link.href = '#agronomy/' + plant.id;
-    link.textContent = '🌱 Open Full Plant SOP';
-    link.setAttribute('aria-label', 'Open Full Plant SOP for ' + plant.name);
-    section.append(text, link);
-    return section;
-  });
-  node.hidden = !sections.length;
-  node.replaceChildren(...sections);
-  node.scrollTop = 0;
-}
-
-export function patchDrawer(dialog, rows) {
-  if (dialog.querySelector('[data-log]').hidden) return;
-  const block = currentBlock(dialog, rows);
-  if (!block) return;
-  const values = counts(block);
-  const buttons = dialog.querySelectorAll('[data-stage]');
-  for (const [i, button] of buttons.entries()) {
-    const active = stages[i] === dialog.dataset.stage;
-    button.setAttribute('aria-pressed', String(active));
-    button.querySelector('b').textContent = values[i];
-    if (active && !dialog.dataset.editing) dialog.querySelector('output').value = values[i];
-  }
-  const planted = values[stages.indexOf('Planted')];
-  const progress = dialog.querySelector('progress');
-  progress.max = block.quantity;
-  progress.value = planted;
-  dialog.querySelector('[data-variety]').textContent = `${block.variety} · Planted / Target · ${planted} / ${block.quantity}`;
-}
-
-function resetInput(dialog, stage) {
-  delete dialog.dataset.editing;
-  dialog.dataset.stage = stage;
-  dialog.querySelector('[role=status]').textContent = '';
-  showGuide(dialog.querySelector('[data-guide]'), dialog.querySelector('select').value);
-  patchDrawer(dialog, getSnapshot().Crop_Blocks);
-}
-
-function openArea(dialog, id) {
-  const { Zones, Crop_Blocks } = getSnapshot();
-  const zone = Zones.find(item => item.id === id);
-  const area = areas.find(item => item.id === id);
-  const rows = Crop_Blocks.filter(row => row.zone_id === id && id !== 'DAD_EXCLUSION');
-  dialog.querySelector('strong').textContent = zone?.name || area.label;
-  const description = zone?.description ?? '';
-  const text = description.split(' · ')[1] || description || 'Building · no planting';
-  const deck = area.slope === 'east' ? ' BigDog decks · 42″ / 60″ / 72″' : '';
-  dialog.querySelector('[data-info]').textContent = text + deck;
-  dialog.querySelector('[data-log]').hidden = !rows.length;
-  const select = dialog.querySelector('select');
-  select.replaceChildren(...rows.map(row => new Option(row.crop + ' · ' + row.variety, row.id)));
-  resetInput(dialog, stages[0]);
-  dialog.showModal();
-  dialog.scrollTop = 0;
-}
-
-function commitCount(dialog, step) {
-  const row = currentBlock(dialog, getSnapshot().Crop_Blocks);
-  const stage = dialog.dataset.stage;
-  const message = dialog.querySelector('[role=status]');
-  const draft = dialog.querySelector('output').value;
-  if (!step && !draft) {
-    message.textContent = 'Enter a total, including 0 to reset.';
-    return;
-  }
-  try {
-    const value = step ? counts(row)[stages.indexOf(stage)] + step : Number(draft);
-    setCount(row.id, stage, value);
-    resetInput(dialog, stage);
-    message.textContent = stage + ' recorded on this device.';
-  } catch (error) {
-    message.textContent = error.message;
-  }
-}
-
-function bindDrawer(dialog) {
-  dialog.querySelector('select').onchange = () => resetInput(dialog, dialog.dataset.stage);
-  dialog.onclick = event => {
-    const data = event.target.closest('button')?.dataset;
-    if (!data) return;
-    if ('close' in data) dialog.close();
-    if (data.stage) resetInput(dialog, data.stage);
-    if (data.step || 'save' in data) commitCount(dialog, Number(data.step));
-    if (!data.key) return;
-    const output = dialog.querySelector('output');
-    const prior = dialog.dataset.editing || data.key === '⌫' ? output.value : '';
-    output.value = data.key === 'Clear' ? '' : nextValue(prior, data.key).slice(0, 6);
-    dialog.dataset.editing = 'yes';
-    dialog.querySelector('[role=status]').textContent = 'Set total to record this count.';
-  };
+    <div data-hub hidden></div>`;
 }
 
 let leafletLoad;
@@ -234,10 +103,27 @@ function imagery(state, map, L) {
   tiles.addTo(map);
 }
 
+function bindGestures(root, map) {
+  const toggle = root.querySelector('[data-gestures]');
+  const canvas = map.getContainer();
+  const setActive = active => {
+    const action = active ? 'enable' : 'disable';
+    map.dragging[action]();
+    map.touchZoom[action]();
+    canvas.classList.toggle('scroll-page', !active);
+    toggle.setAttribute('aria-pressed', String(active));
+    toggle.textContent = active ? 'Scroll page' : 'Pan & zoom map';
+  };
+  toggle.hidden = false;
+  toggle.onclick = () => setActive(canvas.classList.contains('scroll-page'));
+  setActive(!window.matchMedia('(max-width: 640px), (pointer: coarse)').matches);
+}
+
 function drawSatellite(state) {
   const L = window.L;
-  const map = L.map(state.root.querySelector('[data-map]'), { maxZoom: 21 }).setView(center, 17);
+  const map = L.map(state.root.querySelector('[data-map]'), { maxZoom: 21, scrollWheelZoom: false }).setView(center, 17);
   state.map = map;
+  bindGestures(state.root, map);
   state.editor = mountEditor(state.root.querySelector('[data-editor]'), {
     map, L, root: state.root, session: state.ctx.state, openArea: state.openArea
   });
@@ -246,6 +132,7 @@ function drawSatellite(state) {
 
 function fallback(state, message) {
   if (state.active !== 0) return;
+  state.root.querySelector('[data-gestures]').hidden = true;
   switchTab(state, 1);
   state.root.querySelector('[data-message]').textContent = message + ' Showing the offline blueprint.';
 }
@@ -311,12 +198,12 @@ function monitor(state, signal) {
     const snapshot = getSnapshot();
     if (!snapshot) {
       dispose();
-      root.textContent = 'Open a family session to use the map.';
+      state.root.textContent = 'Open a family session to use the map.';
       return;
     }
     state.editor?.refresh(snapshot);
     state.refreshHub?.(snapshot);
-    if (state.dialog.open) patchDrawer(state.dialog, snapshot.Crop_Blocks);
+    state.drawer.refresh(snapshot.Crop_Blocks);
     if (state.active === 1) patchPlan(state.plan, snapshot.Crop_Blocks);
     if (state.active === 2) patchWater(state.water, snapshot.Irrigation_Zones);
   });
@@ -330,7 +217,7 @@ function monitor(state, signal) {
     unsubscribe();
     state.editor?.dispose();
     state.map?.remove();
-    state.dialog.close();
+    state.drawer.close();
     window.removeEventListener('offline', offline);
     signal?.removeEventListener('abort', dispose);
   }
@@ -342,19 +229,15 @@ function monitor(state, signal) {
 
 export function mountView(container, ctx) {
   const root = document.createElement('section');
-  root.className = 'field-map';
+  root.className = 'cfo-page field-map';
   root.innerHTML = layout();
   container.replaceChildren(root);
-  const dialog = root.querySelector('dialog');
+  const drawer = mountDrawer(root, { message: root.querySelector('[data-message]') });
   const state = {
-    root, dialog, ctx, hub: root.querySelector('[data-hub]'),
+    root, drawer, ctx, hub: root.querySelector('[data-hub]'),
     plan: root.querySelector('[data-plan]'), water: root.querySelector('[data-irrigation]'),
-    openArea(id) {
-      if (getSnapshot()) openArea(dialog, id);
-      else root.querySelector('[data-message]').textContent = 'Open a family session to view zone details.';
-    }
+    openArea: drawer.open
   };
-  bindDrawer(dialog);
   root.querySelector('nav').onclick = event => {
     const tab = event.target.closest('[data-tab]');
     if (tab) switchTab(state, Number(tab.dataset.tab));

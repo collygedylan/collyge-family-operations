@@ -11,18 +11,23 @@ const css = `
 .cfo-stock input:user-invalid{border-color:var(--crimson-glow)}
 .cfo-stock nav{margin-bottom:12px}
 .cfo-stock :is([data-tracker],[data-par]){display:grid;gap:12px;min-width:0}
-.cfo-stock [data-tracker]{grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}
+.cfo-stock [data-tracker]{grid-template-columns:minmax(0,1fr);align-items:start}
+@media(min-width:769px){.cfo-stock [data-tracker]{grid-template-columns:minmax(0,1.35fr) minmax(280px,1fr)}}
+.cfo-stock [data-tracker] article{width:100%}
+.cfo-stock [data-tracker] p{grid-column:1/-1;line-height:1.5}
+.cfo-stock [data-caption]{color:#fdb5b5}
+.cfo-stock [data-metrics]{margin:0;grid-template-columns:repeat(2,minmax(0,1fr))}
 .cfo-stock .iv-grid{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
-.cfo-stock [data-metrics] button{display:grid;justify-content:stretch;gap:5px;text-align:left}
+.cfo-stock [data-metrics] button{padding:10px}
 .cfo-stock [data-metrics] b{font-size:24px;overflow-wrap:anywhere}
-.cfo-stock [data-metrics] button:last-child{grid-column:1/-1}
+.cfo-stock [data-metrics] button:last-child:nth-child(odd){grid-column:1/-1}
 .cfo-stock .iv-pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.cfo-stock .iv-pad button{font-size:18px}
+.cfo-stock .iv-pad button{font-size:18px;min-height:50px;touch-action:manipulation}
 .cfo-stock [data-value]{font-size:26px;font-weight:700;text-align:right;padding:10px}
-.cfo-stock [data-supplies]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
-.cfo-stock [data-status=REORDER]{border-top:3px solid var(--crimson-primary)}
+@media(max-width:420px){.cfo-stock [data-supply] .iv-grid{grid-template-columns:1fr}}
+.cfo-stock article[data-status=REORDER]{border-top:3px solid var(--crimson-primary)}
 .cfo-stock [data-status=UNSET] [data-badge]{color:#b3bed1;background:var(--slate)}
-.cfo-stock .iv-budget{border-left:4px solid var(--crimson-primary)}
+.cfo-stock article.iv-budget{border-left:4px solid var(--crimson-primary)}
 `;
 
 function tracker(greenhouse) {
@@ -30,32 +35,32 @@ function tracker(greenhouse) {
   const help = greenhouse
     ? 'Start liners in Mist, then move them one stage at a time. Moving into #1 or #3 uses one pot per liner.'
     : 'Set each count separately. Picked, Sold/U-Pick and Cull reset daily in Central time. Field and stand stock carry over.';
-  return `<article>
-      <label>Crop block<select></select></label>
+  return `<article class="cfo-card">
+      <label class="cfo-field">Crop block<select></select></label>
       <p data-caption></p>
-      <div class="iv-grid" data-metrics>
-        ${fields.map((field, i) => `<button data-index="${i}">${field}<b></b></button>`).join('')}
+      <div class="cfo-metric-grid" data-metrics>
+        ${fields.map((field, i) => `<button data-index="${i}"><span>${field}</span><b></b></button>`).join('')}
       </div>
       <p>${help}</p>
     </article>
-    <article>
+    <article class="cfo-card">
       <h3 data-operation></h3>
       <input type="text" inputmode="numeric" autocomplete="off" aria-label="Count" data-value placeholder="Enter count">
       <div class="iv-pad">
         ${[1,2,3,4,5,6,7,8,9,'Clear',0,'⌫'].map(key => `<button data-key="${key}">${key}</button>`).join('')}
       </div>
       ${greenhouse ? '' : '<div class="iv-grid"><button data-step="-1">−1</button><button data-step="1">+1</button></div>'}
-      <button class="iv-primary" data-save></button>
+      <button class="cfo-btn-primary" data-save></button>
     </article>`;
 }
 
 function layout() {
   return `<style>${css}</style>
     <dl class="cfo-kpi-strip" aria-label="Container and supply levels">
-      <div><dt>Supplies · Hold</dt><dd data-level="HOLD"></dd></div>
-      <div><dt>Watch</dt><dd data-level="WATCH"></dd></div>
-      <div><dt>Reorder</dt><dd data-level="REORDER"></dd></div>
-      <div><dt>Unset</dt><dd data-level="UNSET"></dd></div>
+      <div class="cfo-kpi-tile"><dt>Hold</dt><dd data-level="HOLD"></dd></div>
+      <div class="cfo-kpi-tile"><dt>Watch</dt><dd data-level="WATCH"></dd></div>
+      <div class="cfo-kpi-tile"><dt>Reorder</dt><dd data-level="REORDER"></dd></div>
+      <div class="cfo-kpi-tile"><dt>Unset</dt><dd data-level="UNSET"></dd></div>
     </dl>
     <nav class="cfo-tab-bar" aria-label="Inventory views">${tabs.map((name, i) => `<button data-tab="${i}">${name}</button>`).join('')}</nav>
     <div role="status"></div>
@@ -248,7 +253,7 @@ function observe(state, signal) {
 
 export function mountView(container, ctx) {
   const root = document.createElement('section');
-  root.className = 'cfo-stock';
+  root.className = 'cfo-page cfo-stock';
   root.innerHTML = layout();
   container.replaceChildren(root);
   const state = { root, panels: root.querySelectorAll('[data-tracker],[data-par]'), tab: 0 };

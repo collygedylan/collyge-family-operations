@@ -12,7 +12,7 @@ import { conveyor, filterTasks, schedule, updateTask } from '../src/engine/plant
 import { protocol } from '../src/views/auger-field-card.js';
 import { createVersionCheck, runningVersion } from '../src/core/version-check.js';
 import { quickTabs } from '../src/ui/mobile-nav.js';
-import { checkLoader, checkViews, checkMarkup, checkRelease, checkWorker } from './fast-regression-lock.mjs';
+import { checkLoader, checkViews, checkMarkup, checkRelease, checkWorker, filesUnder, read } from './fast-regression-lock.mjs';
 import { loadView, resolveRoute, workspaces } from '../src/core/module-registry.js';
 import { bindKeys, nextValue } from '../src/ui/fast-keypad.js';
 import { accounts, normalizeUsername, validateEndpoint } from '../src/core/family-auth.js';
@@ -23,7 +23,8 @@ import { geometry, translate, saveGeometry } from '../src/views/map-zone-editor.
 import { appendService, serviceLogs, serviceSummary } from '../src/views/ops-equipment-view.js';
 import { areas, counts, progress, setCount, stages } from '../src/views/property-plan-svg.js';
 import { toggleWater, waterState } from '../src/views/irrigation-diagram-svg.js';
-import { mountView, patchDrawer } from '../src/views/map-zones-view.js';
+import { mountView } from '../src/views/map-zones-view.js';
+import { patchDrawer } from '../src/views/map-zone-drawer.js';
 const started = performance.now();
 const expectError = (run, message) => assert.throws(run, { message });
 const contracts = [
@@ -68,36 +69,33 @@ async function checkShell() {
   assert.equal(await loadView({ load: () => Promise.reject(new TypeError('Failed to fetch dynamically imported module')) }), null);
   assert.equal(await loadView({ load: async () => ({ mountView }) }), mountView, 'Available module did not load');
 }
-async function checkReload(release) {
-  const actions = [];
-  const owned = 'collyge-family-operations-1.0.0';
-  const location = Object.getOwnPropertyDescriptor(globalThis, 'location');
-  const caches = Object.getOwnPropertyDescriptor(globalThis, 'caches');
-  globalThis.location = { reload: () => actions.push('reload') };
-  globalThis.caches = { keys: async () => [owned, 'unrelated'], delete: async name => actions.push(name) };
-  try {
-    globalThis.fetch = async () => Response.json({ version: runningVersion }, { headers: { 'X-CFO-Offline': '1' } });
-    await release.reload();
-    assert.deepEqual(actions, []);
-    globalThis.fetch = async () => Response.json({ version: runningVersion });
-    await release.reload();
-    assert.deepEqual(actions, [owned, 'reload']);
-  } finally {
-    if (location) Object.defineProperty(globalThis, 'location', location);
-    else delete globalThis.location;
-    if (caches) Object.defineProperty(globalThis, 'caches', caches);
-    else delete globalThis.caches;
+function checkSurfaces() {
+  const white = /(?:body|main|section|article|form|div|page|wrapper|workspace|\.cfo-[\w-]+|root)[^{};]*\{[^{}]*\bbackground(?:-color)?\s*:\s*#(?:fff|ffffff|fffdf6)\b/i;
+  const green = /(?:button|primary|submit)[^{}]*\{[^{}]*background(?:-color)?\s*:[^;}]*#(?:14532d|166534|198754|0f5132)\b/i;
+  const styles = source => source.replace(/<(button|input|main|section|article|form|div)\b([^>]*\bstyle=[^>]*)>/gi, '$1 $2{$2}');
+  const legacy = source => white.test(styles(source)) || green.test(styles(source));
+  assert(legacy('.page{background:#fff}') && legacy('body { background: #ffffff }'));
+  for (const hex of ['14532d', '166534', '198754', '0f5132']) {
+    assert(legacy('button[type=submit]{background:#' + hex + '}') && legacy('<button style="background:#' + hex + '">'));
   }
+  assert(!legacy('.page{background:#121217;color:#fff}.badge{background:#166534}.qr{background:#fff}'));
+  assert(legacy('<section style="background:#fff">') && legacy('.cfo-guide{background:#fffdf6}'));
+  for (const file of filesUnder('src/views')) assert(!legacy(read(file)), file + ' legacy workspace colors');
 }
 async function checkUpdates() {
   assert.equal(runningVersion, checkRelease());
   assert.deepEqual(quickTabs(workspaces).map(tab => tab.id), ['home', 'map-zones', 'agronomy', 'inventory']);
   assert.equal(quickTabs([])[2].id, 'schedule');
+  const actions = [];
+  const owned = 'collyge-family-operations-1.0.0';
+  const keys = ['location', 'caches', 'fetch'];
+  const before = keys.map(key => Object.getOwnPropertyDescriptor(globalThis, key));
   let capturing = true;
   let status;
   const release = createVersionCheck(() => capturing, value => { status = value; });
-  const transport = globalThis.fetch;
   try {
+    globalThis.location = { reload: () => actions.push('reload') };
+    globalThis.caches = { keys: async () => [owned, 'unrelated'], delete: async name => actions.push(name) };
     globalThis.fetch = async (url, options) => {
       assert.match(url, /^\.\/version\.json\?t=\d+$/);
       assert.equal(options.cache, 'no-store');
@@ -112,15 +110,22 @@ async function checkUpdates() {
     capturing = false;
     release.refresh();
     assert(status.update);
-    globalThis.fetch = async () => Response.json({ version: runningVersion });
-    await release.check();
-    assert(!status.update && status.live === runningVersion);
     globalThis.fetch = async () => Response.json({ version: 'invalid' });
     await release.check();
     assert(!status.update && !status.live);
-    await checkReload(release);
+    globalThis.fetch = async () => Response.json({ version: runningVersion }, { headers: { 'X-CFO-Offline': '1' } });
+    await release.reload();
+    assert.deepEqual(actions, []);
+    globalThis.fetch = async () => Response.json({ version: runningVersion });
+    await release.check();
+    assert(!status.update && status.live === runningVersion);
+    await release.reload();
+    assert.deepEqual(actions, [owned, 'reload']);
   } finally {
-    globalThis.fetch = transport;
+    for (const [i, key] of keys.entries()) {
+      if (before[i]) Object.defineProperty(globalThis, key, before[i]);
+      else delete globalThis[key];
+    }
   }
 }
 function checkFamilyPlan() {
@@ -382,6 +387,7 @@ async function checkClient() {
     else delete globalThis.localStorage;
   }
 }
+checkSurfaces();
 checkFamilyPlan();
 const localMs = await checkClient();
 await checkShell();
