@@ -1,4 +1,5 @@
 const INITIAL_PASSCODE_PLACEHOLDER = '__SET_IN_SCRIPT_PROPERTIES__';
+const PASSCODE_KEY = 'CFO_FAMILY_PASSCODE';
 const MEMBERS = ['dylan_collyge', 'clarissa_collyge', 'jeff_collyge', 'karen_collyge', 'boston_collyge'];
 const ROOT = '00_COLLYGE_FAMILY_OPERATIONS';
 const MANUALS = '02_Customer_Assembly_Manuals_PDF';
@@ -146,26 +147,42 @@ function bootstrapCollygeFamilySheetsAndDrive() {
   return locked_(setup_);
 }
 
-function verifyInitial_(passcode) {
+function passcodeHash_(passcode) {
   const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, passcode, Utilities.Charset.UTF_8);
-  return Utilities.base64Encode(digest) === INITIAL_PASSCODE_PLACEHOLDER;
+  return Utilities.base64Encode(digest);
+}
+
+function acceptsPasscode_(saved, passcode) {
+  if (!saved) return passcodeHash_(passcode) === INITIAL_PASSCODE_PLACEHOLDER;
+  if (saved.startsWith('sha256:')) return saved === 'sha256:' + passcodeHash_(passcode);
+  return saved === passcode;
+}
+
+function rotatePasscode_(username, body) {
+  require_(username === 'dylan_collyge', 'unauthorized');
+  const next = body.newPasscode;
+  require_(typeof next === 'string' && next.length > 0 && next !== body.passcode, 'invalid_passcode');
+  const digest = passcodeHash_(next);
+  // All five usernames share a credential. Only allow the owner-staged replacement.
+  require_(digest === INITIAL_PASSCODE_PLACEHOLDER, 'invalid_passcode');
+  properties_().setProperty(PASSCODE_KEY, 'sha256:' + digest);
+  return { rotated: true };
 }
 
 function authenticate_(body) {
   const username = String(body.username || '').trim().toLowerCase().replace(/^bpston_collyge$/, 'boston_collyge');
   const props = properties_();
-  const saved = props.getProperty('CFO_FAMILY_PASSCODE');
+  const saved = props.getProperty(PASSCODE_KEY);
   const passcode = body.passcode;
   require_(typeof passcode === 'string' && passcode.length > 0 && MEMBERS.includes(username), 'unauthorized');
   const attempts = CacheService.getScriptCache();
   const failures = Number(attempts.get('failed') || 0);
   require_(failures < 10, 'try_later');
-  const valid = saved ? saved === passcode : verifyInitial_(passcode);
-  if (!valid) {
+  if (!acceptsPasscode_(saved, passcode)) {
     attempts.put('failed', String(failures + 1), 60);
     throw new Error('unauthorized');
   }
-  if (!saved) props.setProperty('CFO_FAMILY_PASSCODE', passcode);
+  if (!saved) props.setProperty(PASSCODE_KEY, 'sha256:' + passcodeHash_(passcode));
   attempts.remove('failed');
   return username;
 }
@@ -248,6 +265,7 @@ function upload_(body) {
 
 function command_(body) {
   const username = authenticate_(body);
+  if (body.action === 'rotate_passcode') return rotatePasscode_(username, body);
   if (body.action === 'bootstrap_setup') return setup_();
   if (body.action === 'upload_photo') return upload_(body);
   const db = database_();
