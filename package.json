@@ -1,0 +1,12 @@
+{
+  "name": "collyge-family-operations",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": { "node": ">=24.2" },
+  "scripts": {
+    "lock": "node scripts/fast-regression-lock.mjs",
+    "smoke": "node scripts/all-module-smoke-gate.mjs",
+    "test": "npm run lock && npm run smoke"
+  }
+}

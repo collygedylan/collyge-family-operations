@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#09090b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Collyge Family Operations</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAADIElEQVR42u3dy3HCQBBFUUXChvwDISR7Y2dAgX7T3e9U3QDQzCmMpR7YXo+ntLvNEgggASSABJAEkAASQAJIAkgACSABJAEkgASQAJIAEkACSAAJIAkgASSABJAEkAASQAJIAkgACSABJAEkgASQXo/n3+/PmwDSHjddGAFUnQ5AOkSnuCGAGtABCJ1zAogegLRID0DoAKR1egCiByCt0wMQPe4DaZEegOgBSOv0AETPQD0A9dADEEAz9QDk7QcgegD6arei9AB07VZ5+wHohH2iB6Ae5xb88eoBqOyi0zMf0HWrT08QoCv2AKAsQOfuBD2hgM7aD3pyAZ2yK/REA/p2b27+d72vniBAX+0QPQAd2ip6Eu9En7hh9AB0aNvoAejQ5tGT9TS+I6Axs3W5gN7sIjopA2UXbSc9AB3aVHrmzEQvMYQOQFUAjT+g0u9Uxg2G6Jl2LuxmQ9wAtAZQ4BnLNidT7zT0OTKHdDsdbb7NkPeYsWfjAQKo2ek+gAACCKAyhoiZAGihIWKGAHJ2AqCWhogZBcgJCoAcXAcoe/oMoCdDAAFU4kAZQAwBFA/IYDxAdRkRkwWo5vedAZTLiJhQQAbmAbpD0ucz0UoHtO9dyuIABBBAAAHkYzVAbgshlQHIED5AzU7/+IIpbkhKAtTCje+JRgcjBwtJCgc0ko5fLETHrzYbc971KCOcUdzX/N7wLCyKUcRvZSx8mDqekd+Nd12zACV89px0jduMZQ28mwVQNJ0xl781XT4TBEWWYrNeGLUEhM6M9dksDUadANVcjuKfYSsbqgtozJO1SUvXA5Ch+moL2AnQ1PGPpmvYCZCh+o7HZ0sAyhw3K76ebQAZU6y2pG0AGW89cePjAKFzOqMUQOhczchIa5u7fw5mJALyOgFqsxMAeS7t9ScBci0A7Vn0keM+AN2x1oOnxgC6cJUT5g8BqnUL25WmA0qbhgZI8wNIAAkgASSAJIAEkAASQBJAAkgACSAJIAEkgASQBJAAEkACSABJAAkgASSAJIAEkAASQBJAAkgACSAJIAEkgASQAJIAEkACSABJX/QPStvZUCONgHsAAAAASUVORK5CYII=">
+  <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAADIElEQVR42u3dy3HCQBBFUUXChvwDISR7Y2dAgX7T3e9U3QDQzCmMpR7YXo+ntLvNEgggASSABJAEkAASQAJIAkgACSABJAEkgASQAJIAEkACSAAJIAkgASSABJAEkAASQAJIAkgACSABJAEkgASQXo/n3+/PmwDSHjddGAFUnQ5AOkSnuCGAGtABCJ1zAogegLRID0DoAKR1egCiByCt0wMQPe4DaZEegOgBSOv0AETPQD0A9dADEEAz9QDk7QcgegD6arei9AB07VZ5+wHohH2iB6Ae5xb88eoBqOyi0zMf0HWrT08QoCv2AKAsQOfuBD2hgM7aD3pyAZ2yK/REA/p2b27+d72vniBAX+0QPQAd2ip6Eu9En7hh9AB0aNvoAejQ5tGT9TS+I6Axs3W5gN7sIjopA2UXbSc9AB3aVHrmzEQvMYQOQFUAjT+g0u9Uxg2G6Jl2LuxmQ9wAtAZQ4BnLNidT7zT0OTKHdDsdbb7NkPeYsWfjAQKo2ek+gAACCKAyhoiZAGihIWKGAHJ2AqCWhogZBcgJCoAcXAcoe/oMoCdDAAFU4kAZQAwBFA/IYDxAdRkRkwWo5vedAZTLiJhQQAbmAbpD0ucz0UoHtO9dyuIABBBAAAHkYzVAbgshlQHIED5AzU7/+IIpbkhKAtTCje+JRgcjBwtJCgc0ko5fLETHrzYbc971KCOcUdzX/N7wLCyKUcRvZSx8mDqekd+Nd12zACV89px0jduMZQ28mwVQNJ0xl781XT4TBEWWYrNeGLUEhM6M9dksDUadANVcjuKfYSsbqgtozJO1SUvXA5Ch+moL2AnQ1PGPpmvYCZCh+o7HZ0sAyhw3K76ebQAZU6y2pG0AGW89cePjAKFzOqMUQOhczchIa5u7fw5mJALyOgFqsxMAeS7t9ScBci0A7Vn0keM+AN2x1oOnxgC6cJUT5g8BqnUL25WmA0qbhgZI8wNIAAkgASSAJIAEkAASQBJAAkgACSAJIAEkgASQBJAAEkACSABJAAkgASSAJIAEkAASQBJAAkgACSAJIAEkgASQAJIAEkACSABJX/QPStvZUCONgHsAAAAASUVORK5CYII=">
+  <link rel="stylesheet" href="./src/ui/theme-red-black.css">
+  <script type="module" src="./src/ui/app-shell.js"></script>
+</head>
+<body>
+  <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+    <symbol id="bolt" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="share" viewBox="0 0 24 24"><path d="M12 15V2m-5 5 5-5 5 5M7 10H4v11h16V10h-3"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 12h10m-5-5v10"/></symbol>
+    <symbol id="printer" viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1"/></symbol>
+    <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4m8-4v4M3 10h18m-13 4h1m3 0h1m3 0h1M8 17h1m3 0h1"/></symbol>
+    <symbol id="sprout" viewBox="0 0 24 24"><path d="M12 21v-9C12 5 17 3 22 3c0 6-4 9-10 9ZM12 17C6 17 2 14 2 8c6 0 10 3 10 9Zm-7 4h14"/></symbol>
+    <symbol id="basket" viewBox="0 0 24 24"><path d="M2 10h20l-3 10H5zM6 10l4-7m8 7-4-7M9 14v2m6-2v2"/></symbol>
+    <symbol id="box" viewBox="0 0 24 24"><path d="m3 7 9-5 9 5v10l-9 5-9-5zm0 0 9 5 9-5M12 12v10M7.5 4.5l9 5"/></symbol>
+    <symbol id="banknote" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h.1m11.8 0h.1"/></symbol>
+    <symbol id="map" viewBox="0 0 24 24"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zm6-2v16m6 2V5"/></symbol>
+    <symbol id="hammer" viewBox="0 0 24 24"><path d="m12 10-9 9 2 2 9-9m-5-6 3-3h5l5 5-5 5-3-3-2 2-4-4z"/></symbol>
+    <symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6"/></symbol>
+    <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6"/></symbol>
+    <symbol id="store" viewBox="0 0 24 24"><path d="M2 9l2-6h16l2 6q-2 6-6 1-4 5-8 0-4 5-6-1zm2 3v9h16v-9m-10 9v-6h4v6M8 10l1-7m7 7-1-7"/></symbol>
+    <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 6 0 0 1 7-6h2a7 6 0 0 1 7 6v1"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap bar">
+      <button id="global-header-inline-back" aria-label="Back" title="Back"><svg><use href="#back"/></svg></button>
+      <a href="#home" class="brand">
+        <svg viewBox="0 0 40 40" class="logo" aria-hidden="true">
+          <path d="M20 24V12m0 5C19 7 27 4 35 4c0 8-5 13-15 13ZM20 21C12 21 5 17 5 9c9 0 15 4 15 12ZM4 30q16-10 32 0M9 35q11-7 22 0"/>
+        </svg>
+        <span>Collyge<small>Family Operations</small></span>
+      </a>
+      <span id="connection" role="status"><i></i><span>Sheets</span> <b>Offline</b></span>
+      <button id="member" aria-label="Choose family member"><svg><use href="#user"/></svg><span>Sign in</span><svg><use href="#next"/></svg></button>
+    </div>
+  </header>
+  <main class="wrap">
+    <section id="view-home">
+      <div class="hero">
+        <svg class="landscape" viewBox="0 0 640 200" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+          <defs>
+            <radialGradient id="sky" cx="63%" cy="60%" r="62%">
+              <stop stop-color="#fa6546"/><stop offset=".52" stop-color="#9f1725"/><stop offset="1" stop-color="#27111c"/>
+            </radialGradient>
+            <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffd1a1"/><stop offset="1" stop-color="#ff6242"/></linearGradient>
+            <pattern id="boards" width="5" height="5" patternUnits="userSpaceOnUse">
+              <rect width="5" height="5" fill="#811324"/><path d="M1 0v5" stroke="#ad2932"/>
+            </pattern>
+            <g id="tree" fill="#290d18"><path d="M-2 0v-7Q-16-8 0-52 16-8 2-7v7Z"/></g>
+            <g id="fence" fill="none" stroke="#200d16" stroke-width="3">
+              <path d="M0 0v-14m20 14v-14M0-9h40M0-4h40"/>
+            </g>
+          </defs>
+          <path fill="url(#sky)" d="M0 0h640v200H0z"/>
+          <circle cx="382" cy="94" r="63" fill="url(#sun)"/>
+          <path fill="#fd7a61" opacity=".55" d="m202 54 120-2 59 2zm100 15 80-2 64 2zm83-22 79-3 57 3zm-57 31 146 1-81 2z"/>
+          <path stroke="#39101b" stroke-width="2" fill="none" d="M252 47q7-2 12 4 2-6 11-7m6-16q6-1 9 4 3-6 9-6m-4 34q6-2 10 3 2-5 8-6"/>
+          <path fill="#981d2b" d="M0 74q102 27 178 8t137 6q44 14 108 4t116-20 101-1v129H0Z"/>
+          <path fill="#641528" d="M0 93q174-23 257 5 55 17 135 1 78-15 134 1 53 10 114-27v127H0Z"/>
+          <path fill="#390f1b" d="M0 108q115-28 265 1t375-5v96H0Z"/>
+          <use href="#tree" x="420" y="125"/><use href="#tree" x="434" y="131"/>
+          <use href="#tree" transform="translate(601 122) scale(1.5)"/><use href="#tree" x="618" y="123"/>
+          <use href="#tree" transform="translate(634 125) scale(1.9)"/>
+          <path d="M539 122V63a18 18 0 0 1 36 0v59Z" fill="#4d101d" stroke="#e64637" stroke-width="2"/>
+          <path d="M540 65h35m-35 9h35m-35 9h35m-35 9h35" stroke="#b83031"/>
+          <path d="M539 64q17-38 36 0z" fill="#290f19"/>
+          <path d="M446 127V94l26-24 32 24v33Z" fill="url(#boards)"/>
+          <path d="M504 94h65v32h-65z" fill="#410f1a"/>
+          <path d="M437 98l12-22 23-13h65l21 12 16 23h-74l-11-19-17-10-18 10-11 19Z" fill="#200e18" stroke="#fa6546" stroke-width="2"/>
+          <path d="M457 127V99h30v28m-30-28 30 28m0-28-30 28M468 84h8v7h-8z" fill="#291019" stroke="#f58560" stroke-width="2"/>
+          <path d="M513 105h8v8h-8zm17 0h8v8h-8zm17 0h8v8h-8z" fill="#ff9160"/>
+          <path fill="#ae2430" d="M0 130q237 13 436-4t204-5v79H0Z"/>
+          <path fill="#2a0e19" d="M0 200v-45q164-3 397-23Q165 161 0 200m65 0q126-42 354-68-202 31-297 68m59 0q91-45 263-68-143 25-210 68m55 0q54-44 172-68-95 25-120 68m52 0q21-46 85-68-47 26-29 68m53 0q-26-44-8-70 5 36 76 70m60 0q-110-48-125-70 52 32 125 43Z"/>
+          <path fill="#190d15" d="M0 200V102q247-4 395 98Zm640 0v-82q-66 3-125 13 60 11 125 36Z"/>
+          <use href="#fence" x="300" y="144"/><use href="#fence" x="340" y="144"/><use href="#fence" x="380" y="144"/>
+        </svg>
+        <div class="date"><svg><use href="#calendar"/></svg><time id="today"></time></div>
+        <h1>Farm overview</h1>
+        <div class="actions">
+          <button id="sync" class="primary"><svg><use href="#bolt"/></svg>SYNC SHEETS</button>
+          <button id="install"><svg><use href="#download"/></svg>Download App</button>
+          <button id="print"><svg><use href="#printer"/></svg>Print</button>
+        </div>
+      </div>
+      <section aria-label="Farm summary" class="metrics">
+        <article>
+          <span class="glyph"><svg><use href="#sprout"/></svg></span>
+          <div><h2>Planted</h2><strong id="planted">—</strong><span class="target"> / 6,293</span></div>
+        </article>
+        <article>
+          <span class="glyph"><svg><use href="#basket"/></svg></span>
+          <div><h2>Pickable now</h2><strong id="pickable">—</strong></div>
+        </article>
+        <article>
+          <span class="glyph"><svg><use href="#box"/></svg></span>
+          <div><h2>Container par</h2><strong id="containers">—</strong></div>
+        </article>
+        <article>
+          <span class="glyph"><svg><use href="#banknote"/></svg></span>
+          <div><h2>Cash floor</h2><strong id="cash">—</strong></div>
+        </article>
+      </section>
+      <p id="sync-note" role="status">Sync Sheets to load your family’s numbers.</p>
+      <h2 class="section-title">Workspaces <span>7</span></h2>
+      <nav id="workspaces" aria-label="Workspaces"></nav>
+    </section>
+    <section id="workspace" hidden tabindex="-1"></section>
+  </main>
+  <dialog id="signin" aria-labelledby="signin-title">
+    <form id="credentials" method="dialog">
+      <button type="button" class="dismiss" aria-label="Close"><svg><use href="#close"/></svg></button>
+      <h2 id="signin-title">Sync Google Sheets</h2>
+      <label>Family member<select name="username"></select></label>
+      <label>Family passcode<input required type="password" name="passcode" autocomplete="current-password"></label>
+      <p id="sync-error" role="alert"></p>
+      <button type="submit" class="primary">Sync Sheets</button>
+    </form>
+  </dialog>
+  <dialog id="installer" aria-labelledby="install-title">
+    <button type="button" class="dismiss" aria-label="Close"><svg><use href="#close"/></svg></button>
+    <h2 id="install-title">Download App</h2>
+    <p id="install-hint"></p>
+    <div id="ios-steps">
+      <p><svg><use href="#share"/></svg>Tap Share in Safari</p>
+      <p><svg><use href="#plus"/></svg>Choose Add to Home Screen</p>
+    </div>
+    <button class="primary dismiss">Done</button>
+  </dialog>
+  <noscript>Enable JavaScript to use Collyge Family Operations.</noscript>
+</body>
+</html>
