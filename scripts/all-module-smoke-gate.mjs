@@ -17,6 +17,9 @@ import { bindKeys, nextValue } from '../src/ui/fast-keypad.js';
 import { accounts, normalizeUsername, validateEndpoint } from '../src/core/family-auth.js';
 import { blueprint, countPlants } from '../src/core/seed-blueprint-data.js';
 import * as client from '../src/core/cfo-data-client.js';
+import { mediaSources } from '../src/views/property-media-hub.js';
+import { geometry, translate, saveGeometry } from '../src/views/map-zone-editor.js';
+import { appendService, serviceLogs, serviceSummary } from '../src/views/ops-equipment-view.js';
 import { areas, counts, progress, setCount, stages } from '../src/views/property-plan-svg.js';
 import { toggleWater, waterState } from '../src/views/irrigation-diagram-svg.js';
 import { mountView, patchDrawer } from '../src/views/map-zones-view.js';
@@ -26,7 +29,8 @@ const contracts = [
   ['map-zones', 'map-zones', 'Map, Zones & Irrigation'], ['schedule', 'schedule', '5-Yr Planting & Field Schedule'],
   ['inventory', 'inventory-containers', 'Picking & Container Par'], ['woodshop', 'woodshop', 'Wood Shop & QR Manuals'],
   ['labor', 'labor', 'Family Labor Tracker'], ['finance', 'finance-tax', 'Cash Guard & Tax Vault'],
-  ['storefront', 'storefront', 'Online Store & Shipping'], ['agronomy', 'crop-agronomy', 'Crops, Landscape & Agronomy']
+  ['storefront', 'storefront', 'Online Store & Shipping'], ['agronomy', 'crop-agronomy', 'Crops, Landscape & Agronomy'],
+  ['ops-equipment', 'ops-equipment', 'Equipment & Ops Log']
 ];
 function checkLoader(route, name) {
   const body = parse('(' + route.load.toString() + ')', route.id).body[0].expression.body;
@@ -75,11 +79,10 @@ function checkKeypad() {
   return average.toFixed(5);
 }
 async function checkShell() {
-  assert(workspaces.length === contracts.length, 'Expected eight workspaces');
+  assert(workspaces.length === contracts.length, 'Expected nine workspaces');
   for (const [index, [id, file, title]] of contracts.entries()) {
-    const route = workspaces[index];
-    assert(route.id === id && route.title === title, 'Invalid workspace ' + id);
-    assert(resolveRoute('#' + id) === route && !route.public, 'Routing error for ' + id);
+    const route = resolveRoute('#' + id);
+    assert(route === workspaces[index] && route.id === id && route.title === title && !route.public, 'Invalid workspace ' + id);
     checkLoader(route, file);
     assert(await loadView(route), 'Missing workspace ' + id);
   }
@@ -92,10 +95,9 @@ async function checkShell() {
   assert.match(agro.countdown(agro.plantGuide(tree.plantId)[0], '2025-03-31', '2025-04-01'), /2030-12-01/);
   const html = read('index.html');
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
-  const targets = new Set(ids);
-  assert(targets.size === ids.length, 'Duplicate shell id');
-  for (const [, id] of html.matchAll(/<use href="#([^"]+)"/g)) assert(targets.has(id), 'Unknown icon ' + id);
-  for (const { icon } of workspaces) assert(targets.has(icon), 'Missing workspace icon ' + icon);
+  assert.equal(new Set(ids).size, ids.length, 'Duplicate shell id');
+  for (const [, id] of html.matchAll(/<use href="#([^"]+)"/g)) assert(ids.includes(id), 'Unknown icon ' + id);
+  for (const { icon } of workspaces) assert(ids.includes(icon), 'Missing workspace icon ' + icon);
   assert.equal(await loadView({ load: () => Promise.reject(new TypeError('Failed to fetch dynamically imported module')) }), null);
   assert.equal(await loadView({ load: async () => ({ mountView }) }), mountView, 'Available module did not load');
   const manifest = JSON.parse(read('manifest.webmanifest'));
@@ -118,8 +120,7 @@ async function checkWorker() {
     return response;
   };
   assert(await request(scope, 'GET') === 'cached', 'Expected cache-first shell');
-  assert(!request(scope, 'POST'), 'Worker intercepted a private POST');
-  assert(!request(scope + 'private', 'GET'), 'Unexpected cache route');
+  assert(!request(scope, 'POST') && !request(scope + 'private', 'GET'), 'Worker intercepted a private request');
   context.caches.match = async () => undefined;
   assert(await request(scope, 'GET') === 'network', 'Missing network fallback');
   context.caches.match = () => new Promise(() => {});
@@ -175,8 +176,8 @@ function testReceipt({ tables, rejectBatch }, body) {
   if (body.action === 'bootstrap') return { username: body.username, tables: structuredClone(tables) };
   if (body.action === 'seed_if_empty') return seedTestTable(tables, body);
   if (body.action === 'upload_photo') {
-    assert.equal(body.tab, body.fileName === 'test.jpg' ? 'Woodshop_SKUs' : 'Finance_Ledger');
-    if (body.tab === 'Finance_Ledger') assert.equal(body.fileName, 'FARM_SCHEDULE_F_2026-07-01_receipt.jpg');
+    const tab = body.fileName === 'product.jpg' ? 'Woodshop_SKUs' : body.fileName.slice(0, -4);
+    assert.equal(body.tab, body.fileName === 'FARM_SCHEDULE_F_2026-07-01_receipt.jpg' ? 'Finance_Ledger' : tab);
     return { fileId: 'photo' };
   }
   if (rejectBatch && body.action === 'batch_upsert') return { written: 0 };
@@ -235,22 +236,24 @@ async function checkMapZones(tables) {
   const start = performance.now();
   stages.forEach((stage, i) => setCount('TREES_N', stage, i === 4 ? 625 : i + 1));
   assert((performance.now() - start) / stages.length < 8, 'Slow field counter');
-  const rows = client.getSnapshot().Crop_Blocks;
+  const moved = translate(geometry(tables), [36, -94]);
+  saveGeometry(moved, '');
   const buttons = stages.map(() => ({ badge: {}, setAttribute() {}, querySelector() { return this.badge; } }));
   const fields = { progress: {}, select: { value: 'TREES_N' }, '[data-log]': {}, output: {}, '[data-variety]': {} };
   const dialog = { dataset: { stage: 'Planted' }, querySelector: key => fields[key], querySelectorAll: () => buttons };
   const patchStart = performance.now();
-  patchDrawer(dialog, rows);
+  patchDrawer(dialog, client.getSnapshot().Crop_Blocks);
   assert(performance.now() - patchStart < 16, 'Slow drawer patch');
   assert(buttons.map(item => item.badge.textContent).join() === '1,2,3,4,625', 'Wrong drawer badges');
   assert.deepEqual(fields.progress, { value: 625, max: 1250 }, 'Drawer planted / target');
-  assert(progress(rows, 'ZONE_1A') === 50 && progress(rows, 'DAD_EXCLUSION') === null, 'Planting progress');
+  assert.deepEqual(['ZONE_1A', 'DAD_EXCLUSION'].map(id => progress(client.getSnapshot().Crop_Blocks, id)), [50, null]);
   toggleWater('IRR_01', 'running');
   expectError(() => toggleWater('IRR_02', 'running'), 'Mark North trees 1 idle first.');
   toggleWater('IRR_01', 'running');
   toggleWater('IRR_01', 'unclipped');
   expectError(() => toggleWater('IRR_01', 'running'), 'Mark idle before unclipping. Reconnect before running.');
   await client.syncNow();
+  assert.deepEqual(geometry(tables), { ...moved, center: [36, -94] });
   assert(counts(tables.Crop_Blocks.find(row => row.id === 'TREES_N')).join() === '1,2,3,4,625', 'Crop sync');
   assert(tables.Irrigation_Zones.some(z => z.id === 'IRR_01' && waterState(z).unclipped && z.notes.includes('CSV1A')), 'Camlock sync');
 }
@@ -276,9 +279,8 @@ async function checkSchedule(tables) {
   assert.equal(conveyor(schedule(client.getSnapshot()))[4].total, 250);
   updateTask('PLAN_2028_PROP_B', 'cuttings', '123');
   await client.syncNow();
-  const saved = schedule(tables);
-  assert(saved.find(job => job.row.id === tree.row.id && job.status === 'Done').checks[2]);
-  assert.equal(saved.find(job => job.row.id === 'PLAN_2028_PROP_B').cuttings, '123');
+  const saved = Object.fromEntries(schedule(tables).map(job => [job.row.id, job]));
+  assert(saved[tree.row.id].status === 'Done' && saved[tree.row.id].checks[2] && saved.PLAN_2028_PROP_B.cuttings === '123');
   updateTask(tree.row.id, 'reopen');
   await client.syncNow();
   assert.equal(conveyor(schedule(tables))[4].total, 0);
@@ -295,11 +297,9 @@ async function checkInventory(tables) {
   assert(performance.now() - start < 8, 'Slow picking update');
   for (const stage of [0, 1]) inventory.moveLiners('BLUE', stage, 6);
   expectError(() => inventory.moveLiners('BLUE', 2, 3), 'Set On Hand for #1 pots first.');
-  const supplies = [['POT_1', { on_hand_qty: 8, min_par_qty: 5, unit_cost_usd: '2.50' }], ['POT_3', { on_hand_qty: 4 }],
-    [null, { operating_balance_usd: 102, minimum_cash_floor_usd: 100 }]];
-  for (const [id, fields] of supplies) {
-    for (const [key, value] of Object.entries(fields)) inventory.saveField(id, key, value);
-  }
+  const changes = [['POT_1', 'on_hand_qty', 8], ['POT_1', 'min_par_qty', 5], ['POT_1', 'unit_cost_usd', '2.50'],
+    ['POT_3', 'on_hand_qty', 4], [null, 'operating_balance_usd', 102], [null, 'minimum_cash_floor_usd', 100]];
+  for (const change of changes) inventory.saveField(...change);
   for (const [stage, qty] of [[2, 3], [3, 2]]) inventory.moveLiners('BLUE', stage, qty);
   await client.syncNow();
   const report = inventory.parReport(tables);
@@ -308,8 +308,7 @@ async function checkInventory(tables) {
   assert.deepEqual(report.orders.map(row => [row.id, row.orderQty, row.affordable]), [['POT_1', 1, false]]);
   assert.match(inventory.shoppingList(report), /^#1 pots × 1 [^\n]+\n[^\n]+Short by \$0\.50/);
   const berry = tables.Crop_Blocks.find(row => row.id === 'BLUE');
-  assert(inventory.harvestCounts(berry)[1] === 4 && counts(berry).at(-1) === 10, 'Crop tallies lost');
-  assert.equal(inventory.harvestCounts(berry, '2099-01-01')[1], 0);
+  assert.deepEqual([inventory.harvestCounts(berry)[1], counts(berry).at(-1), inventory.harvestCounts(berry, '2099-01-01')[1]], [4, 10, 0]);
 }
 async function checkWoodshop(tables) {
   const codes = tables.Woodshop_SKUs.map(row => row.id);
@@ -331,8 +330,7 @@ async function checkWoodshop(tables) {
   await client.syncNow();
   const stock = id => tables.Containers_Supplies.find(row => row.id === id).quantity;
   assert.deepEqual(['CEDAR', 'FASTENERS', 'CARTON'].map(stock), [1, 5, 5]);
-  const kit = shop.shopData(tables.Woodshop_SKUs[0]);
-  assert(kit.published && kit.on_hand_finished_qty === 2 && kit.lastBatch.builtBy === accounts[0].username);
+  assert.partialDeepStrictEqual(shop.shopData(tables.Woodshop_SKUs[0]), { published: true, on_hand_finished_qty: 2, lastBatch: { builtBy: accounts[0].username } });
   const address = Object.fromEntries(store.required.map(key => [key, '1']));
   store.addPaidOrder({ ...address, id: 'test', Name: 'Test, Buyer', sku: codes[0], quantity: 1, total: 1, confirmed: true });
   assert.match(store.pirateShipCsv(client.getSnapshot()), /^Name,Company,Address 1,Address 2,City,State,Zip,Country,Email,Phone,Weight \(oz\),Length,Width,Height,Order ID,SKU\r\n"Test, Buyer"/);
@@ -368,16 +366,18 @@ async function checkClient() {
     client.upsertRow('Zones', { id: 'preview', name: 'Local only' });
     assert(server.actions.length === 0, 'Preview contacted Sheets');
     await client.signIn(login);
-    assert(server.tables.Zones.length === 8 && server.tables.Schedule_Tasks.length > 0, 'Missing automatic seed');
-    assert(countPlants(client.getSnapshot().Crop_Blocks).production === 6103, 'Counts lost after sync');
+    assert(server.tables.Zones.length === 8 && server.tables.Schedule_Tasks.length && countPlants(client.getSnapshot().Crop_Blocks).production === 6103, 'Seed sync');
     await client.signIn(login);
     const duration = await checkQueue(server);
     for (const verify of [checkMapZones, checkSchedule, checkInventory, checkWoodshop, checkTax]) await verify(server.tables);
     for (const p of agro.plants) agro.record({ type: 'ph', id: p.id, date: '2025-01-01', ph: p.phMin }, accounts[0].username);
+    appendService({ id: 'tractor', kind: 'Service', user: accounts[0].username, notes: 'Auger', date: '2025-03-01', hours: 45, interval: 5 });
     await agro.syncAgronomy();
+    assert.equal(serviceSummary(serviceLogs(server.tables), '2025-03-01').target, 50);
     assert.deepEqual(agro.readLogs(server.tables).map(r => [r.id, r.ph]), agro.plants.map(p => [p.id, p.phMin]).reverse());
-    const photo = { fileName: 'test.jpg', mimeType: 'image/jpeg', base64: '/9j/' };
-    for (const folderKey of ['product', 'Woodshop_SKUs']) await client.uploadPhotoToDrive({ folderKey, ...photo });
+    const upload = folderKey => client.uploadPhotoToDrive({ folderKey, fileName: folderKey + '.jpg', mimeType: 'image/jpeg', base64: '/9j/' });
+    await Promise.all(['product', 'Woodshop_SKUs', 'Zones', 'Schedule_Tasks'].map(upload));
+    assert.deepEqual(mediaSources('vision', 'https://invalid.example/'), ['./assets/homestead-vision.jpg', './assets/homestead-vision.png']);
     assert((await client.fetchPublicManual('TEST')).query === 'public_manual', 'Manual GET');
     assert((await client.fetchPublicCatalog()).query === 'public_catalog', 'Catalog GET');
     client.signOut();

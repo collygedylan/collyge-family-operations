@@ -6,6 +6,7 @@ import { getSnapshot, restoreDevice, resumeQueue, subscribe, syncNow } from '../
 import { createLoginModal, syncMessage } from './login-modal.js';
 import { loadView, resolveRoute, workspaces } from '../core/module-registry.js';
 import { openKeypad } from './fast-keypad.js';
+import { renderVision } from '../views/property-media-hub.js';
 import { wireInstaller } from './pwa-install-modal.js';
 
 const byId = id => document.getElementById(id);
@@ -113,6 +114,15 @@ function renderSummary() {
   if (!state.preview) previewPlan.open = false;
   for (const [id, value] of Object.entries(homeMetrics())) byId(id).textContent = value;
   byId('sync-note').textContent = connectionNote();
+  const hero = home.querySelector('.hero');
+  if (!home.hidden && hero) {
+    try {
+      renderVision(hero, getSnapshot());
+    } catch (error) {
+      renderVision(hero, null);
+      byId('sync-note').textContent += ' Vision image unavailable. ' + error.message;
+    }
+  }
   badge.classList.toggle('live', state.online);
   const status = state.online ? 'Live' : 'Offline';
   badge.querySelector('b').textContent = state.syncing ? 'Syncing' : status;
@@ -145,7 +155,12 @@ function wireSync() {
     setOffline();
     renderSummary();
   });
-  window.addEventListener('online', resumeQueue);
+  window.addEventListener('online', () => {
+    const frame = home.querySelector('[data-vision]');
+    if (frame) delete frame.dataset.sources;
+    renderSummary();
+    resumeQueue();
+  });
   try {
     restoreDevice();
     if (!resolveRoute(location.hash)?.public) resumeQueue();

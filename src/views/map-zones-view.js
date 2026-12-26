@@ -2,11 +2,13 @@ import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import { plantGuide, timeline } from '../engine/agronomy-lifecycle-engine.js';
 import { nextValue } from '../ui/fast-keypad.js';
 import {
-  areas, center, counts, latLng, mountView as mountPlan, patchPlan, satelliteMarkings, setCount, stages
+  areas, center, counts, mountView as mountPlan, patchPlan, setCount, stages
 } from './property-plan-svg.js';
 import { mountView as mountWater, patchWater } from './irrigation-diagram-svg.js';
+import { mountView as mountHub } from './property-media-hub.js';
+import { mountView as mountEditor } from './map-zone-editor.js';
 
-const tabs = ['🛰️ Live GPS Satellite', '🗺️ Full Property Blueprint', '💧 Well & 2" Layflat Diagram'];
+const tabs = ['🛰️ Live GPS Satellite', '🗺️ Full Property Blueprint', '💧 Well & 2" Layflat Diagram', '🖼️ Vision & Blueprints'];
 const css = `
 .field-map .field-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
 .field-map nav{margin:14px 0}
@@ -39,12 +41,14 @@ function layout() {
       <small>Approximate layout · boundaries are unsurveyed. West ENE → WSW · East NNE → SSW</small>
       <div data-live>
         <div class="field-line"><button data-track>📍 Track My Phone GPS</button><span data-gps role="status"></span></div>
+        <div data-editor></div>
         <div data-map aria-label="Satellite imagery of the property"></div>
       </div>
       <div data-plan hidden></div>
       <div class="cfo-badge-grid" data-stops>${areas.map(a => `<button data-stop="${a.id}" style="--zone:${a.color}">${a.label}</button>`).join('')}</div>
     </div>
     <div data-irrigation hidden></div>
+    <div data-hub hidden></div>
     <dialog class="cfo-modal-dark" aria-labelledby="field-title">${drawer()}</dialog>`;
 }
 
@@ -207,49 +211,6 @@ function leaflet() {
   return leafletLoad;
 }
 
-function locator(root, map, L) {
-  const button = root.querySelector('[data-track]');
-  const message = root.querySelector('[data-gps]');
-  const gps = navigator.geolocation;
-  let watch;
-  let dot;
-  function stop() {
-    if (watch !== undefined) gps.clearWatch(watch);
-    watch = undefined;
-    dot?.remove();
-    dot = undefined;
-    message.textContent = '';
-    button.textContent = '📍 Track My Phone GPS';
-  }
-  function locate({ coords }) {
-    if (watch === undefined) return;
-    const position = [coords.latitude, coords.longitude];
-    if (!dot) {
-      dot = L.circleMarker(position, { radius: 9, color: '#fff', fillColor: '#1170ff', fillOpacity: 1, interactive: false });
-      dot.addTo(map);
-    }
-    dot.setLatLng(position);
-    map.panInside(position, { padding: [32, 32] });
-    message.textContent = 'Accuracy ±' + Math.round(coords.accuracy) + ' m';
-  }
-  function denied(error) {
-    stop();
-    message.textContent = 'GPS unavailable. ' + error.message;
-  }
-  button.onclick = () => {
-    if (watch !== undefined) return stop();
-    if (!gps) return denied(Error('Use HTTPS and enable location.'));
-    button.textContent = 'Stop tracking';
-    message.textContent = 'Locating…';
-    try {
-      watch = gps.watchPosition(locate, denied, { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 });
-    } catch (error) {
-      denied(error);
-    }
-  };
-  return stop;
-}
-
 function imagery(state, map, L) {
   const tiles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
     maxNativeZoom: 19, maxZoom: 21, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics, GIS User Community'
@@ -259,6 +220,12 @@ function imagery(state, map, L) {
   tiles.on('tileload', () => { loaded = true; });
   tiles.on('load', () => {
     if (!loaded && state.map === map) {
+      if (state.editor?.keepDraft()) {
+        state.root.querySelector('[data-message]').textContent = 'Imagery unavailable. Your edits remain on the map.';
+        return;
+      }
+      state.editor?.dispose();
+      state.editor = null;
       state.map = null;
       map.remove();
       fallback(state, 'Satellite tiles unavailable.');
@@ -271,17 +238,10 @@ function drawSatellite(state) {
   const L = window.L;
   const map = L.map(state.root.querySelector('[data-map]'), { maxZoom: 21 }).setView(center, 17);
   state.map = map;
-  const { svg, bounds } = satelliteMarkings();
-  map.fitBounds(bounds, { padding: [14, 14], maxZoom: 18 });
+  state.editor = mountEditor(state.root.querySelector('[data-editor]'), {
+    map, L, root: state.root, session: state.ctx.state, openArea: state.openArea
+  });
   imagery(state, map, L);
-  for (const area of areas) {
-    const polygon = L.polygon(area.corners.map(latLng), { color: area.color, weight: 3, fillOpacity: .34 });
-    polygon.addTo(map).on('click', () => state.openArea(area.id));
-    const title = area.slope ? area.label.split(' · ')[0] : area.label;
-    polygon.bindTooltip(title, { direction: 'center', permanent: Boolean(area.slope || area.id === 'DAD_EXCLUSION') });
-  }
-  L.svgOverlay(svg, bounds, { interactive: false }).addTo(map);
-  state.stop = locator(state.root, map, L);
 }
 
 function fallback(state, message) {
@@ -291,8 +251,8 @@ function fallback(state, message) {
 }
 
 async function showMap(state) {
-  if (!navigator.onLine) return fallback(state, 'Offline.');
   if (state.map) return state.map.invalidateSize();
+  if (!navigator.onLine) return fallback(state, 'Offline.');
   const message = state.root.querySelector('[data-message]');
   message.textContent = 'Loading satellite…';
   try {
@@ -301,40 +261,61 @@ async function showMap(state) {
     message.textContent = '';
     drawSatellite(state);
   } catch (error) {
+    state.editor?.dispose();
+    state.map?.remove();
+    state.map = null;
     fallback(state, error.message);
   }
+}
+
+function renderPlan(container, rows, openArea) {
+  if (container.firstChild) patchPlan(container, rows);
+  else mountPlan(container, { rows, openArea });
 }
 
 function switchTab(state, index) {
   const { root, plan, water } = state;
   state.active = index;
-  if (index !== 0) state.stop?.();
+  if (index !== 0) state.editor?.stopTracking();
   root.querySelector('[data-message]').textContent = '';
   for (const tab of root.querySelectorAll('[data-tab]')) {
     tab.setAttribute('aria-pressed', String(Number(tab.dataset.tab) === index));
   }
-  root.querySelector('[data-ground]').hidden = index === 2;
+  root.querySelector('[data-ground]').hidden = index >= 2;
   root.querySelector('[data-live]').hidden = index !== 0;
   plan.hidden = index !== 1;
   water.hidden = index !== 2;
+  state.hub.hidden = index !== 3;
   if (index === 0) showMap(state);
-  if (index === 1) {
-    const rows = getSnapshot().Crop_Blocks;
-    if (plan.firstChild) patchPlan(plan, rows);
-    else mountPlan(plan, { rows, openArea: state.openArea });
+  const snapshot = getSnapshot();
+  if (!snapshot && (index === 1 || index === 2)) {
+    root.querySelector('[data-message]').textContent = 'Open a family session to load this diagram.';
+    return;
+  }
+  if (index === 1) renderPlan(plan, snapshot.Crop_Blocks, state.openArea);
+  if (index === 3) {
+    state.refreshHub ??= mountHub(state.hub, {
+      ...state.ctx, renderPlan: (container, rows) => renderPlan(container, rows, state.openArea)
+    });
   }
   if (index === 2) {
-    const rows = getSnapshot().Irrigation_Zones;
+    const rows = snapshot.Irrigation_Zones;
     if (water.firstChild) patchWater(water, rows);
     else mountWater(water, { rows });
   }
 }
 
 function monitor(state, signal) {
-  const offline = () => fallback(state, 'Offline.');
+  const offline = () => !state.editor?.keepDraft() && fallback(state, 'Offline.');
   const unsubscribe = subscribe(() => {
     const snapshot = getSnapshot();
-    if (!snapshot) return dispose();
+    if (!snapshot) {
+      dispose();
+      root.textContent = 'Open a family session to use the map.';
+      return;
+    }
+    state.editor?.refresh(snapshot);
+    state.refreshHub?.(snapshot);
     if (state.dialog.open) patchDrawer(state.dialog, snapshot.Crop_Blocks);
     if (state.active === 1) patchPlan(state.plan, snapshot.Crop_Blocks);
     if (state.active === 2) patchWater(state.water, snapshot.Irrigation_Zones);
@@ -347,7 +328,7 @@ function monitor(state, signal) {
     state.active = -1;
     observer.disconnect();
     unsubscribe();
-    state.stop?.();
+    state.editor?.dispose();
     state.map?.remove();
     state.dialog.close();
     window.removeEventListener('offline', offline);
@@ -366,8 +347,12 @@ export function mountView(container, ctx) {
   container.replaceChildren(root);
   const dialog = root.querySelector('dialog');
   const state = {
-    root, dialog, plan: root.querySelector('[data-plan]'), water: root.querySelector('[data-irrigation]'),
-    openArea: id => openArea(dialog, id)
+    root, dialog, ctx, hub: root.querySelector('[data-hub]'),
+    plan: root.querySelector('[data-plan]'), water: root.querySelector('[data-irrigation]'),
+    openArea(id) {
+      if (getSnapshot()) openArea(dialog, id);
+      else root.querySelector('[data-message]').textContent = 'Open a family session to view zone details.';
+    }
   };
   bindDrawer(dialog);
   root.querySelector('nav').onclick = event => {

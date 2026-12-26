@@ -15,7 +15,9 @@ export const workspaces = Object.freeze([
     load: () => import('../views/finance-tax-view.js') },
   { id: 'storefront', title: 'Online Store & Shipping', icon: 'store', load: storefront },
   { id: 'agronomy', title: 'Crops, Landscape & Agronomy', icon: 'basket',
-    load: () => import('../views/crop-agronomy-view.js') }
+    load: () => import('../views/crop-agronomy-view.js') },
+  { id: 'ops-equipment', title: 'Equipment & Ops Log', icon: 'hammer',
+    load: () => import('../views/ops-equipment-view.js') }
 ]);
 
 export function resolveRoute(hash) {
