@@ -5,6 +5,9 @@ import { bindKeys, nextValue } from '../src/ui/fast-keypad.js';
 import { accounts, normalizeUsername, validateEndpoint } from '../src/core/family-auth.js';
 import { blueprint, countPlants } from '../src/core/seed-blueprint-data.js';
 import * as client from '../src/core/cfo-data-client.js';
+import { areas, counts, progress, setCount, stages } from '../src/views/property-plan-svg.js';
+import { toggleWater, waterState } from '../src/views/irrigation-diagram-svg.js';
+import { mountView, patchDrawer } from '../src/views/map-zones-view.js';
 
 const started = performance.now();
 const contracts = [
@@ -254,7 +257,12 @@ function testReceipt(server, body) {
   }
   if (server.rejectBatch && body.action === 'batch_upsert') return { written: 0 };
   const rows = body.rows ?? [body.row];
-  tables[body.tab].push(...rows);
+  for (const row of rows) {
+    const current = tables[body.tab].find(item => item.id === row.id);
+    if (current && body.tab === 'Labor_Logs') throw Error('Duplicate labor receipt');
+    if (current) Object.assign(current, row);
+    else tables[body.tab].push(row);
+  }
   return { written: rows.length };
 }
 
@@ -302,6 +310,40 @@ async function checkQueue(server) {
   return duration;
 }
 
+function checkBadges(rows) {
+  const badges = stages.map(() => ({}));
+  const buttons = badges.map(badge => ({ setAttribute() {}, querySelector: () => badge }));
+  const fields = { select: { value: 'TREES_N' }, '[data-log]': {}, output: {}, '[data-variety]': {} };
+  const dialog = { dataset: { stage: 'Planted' }, querySelector: key => fields[key], querySelectorAll: () => buttons };
+  const start = performance.now();
+  patchDrawer(dialog, rows);
+  assert(performance.now() - start < 16, 'Slow drawer patch');
+  assert(badges.map(item => item.textContent).join() === '1,2,3,4,625', 'Wrong drawer badges');
+}
+
+async function checkMapZones(tables) {
+  assert(await loadView(resolveRoute('#map-zones')) === mountView, 'Map route unavailable');
+  const ids = new Set(areas.map(area => area.id));
+  assert(ids.size === 10 && tables.Zones.every(row => ids.has(row.id)), 'Missing map footprint');
+  expectError(() => setCount('DAD_EXCLUSION', 'Planted', 1), 'Invalid block or stage');
+  expectError(() => setCount('TREES_N', 'Planted', 1251), 'Enter 0 to 1250');
+  const start = performance.now();
+  stages.forEach((stage, i) => setCount('TREES_N', stage, i === 4 ? 625 : i + 1));
+  assert((performance.now() - start) / stages.length < 8, 'Slow field counter');
+  const rows = client.getSnapshot().Crop_Blocks;
+  checkBadges(rows);
+  assert(progress(rows, 'ZONE_1A') === 50 && progress(rows, 'DAD_EXCLUSION') === null, 'Planting progress');
+  toggleWater('IRR_01', 'running');
+  expectError(() => toggleWater('IRR_02', 'running'), 'Mark North trees 1 idle first.');
+  toggleWater('IRR_01', 'running');
+  toggleWater('IRR_01', 'unclipped');
+  expectError(() => toggleWater('IRR_01', 'running'), 'Mark idle before unclipping. Reconnect before running.');
+  await client.syncNow();
+  assert(counts(tables.Crop_Blocks.find(row => row.id === 'TREES_N')).join() === '1,2,3,4,625', 'Crop sync');
+  const zone = tables.Irrigation_Zones.find(row => row.id === 'IRR_01');
+  assert(waterState(zone).unclipped && zone.notes.includes('CSV1A'), 'Camlock sync or notes lost');
+}
+
 async function checkClient() {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const transport = globalThis.fetch;
@@ -319,6 +361,7 @@ async function checkClient() {
     assert(countPlants(client.getSnapshot().Crop_Blocks).production === 6103, 'Counts lost after sync');
     await client.signIn(login);
     const duration = await checkQueue(server);
+    await checkMapZones(tables);
     await client.uploadPhotoToDrive({ folderKey: 'product', fileName: 'test.jpg', mimeType: 'image/jpeg', base64: '/9j/' });
     assert((await client.fetchPublicManual('TEST')).query === 'public_manual', 'Manual GET');
     assert((await client.fetchPublicCatalog()).query === 'public_catalog', 'Catalog GET');
