@@ -7,36 +7,30 @@ import { mountView as mountWater, patchWater } from './irrigation-diagram-svg.js
 
 const tabs = ['🛰️ Live GPS Satellite', '🗺️ Full Property Blueprint', '💧 Well & 2" Layflat Diagram'];
 const css = `
-.field-map{color:#183e34;background:#f7f9f6;padding:clamp(8px,2vw,20px);border-radius:16px;line-height:1.4}
-.field-map *{box-sizing:border-box}
-.field-map button,.field-map select{background:white;color:#17463b;border:1px solid #bbcec5;border-radius:10px;
-  min-height:44px;padding:8px 10px;cursor:pointer;font:inherit;font-weight:600}
-.field-map button[aria-pressed=true],.field-map button[data-save]{color:white;background:#155641}
-.field-map button:active{filter:brightness(.9)}
-.field-map nav,.field-map .field-line{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
-.field-map nav button{flex:1 1 155px;font-size:14px}
-.field-map [hidden]{display:none!important}
-.field-map [data-map]{height:clamp(320px,60vh,710px);isolation:isolate;border-radius:14px;background:#dbe6df}
-.field-map .leaflet-tooltip{background:#142f28dc;color:white;box-shadow:none;border:0;border-radius:6px}
+.field-map .field-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.field-map nav{margin:14px 0}
+.field-map [data-map]{height:clamp(320px,60vh,710px);isolation:isolate;border-radius:14px;background:var(--slate)}
+.field-map [data-map] :is(.leaflet-tooltip,.leaflet-control-attribution,.leaflet-bar a){
+  background:#121217eb;color:var(--text-primary);border-color:var(--edge);box-shadow:none}
+.field-map [data-map] .leaflet-bar a{width:44px;height:44px;line-height:44px}
+.field-map [data-map] .leaflet-control-attribution a{color:#ff9999}
 .field-map .leaflet-tooltip:before{display:none}
-.field-map dialog{color:#183e34;background:#f8faf8;width:min(100%,490px);max-height:92dvh;margin:auto auto 0;
-  border:0;border-radius:18px 18px 0 0;padding:16px 16px max(18px,env(safe-area-inset-bottom));overflow:auto}
-.field-map dialog::backdrop{background:#081c1c70}
-.field-map dialog select{width:100%;text-overflow:ellipsis}
-.field-map dialog p{font-size:14px;margin:6px 0}
-.field-map [data-stages],.field-map [data-keys]{display:grid;gap:5px;margin:10px 0;grid-template-columns:repeat(3,1fr)}
-.field-map [data-stages] button{font-size:14px;padding:6px 3px}
-.field-map [data-stages] b{display:block;font-size:18px}
-.field-map output{font-size:22px;font-weight:bold;min-width:3ch;text-align:center;flex:1;color:#155641}
-.field-map [data-stops]{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;margin-top:12px}
-.field-map [data-stops] button{text-align:left;font-size:14px;border-left:6px solid var(--zone)}
-.field-map [role=status]{font-size:14px}
+.field-map [role=status]{position:static}
+.field-map dialog .primary{width:auto;margin:0}
+.field-map [data-plan],.field-map [data-irrigation]{border-radius:14px;overflow:auto;background:var(--bg-carbon)}
+.field-map dialog p{margin:6px 0}
+.field-map [data-stages],.field-map [data-keys]{display:grid;gap:6px;margin:10px 0;grid-template-columns:repeat(3,minmax(0,1fr))}
+.field-map [data-stages] button{display:grid;gap:2px;font-size:13px;padding:6px 3px}
+.field-map [data-stages] b{font-size:18px}
+.field-map output{font-size:22px;font-weight:bold;min-width:3ch;text-align:center;flex:1;color:#ff8585}
+.field-map [data-stops]{margin-top:12px}
+.field-map [data-stops] button{display:block;text-align:left;border-left:4px solid var(--zone);padding:12px}
 `;
 
 function layout() {
   return `<style>${css}</style>
-    <b>472620 &amp; 472648 S 4725 Rd</b> · Westville
-    <nav aria-label="Property views">${tabs.map((name, i) => `<button data-tab="${i}">${name}</button>`).join('')}</nav>
+    <b>472620 &amp; 472648 S 4725 Rd</b> <span class="cfo-pill">Westville</span>
+    <nav class="cfo-tab-bar" aria-label="Property views">${tabs.map((name, i) => `<button data-tab="${i}">${name}</button>`).join('')}</nav>
     <div role="status" data-message></div>
     <div data-ground>
       <small>Approximate layout · boundaries are unsurveyed. West ENE → WSW · East NNE → SSW</small>
@@ -45,21 +39,22 @@ function layout() {
         <div data-map aria-label="Satellite imagery of the property"></div>
       </div>
       <div data-plan hidden></div>
-      <div data-stops>${areas.map(a => `<button data-stop="${a.id}" style="--zone:${a.color}">${a.label}</button>`).join('')}</div>
+      <div class="cfo-badge-grid" data-stops>${areas.map(a => `<button data-stop="${a.id}" style="--zone:${a.color}">${a.label}</button>`).join('')}</div>
     </div>
     <div data-irrigation hidden></div>
-    <dialog aria-labelledby="field-title">${drawer()}</dialog>`;
+    <dialog class="cfo-modal-dark" aria-labelledby="field-title">${drawer()}</dialog>`;
 }
 
 function drawer() {
-  return `<div class="field-line"><strong id="field-title" style="flex:1"></strong><button data-close>Close</button></div>
+  return `<div class="field-line"><strong id="field-title" style="flex:1;min-width:0"></strong><button data-close>Close</button></div>
     <p data-info></p>
     <div data-log>
       <select aria-label="Crop block"></select><p data-variety></p>
+      <progress class="cfo-progress-bar" aria-label="Planted / Target"></progress>
       <div data-stages>${stages.map(stage => `<button data-stage="${stage}">${stage}<b>0</b></button>`).join('')}</div>
       <div class="field-line">
         <button data-step="-1">−1</button><output aria-label="New total"></output><button data-step="1">+1</button>
-        <button data-save>Set total</button>
+        <button class="primary" data-save>Set total</button>
       </div>
       <div data-keys>${[1,2,3,4,5,6,7,8,9,'Clear',0,'⌫'].map(key => `<button data-key="${key}">${key}</button>`).join('')}</div>
       <span role="status"></span>
@@ -83,7 +78,11 @@ export function patchDrawer(dialog, rows) {
     button.querySelector('b').textContent = values[i];
     if (active && !dialog.dataset.editing) dialog.querySelector('output').value = values[i];
   }
-  dialog.querySelector('[data-variety]').textContent = block.variety + ' · target ' + block.quantity;
+  const planted = values[stages.indexOf('Planted')];
+  const progress = dialog.querySelector('progress');
+  progress.max = block.quantity;
+  progress.value = planted;
+  dialog.querySelector('[data-variety]').textContent = `${block.variety} · Planted / Target · ${planted} / ${block.quantity}`;
 }
 
 function resetInput(dialog, stage) {

@@ -177,10 +177,15 @@ async function mountRoute(route, signal) {
     if (!mount) return showMessage(container, route, 'Ready in Next Build Batch');
     container.replaceChildren();
     const ctx = { route, signal, openKeypad };
-    if (!route.public) ctx.state = state;
+    if (!route.public) {
+      ctx.state = state;
+      const heading = document.createElement('h1');
+      heading.textContent = route.title;
+      panel.prepend(heading);
+    }
     await mount(container, ctx);
   } catch (error) {
-    if (!signal.aborted) showMessage(container, route, 'Could not open this workspace (' + error.name + ').');
+    if (!signal.aborted) showMessage(panel, route, 'Could not open this workspace (' + error.name + ').');
   }
 }
 
@@ -192,6 +197,7 @@ function renderRoute() {
   document.title = route ? route.title + ' · ' + APP_NAME : APP_NAME;
   home.hidden = Boolean(route);
   panel.hidden = !route;
+  panel.classList.toggle('cfo-dashboard', Boolean(route && !route.public));
   back.disabled = !route;
   badge.hidden = member.hidden = Boolean(route?.public);
   panel.replaceChildren();

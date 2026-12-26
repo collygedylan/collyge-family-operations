@@ -8,45 +8,21 @@ import { mountView as mountPar, patchPar } from './container-par-card.js';
 
 const tabs = ['🍒 Field Picking & Stand', '🌱 30x84 GH Propagation', '📦 Containers & Supplies Par'];
 const css = `
-.cfo-stock{--pine:#174539;--line:#d1dcd3;background:#f4f6f0;color:#17332c;line-height:1.4;
-  border-radius:16px;padding:clamp(9px,2vw,22px);text-align:left}
-.cfo-stock *{box-sizing:border-box}
-.cfo-stock [hidden],.cfo-stock [role=status]:empty{display:none!important}
-.cfo-stock h3,.cfo-stock p{margin:0;color:inherit}
-.cfo-stock :is(button,select,input,textarea){background:white;border:1px solid #b6c7bc;padding:9px;
-  border-radius:10px;color:inherit;font:inherit;font-size:16px;min-width:0;min-height:46px}
-.cfo-stock :is(input,select,textarea){width:100%}
-.cfo-stock input{font-variant-numeric:tabular-nums}
-.cfo-stock input:invalid{border:2px solid #a01836}
-.cfo-stock button{cursor:pointer;touch-action:manipulation;font-weight:650}
-.cfo-stock button:is([aria-pressed=true],.iv-primary){background:var(--pine);border-color:var(--pine);color:white}
-.cfo-stock button:disabled{opacity:.6;cursor:default}
-.cfo-stock button:active{filter:brightness(.88)}
-.cfo-stock :focus-visible{outline:3px solid #dd892f;outline-offset:2px}
-.cfo-stock nav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
-.cfo-stock nav button{flex:1 1 160px;font-size:14px}
-.cfo-stock [role=status]{position:sticky;top:0;z-index:2;background:#173c33;color:white;padding:10px;border-radius:9px}
-.cfo-stock [role=status][data-error=true]{background:#912136}
-.cfo-stock :is(article,[data-tracker],[data-par]){display:grid;gap:12px;min-width:0}
-.cfo-stock article{background:#fff;border:1px solid var(--line);border-radius:14px;padding:15px;align-content:start}
-.cfo-stock label{font-size:14px;font-weight:650;min-width:0}
-.cfo-stock label :is(input,select){display:block;margin-top:4px}
+.cfo-stock input:user-invalid{border-color:var(--crimson-glow)}
+.cfo-stock nav{margin-bottom:12px}
+.cfo-stock :is([data-tracker],[data-par]){display:grid;gap:12px;min-width:0}
 .cfo-stock [data-tracker]{grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}
 .cfo-stock .iv-grid{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
-.cfo-stock [data-metrics] button{display:grid;gap:5px;text-align:left;font-size:14px}
+.cfo-stock [data-metrics] button{display:grid;justify-content:stretch;gap:5px;text-align:left}
 .cfo-stock [data-metrics] b{font-size:24px;overflow-wrap:anywhere}
 .cfo-stock [data-metrics] button:last-child{grid-column:1/-1}
-.cfo-stock .iv-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.cfo-stock .iv-pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .cfo-stock .iv-pad button{font-size:18px}
 .cfo-stock [data-value]{font-size:26px;font-weight:700;text-align:right;padding:10px}
 .cfo-stock [data-supplies]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
-.cfo-stock [data-supply]{border-top:5px solid #adb5b1}
-.cfo-stock [data-status=HOLD]{border-top-color:#16824b}
-.cfo-stock [data-status=WATCH]{border-top-color:#d99108}
-.cfo-stock [data-status=REORDER]{border-top-color:#b32235}
-.cfo-stock [data-status=REORDER] [data-badge]{color:#a61c32}
-.cfo-stock .iv-budget{border-left:6px solid var(--pine)}
-.cfo-stock p{font-size:14px}
+.cfo-stock [data-status=REORDER]{border-top:3px solid var(--crimson-primary)}
+.cfo-stock [data-status=UNSET] [data-badge]{color:#b3bed1;background:var(--slate)}
+.cfo-stock .iv-budget{border-left:4px solid var(--crimson-primary)}
 `;
 
 function tracker(greenhouse) {
@@ -75,7 +51,13 @@ function tracker(greenhouse) {
 
 function layout() {
   return `<style>${css}</style>
-    <nav aria-label="Inventory views">${tabs.map((name, i) => `<button data-tab="${i}">${name}</button>`).join('')}</nav>
+    <dl class="cfo-kpi-strip" aria-label="Container and supply levels">
+      <div><dt>Supplies · Hold</dt><dd data-level="HOLD"></dd></div>
+      <div><dt>Watch</dt><dd data-level="WATCH"></dd></div>
+      <div><dt>Reorder</dt><dd data-level="REORDER"></dd></div>
+      <div><dt>Unset</dt><dd data-level="UNSET"></dd></div>
+    </dl>
+    <nav class="cfo-tab-bar" aria-label="Inventory views">${tabs.map((name, i) => `<button data-tab="${i}">${name}</button>`).join('')}</nav>
     <div role="status"></div>
     <div data-tracker></div>
     <div data-tracker hidden></div>
@@ -135,8 +117,11 @@ function refresh(state) {
   if (!snapshot) return;
   const panel = state.panels[state.tab];
   try {
+    const report = parReport(snapshot);
+    for (const tile of state.root.querySelectorAll('[data-level]')) {
+      tile.textContent = report.items.filter(item => item.status === tile.dataset.level).length;
+    }
     if (state.tab === 2) {
-      const report = parReport(snapshot);
       if (panel.firstChild) patchPar(panel, report);
       else mountPar(panel, report);
     } else {

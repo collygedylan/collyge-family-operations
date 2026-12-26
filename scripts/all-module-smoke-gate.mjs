@@ -237,12 +237,13 @@ async function checkMapZones(tables) {
   assert((performance.now() - start) / stages.length < 8, 'Slow field counter');
   const rows = client.getSnapshot().Crop_Blocks;
   const buttons = stages.map(() => ({ badge: {}, setAttribute() {}, querySelector() { return this.badge; } }));
-  const fields = { select: { value: 'TREES_N' }, '[data-log]': {}, output: {}, '[data-variety]': {} };
+  const fields = { progress: {}, select: { value: 'TREES_N' }, '[data-log]': {}, output: {}, '[data-variety]': {} };
   const dialog = { dataset: { stage: 'Planted' }, querySelector: key => fields[key], querySelectorAll: () => buttons };
   const patchStart = performance.now();
   patchDrawer(dialog, rows);
   assert(performance.now() - patchStart < 16, 'Slow drawer patch');
   assert(buttons.map(item => item.badge.textContent).join() === '1,2,3,4,625', 'Wrong drawer badges');
+  assert.deepEqual(fields.progress, { value: 625, max: 1250 }, 'Drawer planted / target');
   assert(progress(rows, 'ZONE_1A') === 50 && progress(rows, 'DAD_EXCLUSION') === null, 'Planting progress');
   toggleWater('IRR_01', 'running');
   expectError(() => toggleWater('IRR_02', 'running'), 'Mark North trees 1 idle first.');

@@ -1,7 +1,7 @@
 import { getSnapshot } from '../core/cfo-data-client.js';
 import {
   businessRate, cashFields, cashGuard, cpaCsv, farm, lines, money, personal, prepareExpense, projects,
-  reviewNote, saveCash, saveExpense, savePhase, taxReport, today, tracks
+  reviewNote, saveCash, saveExpense, savePhase, shop, taxReport, today, tracks
 } from '../engine/finance-tax-engine.js';
 import { beginCapture, capturePhoto, clearPhoto, uploadReceipt } from '../services/receipt-photo-service.js';
 import { mountRecords, notice, runCommand } from './labor-view.js';
@@ -9,7 +9,7 @@ import { mountRecords, notice, runCommand } from './labor-view.js';
 function cashLayout() {
   return `<article>
     <h2>Cash guard</h2>
-    <div class="log-hero">Safe Spendable Buffer<strong data-buffer></strong><small data-room></small></div>
+    <span class="cfo-pill" data-room></span>
     <form data-cash>
       ${Object.entries(cashFields).map(([key, label]) => `<label>${label}
         <input type="text" inputmode="decimal" name="${key}" placeholder="Unset"></label>`).join('')}
@@ -60,9 +60,11 @@ function entryLayout() {
   return `<article>
     <h2>Receipt vault</h2>
     <form data-entry><fieldset>
-      <label>Track<select name="bucket" required><option value="">Choose a track</option>
-        ${Object.entries(tracks).map(([key, name]) => `<option value="${key}">${name}</option>`).join('')}
-      </select></label>
+      <div class="cfo-tab-bar" data-tracks role="radiogroup" aria-label="Expense track">
+        <label><input type="radio" name="bucket" value="${farm}" required>Farm Schedule F</label>
+        <label><input type="radio" name="bucket" value="${shop}" required>Wood Shop COGS</label>
+        <label><input type="radio" name="bucket" value="${personal}" required>Personal Homestead</label>
+      </div>
       <label>Expense or trip date<input name="date" type="date" required></label>
       ${farmInputs()}
       <div class="log-stack" data-personal hidden>
@@ -86,15 +88,21 @@ function entryLayout() {
 }
 
 function layout() {
-  return `<div class="log-grid">
+  return `<dl class="cfo-kpi-strip">
+    <div><dt>Operating Cash</dt><dd data-balance></dd></div>
+    <div><dt>Cash Floor</dt><dd data-floor></dd></div>
+    <div><dt>Safe Spendable Buffer</dt><dd data-buffer></dd></div>
+    <div><dt>YTD Schedule F + Wood Shop</dt><dd data-ytd></dd></div>
+  </dl>
+  <div class="log-grid">
     <div class="log-stack">${cashLayout()}</div>
     <div class="log-stack">${entryLayout()}</div>
-    <article>
-      <h2>Tax year</h2>
+    <article class="tax-ledger">
+      <h2>Tax ledger</h2>
       <label>Report year<input data-year type="number" inputmode="numeric" min="1900" max="9999" step="1"></label>
       <div class="log-hero">
-        Schedule F expenses<strong data-total></strong>
-        Wood shop COGS<strong data-shop></strong>
+        <div>Schedule F expenses<strong data-total></strong></div>
+        <div>Wood shop COGS<strong data-shop></strong></div>
       </div>
       <p data-support></p>
       <button data-export class="primary">📥 Export CPA Schedule F &amp; Wood Shop Tax CSV</button>
@@ -109,12 +117,14 @@ function layout() {
 function phaseNode(phase, form) {
   const node = document.createElement('div');
   node.className = 'log-row';
-  node.innerHTML = '<b></b><progress></progress><p></p><button type="button">Update phase</button>';
+  node.innerHTML = '<b></b><progress class="cfo-progress-bar"></progress><p></p><button type="button">Update phase</button>';
   node.querySelector('b').textContent = phase.name;
   const bar = node.querySelector('progress');
   bar.setAttribute('aria-label', phase.name);
   bar.max = phase.goal;
   bar.value = phase.funded;
+  if (bar.position === 1) bar.classList.add('full');
+  else if (bar.position >= 0.5) bar.classList.add('mid');
   node.querySelector('p').textContent = money(phase.funded) + ' of ' + money(phase.goal);
   node.querySelector('button').onclick = () => {
     form.elements.key.value = phase.key;
@@ -126,13 +136,21 @@ function phaseNode(phase, form) {
   return node;
 }
 
+function balance(value) {
+  const dollars = Number(value);
+  return String(value ?? '').trim() && Number.isFinite(dollars) ? money(Math.round(dollars * 100)) : '—';
+}
+
 function showCash(root, settings) {
   const { room, buffer, phases, values } = cashGuard(settings);
   const form = root.querySelector('[data-cash]');
   if (!form.dataset.editing) {
     for (const key of Object.keys(cashFields)) form.elements[key].value = values[key] ?? '';
   }
+  root.querySelector('[data-balance]').textContent = balance(values.operating_balance_usd);
+  root.querySelector('[data-floor]').textContent = balance(values.minimum_cash_floor_usd);
   root.querySelector('[data-buffer]').textContent = money(buffer);
+  root.querySelector('[data-room]').classList.toggle('safe', room !== null && room >= 0);
   const message = room < 0 ? 'Below floor by ' + money(-room) : 'Balance at or above floor';
   root.querySelector('[data-room]').textContent = room === null ? 'Set balance and minimum floor' : message;
   const edit = root.querySelector('[data-phase]');
@@ -161,22 +179,36 @@ function bindCash(root) {
   };
 }
 
+function receiptLink(url) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = 'Open receipt';
+  const id = /^https:\/\/drive\.google\.com\/file\/d\/([\w-]+)(?:[/?#]|$)/.exec(url)?.[1];
+  if (id) {
+    const image = new Image();
+    image.alt = '';
+    image.loading = 'lazy';
+    image.referrerPolicy = 'no-referrer';
+    image.onerror = () => image.remove();
+    image.src = 'https://drive.google.com/thumbnail?sz=w160&id=' + id;
+    link.prepend(image);
+  }
+  return link;
+}
+
 function recordNode(entry) {
   const node = document.createElement('div');
-  node.className = 'log-row';
+  node.className = 'log-row ledger';
   const info = [entry.date, tracks[entry.bucket], entry.line && 'Line ' + entry.line, entry.project];
+  const details = document.createElement('div');
   const amount = document.createElement('b');
   amount.textContent = money(entry.amount) + ' · ' + entry.detail;
   if (entry.miles) info.push(entry.miles + ' mi');
-  node.append(amount, [...info, reviewNote(entry)].filter(Boolean).join(' · '));
-  if (entry.receipt_drive_url) {
-    const link = document.createElement('a');
-    link.href = entry.receipt_drive_url;
-    link.textContent = ' Open receipt';
-    link.target = '_blank';
-    link.rel = 'noopener';
-    node.append(link);
-  }
+  details.append(amount, [...info, reviewNote(entry)].filter(Boolean).join(' · '));
+  node.append(details);
+  if (/^https:\/\/drive\.google\.com\//.test(entry.receipt_drive_url)) node.append(receiptLink(entry.receipt_drive_url));
   return node;
 }
 
@@ -187,7 +219,12 @@ function reportYear(root) {
 }
 
 function showReport(root, data) {
-  const report = taxReport(data, reportYear(root));
+  const year = reportYear(root);
+  const report = taxReport(data, year);
+  const day = today();
+  const current = day.startsWith(year) ? report : taxReport(data, day.slice(0, 4));
+  const ytd = current.business.filter(row => row.date <= day).reduce((sum, row) => sum + Number(row.amount), 0);
+  root.querySelector('[data-ytd]').textContent = money(ytd);
   root.querySelector('[data-total]').textContent = money(report.farmCents);
   root.querySelector('[data-shop]').textContent = money(report.shopCents);
   const hours = report.wages.reduce((sum, row) => sum + Number(row.hours), 0);
@@ -324,7 +361,7 @@ function setup(root) {
   configure(form);
   bindCash(root);
   bindCamera(state);
-  bucket.onchange = () => {
+  form.querySelector('[data-tracks]').onchange = () => {
     resetPhoto(state);
     const current = bucket.value;
     form.reset();

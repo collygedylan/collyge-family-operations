@@ -5,38 +5,18 @@ import {
 } from '../engine/store-shipping-engine.js';
 
 const css = `
-.cfo-store{--red:#ad1032;--ink:#19171a;background:#f6f3f1;color:var(--ink);padding:clamp(10px,2vw,24px);
-  border-radius:16px;font:16px/1.45 system-ui,sans-serif;text-align:left}
-.cfo-store *{box-sizing:border-box;min-width:0}
-.cfo-store [hidden],.cfo-store p:empty,.cfo-store [role=status]:empty{display:none!important}
-.cfo-store :is(h1,h2,h3,p){margin:0;color:inherit;line-height:1.35}
-.cfo-store h1{font-size:clamp(28px,5vw,46px);letter-spacing:-.035em}
-.cfo-store h2{font-size:21px}
-.cfo-store h3{font-size:18px}
-.cfo-store p{font-size:15px;white-space:pre-line}
-.cfo-store :is(input,select,button,textarea,a){display:block;width:100%;font:inherit;font-size:16px;text-align:left;
-  padding:10px;min-height:46px;border-radius:9px;border:1px solid #d4cdca;background:white;color:var(--ink)}
-.cfo-store :is(input,textarea,select){margin-top:4px}
-.cfo-store label{font-size:14px;font-weight:650}
-.cfo-store :is(button,a){font-weight:700;text-decoration:none;cursor:pointer;text-align:center}
-.cfo-store button:disabled{opacity:.55;cursor:default}
-.cfo-store .primary{background:var(--red);border:0;color:white}
-.cfo-store .banner{background:var(--ink);color:white;border-top:6px solid var(--red);padding:20px;border-radius:14px}
+.cfo-store p:empty{display:none}
+.cfo-store p{white-space:pre-line}
+.cfo-store .banner{border-top:4px solid var(--crimson-primary);margin-bottom:14px}
 .cfo-store .banner small{color:#ff9caf;font-weight:800;letter-spacing:.15em}
-.cfo-store :is(article,form,.flow){display:grid;align-content:start;gap:12px}
-.cfo-store article{background:white;border-radius:14px;border:1px solid #e1d8d5;padding:16px;overflow-wrap:anywhere}
+.cfo-store :is(form,.flow){display:grid;align-content:start;gap:12px}
 .cfo-store .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:14px;align-items:start}
 .cfo-store .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.cfo-store .check{display:flex;align-items:center;gap:12px;min-height:44px}
-.cfo-store input[type=checkbox]{flex:none;width:23px;height:23px;min-height:0;accent-color:var(--red);margin:0}
-.cfo-store [role=status]{border-radius:9px;background:#203d34;color:white;position:sticky;top:0;z-index:1;padding:10px}
-.cfo-store [role=status][data-error=true]{background:#912037}
-.cfo-store .price{font-size:22px;color:var(--red)}
-.cfo-store .group{margin:20px 0 10px;padding-left:10px;border-left:5px solid var(--red)}
+.cfo-store .check{display:flex;align-items:center;gap:12px}
+.cfo-store .price{font-size:22px;color:#ff9292}
+.cfo-store .group{margin:20px 0 10px;padding-left:10px;border-left:4px solid var(--crimson-primary)}
 .cfo-store img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px}
-.cfo-store summary{font-weight:700;cursor:pointer;padding:12px 0}
-.cfo-store [data-live][aria-pressed=true]{background:#19644c}
-.cfo-store .record{border-top:1px solid #dfd8d5;padding:10px 0}
+.cfo-store .record{border-top:1px solid var(--edge);padding:10px 0}
 `;
 
 function catalogCard(item) {
@@ -67,9 +47,18 @@ function catalogCard(item) {
 
 function showCatalog(root, items) {
   const content = root.querySelector('[data-catalog]');
+  const summary = document.createElement('dl');
+  summary.className = 'cfo-kpi-strip';
   content.replaceChildren();
+  if (!items.length) return;
+  content.append(summary);
   for (const group of ['Wood shop kits', 'Farm goods', 'Reservations']) {
     const entries = items.filter(item => item.group === group);
+    const tile = document.createElement('div');
+    tile.innerHTML = '<dt></dt><dd></dd>';
+    tile.querySelector('dt').textContent = group;
+    tile.querySelector('dd').textContent = entries.length;
+    summary.append(tile);
     if (!entries.length) continue;
     const heading = document.createElement('h2');
     heading.className = 'group';
@@ -83,11 +72,11 @@ function showCatalog(root, items) {
 
 async function customerView(root) {
   root.innerHTML = `<style>${css}</style>
-    <div class="banner flow"><small>WESTVILLE · OKLAHOMA</small>
+    <div class="banner cfo-panel"><small>WESTVILLE · OKLAHOMA</small>
       <h1>Collyge Farm &amp; Wood Shop</h1>
       <p>Flat-pack kits, seasonal harvests and days on the farm.</p>
     </div>
-    <div role="status">Checking availability…</div><div data-catalog></div><button hidden>Try again</button>`;
+    <div role="status">Checking availability…</div><section data-catalog aria-label="Public catalog"></section><button class="primary" hidden>Try again</button>`;
   const retry = root.querySelector('button');
   retry.onclick = () => customerView(root);
   try {
@@ -154,12 +143,17 @@ function orderForm() {
 function adminLayout() {
   return `<style>${css}</style>
     <div class="flow">
-      <div class="banner"><small>FAMILY OPERATIONS</small><h2>Online store &amp; shipping</h2></div>
+      <dl class="cfo-kpi-strip">
+        <div><dt>Store setting</dt><dd><span class="cfo-pill" data-setting></span></dd></div>
+        <div><dt>Published listings</dt><dd data-published></dd></div>
+        <div><dt>To pack</dt><dd data-ship></dd></div>
+        <div><dt>Pickups</dt><dd data-pickups></dd></div>
+      </dl>
       <div role="status"></div>
       <div class="grid">
         <div class="flow">${listingForm()}${orderForm()}</div>
         <div class="flow">
-          <h2 data-heading></h2>
+          <h2>Open orders</h2>
           <button class="primary" data-export>📦 Export Open Orders CSV for Pirate Ship</button>
           <div class="flow" data-queue></div>
           <article><details><summary>Tracking &amp; pickups</summary><div data-history></div></details></article>
@@ -199,7 +193,7 @@ function setDefaults(form) {
 function queueCard({ row, info }) {
   const card = document.createElement('article');
   card.dataset.order = row.id;
-  card.innerHTML = `<h3></h3><b></b><p></p><form>
+  card.innerHTML = `<span class="cfo-pill">${info.pickup ? 'Pickup' : 'Ship'}</span><h3></h3><b></b><p></p><form>
     ${info.pickup ? '' : `<label>Carrier tracking number<input name="tracking" required></label>
     <label class="check"><input type="checkbox" name="boxed">Carton already deducted at build</label>`}
     <button class="primary">${info.pickup ? 'Confirm collection' : 'Stamp tracking & ship'}</button>
@@ -228,7 +222,12 @@ function refresh(root) {
   }
   for (const stale of cards.values()) stale.remove();
   const count = orders.filter(order => !order.info.pickup).length;
-  root.querySelector('[data-heading]').textContent = `Orders to Pack · ${count} / Pickups · ${orders.length - count}`;
+  const status = root.querySelector('[data-setting]');
+  status.textContent = live ? 'On' : 'Off';
+  status.classList.toggle('safe', live);
+  root.querySelector('[data-published]').textContent = products(snapshot).filter(item => item.published).length;
+  root.querySelector('[data-ship]').textContent = count;
+  root.querySelector('[data-pickups]').textContent = orders.length - count;
   root.querySelector('[data-export]').disabled = !count;
   const history = closedOrders(snapshot).map(({ row, info }) => {
     const node = document.createElement('p');
@@ -296,7 +295,10 @@ export function mountView(container, ctx) {
   const root = document.createElement('section');
   root.className = 'cfo-store';
   container.replaceChildren(root);
-  if (location.hash === '#shop' || ctx?.public || ctx?.route?.public) return customerView(root);
+  if (location.hash === '#shop' || ctx?.public || ctx?.route?.public) {
+    root.classList.add('cfo-dashboard');
+    return customerView(root);
+  }
   if (!getSnapshot()) {
     root.textContent = 'Open a family session for shipping.';
     return;
