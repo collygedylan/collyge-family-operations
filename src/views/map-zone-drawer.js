@@ -1,3 +1,5 @@
+import { farmPhotos } from '../core/farm-photos-catalog.js';
+import { placePhoto } from './property-media-hub.js';
 import { mountView as mountPool } from './pool-hangout-panel.js';
 import { getSnapshot } from '../core/cfo-data-client.js';
 import { plantGuide, targetRange, timeline } from '../engine/agronomy-lifecycle-engine.js';
@@ -24,6 +26,7 @@ const css = `
 function drawer() {
   return `<style>${css}</style>
     <div class="zone-heading"><strong id="field-title"></strong><button class="cfo-btn-secondary" data-close>✕ Close</button></div>
+    <div data-placed hidden></div><small data-photo-note></small>
     <p data-info></p><p data-capacity style="color:#ffb987"></p><button data-focus-block>Zoom to block</button>
     <button class="cfo-btn-primary" data-build hidden>🏊 Open 27.PH-POOL Build Plan &amp; Takeoff</button>
     <div data-takeoff hidden></div>
@@ -89,6 +92,19 @@ export function patchDrawer(dialog, rows) {
   dialog.querySelector('[data-variety]').textContent = `${block.variety} · Planted / Target · ${planted} / ${block.quantity}`;
 }
 
+function showPlacement(dialog) {
+  const note = dialog.querySelector('[data-photo-note]');
+  let photos = [];
+  try {
+    photos = farmPhotos(getSnapshot());
+    note.textContent = '';
+  } catch (error) {
+    note.textContent = 'Photos unavailable. ' + error.message;
+  }
+  const pool = dialog.dataset.area === '27.PH-POOL';
+  placePhoto(dialog.querySelector('[data-placed]'), photos, pool ? 'POOL_BUILD' : dialog.dataset.focus);
+}
+
 function resetInput(dialog, stage) {
   delete dialog.dataset.editing;
   dialog.dataset.stage = stage;
@@ -97,6 +113,7 @@ function resetInput(dialog, stage) {
   const id = dialog.querySelector('select').value;
   const lot = area.lots.find(item => item.id === id);
   dialog.dataset.focus = lot?.code ?? area.code;
+  showPlacement(dialog);
   showGuide(dialog.querySelector('[data-guide]'), id, area);
   patchDrawer(dialog, getSnapshot().Crop_Blocks);
 }
@@ -123,6 +140,7 @@ function openArea(dialog, id, selected) {
   select.replaceChildren(...rows.map(row => new Option(blockLabel(area, row), row.id)));
   if (rows.some(row => row.id === selected)) select.value = selected;
   if (rows.length) resetInput(dialog, stages[0]);
+  else showPlacement(dialog);
   dialog.showModal();
   dialog.scrollTop = 0;
 }
@@ -189,7 +207,9 @@ export function mountView(container, ctx) {
     },
     refresh(rows) {
       if (dialog.open && !panel.hidden) refreshPool();
-      if (dialog.open) patchDrawer(dialog, rows);
+      if (!dialog.open) return;
+      showPlacement(dialog);
+      patchDrawer(dialog, rows);
     },
     close: () => dialog.close()
   };

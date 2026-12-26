@@ -182,6 +182,13 @@ function drawSatellite(state) {
       state.root.querySelector('[data-stops]').hidden = editing;
     }
   });
+  if (state.camera) {
+    map.setView(state.camera, 19, { animate: false });
+    const icon = L.divIcon({ className: 'camera-pin', iconSize: [38, 42], iconAnchor: [19, 42],
+      html: '<span style="display:grid;place-items:center;background:#9f1239;border:2px solid white;border-radius:50% 50% 50% 5%;width:36px;height:36px;transform:rotate(-45deg)"><b style="transform:rotate(45deg);font-size:18px">📸</b></span>' });
+    state.pin = L.marker(state.camera, { icon, title: 'Camera position', zIndexOffset: 1500 }).addTo(map);
+    state.pin.bindPopup('Camera · ' + state.camera.join(', '));
+  }
   imagery(state, map, L);
 }
 
@@ -289,6 +296,11 @@ function monitor(state, signal) {
 }
 
 function selectGroup(state, filter, target = null) {
+  if (state.active !== undefined) {
+    state.pin?.remove();
+    state.pin = null;
+    state.camera = null;
+  }
   state.target = target;
   state.visible = target?.areas ?? areas.filter(item => matchesFilter(item, filter));
   for (const pill of state.root.querySelectorAll('[data-filter]')) {
@@ -298,7 +310,8 @@ function selectGroup(state, filter, target = null) {
     stop.hidden = !state.visible.some(item => item.id === stop.dataset.stop);
   }
   const label = target?.lot ? target.lot.code + ' · ' + target.lot.quantity : target?.areas.map(item => item.label).join(' / ');
-  state.root.querySelector('[data-focus]').textContent = target ? label : '';
+  const pin = state.camera ? '📸 ' + state.camera.join(', ') : '';
+  state.root.querySelector('[data-focus]').textContent = [label, pin].filter(Boolean).join(' · ');
   const single = target?.areas.length === 1 ? target.areas[0].code : '';
   state.root.querySelector('[data-jump]').value = target?.lot?.code ?? single;
   if (state.active === 0) state.editor?.focus(state.visible);
@@ -334,7 +347,7 @@ export function mountView(container, ctx) {
   root.innerHTML = layout();
   container.replaceChildren(root);
   const state = {
-    root, ctx, hub: root.querySelector('[data-hub]'),
+    root, ctx, camera: ctx.route?.camera, hub: root.querySelector('[data-hub]'),
     plan: root.querySelector('[data-plan]'), water: root.querySelector('[data-irrigation]'),
     openArea: id => state.drawer.open(id, state.target?.lot?.id)
   };

@@ -1,3 +1,5 @@
+import { farmPhotos } from '../core/farm-photos-catalog.js';
+import { placePhoto } from './property-media-hub.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import {
   calendarWeeks, countdown, matchesGroup, placement, quickFilters, phStatus, plantReport, plants, quantity, readLogs, record, syncAgronomy, targetRange, timeline, today, weekOf
@@ -134,6 +136,7 @@ function cardFor(plant) {
     <span class="week"><b data-action></b><span data-season></span><span data-guidance></span></span>
   </summary>
   <div class="body">
+    <div data-placed hidden></div>
     <p>${cultivar}</p><p>${plant.spacing} · ${plant.mowerDeck ?? 'Maintain by hand'}</p>
     <p><b>Irrigation</b> · ${plant.waterSpec}</p>
     <form class="stack inset" data-type="plant">
@@ -274,6 +277,8 @@ function refresh(state) {
   if (ctx.state?.preview) session.textContent += ' · Changes stay on this device.';
   else if (data && user) session.textContent += ' · Sync before switching devices. Avoid simultaneous edits to this shared log.';
   try {
+    const photos = farmPhotos(data);
+    for (const { card, plant } of state.items) placePhoto(card.querySelector('[data-placed]'), photos, plant.blockCode);
     const logs = data ? readLogs(data) : [];
     const archive = root.querySelector('[data-archive]');
     const retired = logs.filter(row => !plants.some(plant => plant.id === row.id));
@@ -287,6 +292,7 @@ function refresh(state) {
     }
   } catch (error) {
     notice(root, error.message, true);
+    for (const host of root.querySelectorAll('[data-placed]')) host.replaceChildren();
     for (const field of root.querySelectorAll('details :is(input,select,button)')) field.disabled = true;
   }
 }

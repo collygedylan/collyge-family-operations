@@ -1,3 +1,4 @@
+import { farmPhotos, photoStats } from '../core/farm-photos-catalog.js';
 import { APP_NAME } from '../core/env-config.js';
 import { setOffline, state, summary } from '../core/state.js';
 import { accounts, getVaultPin, householdLogin, isHouseholdFinanceAuthorized } from '../core/family-auth.js';
@@ -159,21 +160,28 @@ function wirePreview() {
   byId('sync-note').after(previewPlan);
 }
 
+function showPhotoStatus() {
+  const hero = home.querySelector('.hero');
+  let photos = [];
+  try {
+    photos = farmPhotos(getSnapshot());
+  } catch (error) {
+    byId('sync-note').textContent += ' Photo review unavailable. ' + error.message;
+  }
+  const { pending, approved } = photoStats(photos);
+  for (const label of document.querySelectorAll('[data-photo-stats]')) {
+    label.textContent = photos.length ? pending + ' Pending Review · ' + approved + ' Live' : 'Review unavailable';
+  }
+  renderVision(hero, photos);
+}
+
 function renderSummary() {
   release.refresh();
   previewPlan.hidden = !state.preview;
   if (!state.preview) previewPlan.open = false;
   for (const [id, value] of Object.entries(homeMetrics())) byId(id).textContent = value;
   showSyncNote(connectionNote());
-  const hero = home.querySelector('.hero');
-  if (!home.hidden && hero) {
-    try {
-      renderVision(hero, getSnapshot());
-    } catch (error) {
-      renderVision(hero, null);
-      byId('sync-note').textContent += ' Vision image unavailable. ' + error.message;
-    }
-  }
+  showPhotoStatus();
   badge.classList.toggle('live', state.online);
   const status = state.online ? 'Live' : 'Offline';
   badge.querySelector('b').textContent = state.syncing ? 'Syncing' : status;
@@ -265,6 +273,7 @@ function renderRoute() {
   const route = resolveRoute(location.hash, username);
   if (!route && location.hash === '#household-banking') history.replaceState(null, '', '#home');
   markRoute(route, username);
+  if (route) showPhotoStatus();
   refreshFamilyViews(route);
   release.refresh();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
@@ -298,7 +307,12 @@ function wirePool() {
   link.href = '#map-zones/27.PH-POOL';
   link.className = 'pool-shortcut';
   link.textContent = '27.PH-POOL · Explore the terrace ↗';
-  home.querySelector('.hero').append(link);
+  const photos = document.createElement('a');
+  photos.href = '#farm-photos';
+  photos.className = 'pool-shortcut';
+  photos.style.marginLeft = '14px';
+  photos.textContent = '📸 Farm Photos';
+  home.querySelector('.hero').append(link, photos);
 }
 
 function start() {

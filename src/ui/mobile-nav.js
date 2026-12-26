@@ -17,6 +17,12 @@ function workspaceLink({ id, icon, title }) {
   link.innerHTML = '<span class="glyph"><svg aria-hidden="true"><use href="#' + icon
     + '"/></svg></span><span></span><svg aria-hidden="true"><use href="#next"/></svg>';
   link.children[1].textContent = title;
+  if (id === 'farm-photos') {
+    const stats = document.createElement('small');
+    stats.dataset.photoStats = '';
+    stats.style.cssText = 'display:block;font-size:12px;color:#f5a0aa;font-weight:600;margin-top:4px';
+    link.children[1].append(stats);
+  }
   return link;
 }
 

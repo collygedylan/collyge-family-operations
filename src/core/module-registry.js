@@ -1,5 +1,5 @@
 import { isHouseholdFinanceAuthorized } from './family-auth.js';
-import { resolveZone } from './zone-code-registry.js';
+import { point, resolveZone } from './zone-code-registry.js';
 
 const storefront = () => import('../views/storefront-view.js');
 const banking = Object.freeze({
@@ -24,18 +24,29 @@ export const workspaces = Object.freeze([
   { id: 'agronomy', title: 'Crops, Landscape & Agronomy', icon: 'sprout',
     load: () => import('../views/crop-agronomy-view.js') },
   { id: 'ops-equipment', title: 'Equipment & Ops Log', icon: 'hammer', refreshOnOpen: true,
-    load: () => import('../views/ops-equipment-view.js') }
+    load: () => import('../views/ops-equipment-view.js') },
+  { id: 'farm-photos', title: '📸 Farm Photos', icon: 'map', refreshOnOpen: true,
+    load: () => import('../views/farm-photos-view.js') }
 ]);
 
 export function visibleWorkspaces(username) {
   return isHouseholdFinanceAuthorized(username) ? [...workspaces, banking] : workspaces;
 }
 
+function mapRoute(id) {
+  const match = /^map-zones\/([\w.-]{1,64})(?:\?lat=(-?\d+(?:\.\d+)?)&lng=(-?\d+(?:\.\d+)?))?$/.exec(id);
+  if (!match) return null;
+  const zoneCode = match[1] === '27.PH-HSE' ? '27.LS-HSE' : match[1];
+  if (zoneCode !== 'ALL' && !resolveZone(zoneCode)) return null;
+  const camera = match[2] && [Number(match[2]), Number(match[3])];
+  if (camera && !point(camera)) return null;
+  return { ...workspaces.find(item => item.id === 'map-zones'), zoneCode, camera };
+}
+
 export function resolveRoute(hash, username) {
   const id = hash.replace(/^#/, '');
   if (id === 'shop') return { id, title: 'Shop', public: true, load: storefront };
-  const block = /^map-zones\/([\w.-]{1,64})$/.exec(id);
-  if (block && resolveZone(block[1])) return { ...workspaces.find(item => item.id === 'map-zones'), zoneCode: block[1] };
+  if (id.startsWith('map-zones/')) return mapRoute(id);
   const plant = /^agronomy\/([A-Z0-9_]{1,48})$/.exec(id);
   if (plant) return { ...workspaces.find(item => item.id === 'agronomy'), plantId: plant[1] };
   const manual = /^manual\/([\w-]{1,128})$/.exec(id);

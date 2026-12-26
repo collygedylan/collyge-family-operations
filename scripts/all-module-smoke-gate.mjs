@@ -23,6 +23,7 @@ import { projectLedger } from '../src/engine/cashflow-ledger-engine.js';
 import { householdRequest } from '../src/services/household-banking-client.js';
 import { blueprint, countPlants } from '../src/core/seed-blueprint-data.js';
 import * as client from '../src/core/cfo-data-client.js';
+import { farmPhotos, getApprovedPhotoForSlotOrBlock as placed, review } from '../src/core/farm-photos-catalog.js';
 import { mediaSources } from '../src/views/property-media-hub.js';
 import { areas, geometry, translateGeometry, plantTotals, resolveZone } from '../src/core/zone-code-registry.js';
 import { saveGeometry } from '../src/views/map-zone-editor.js';
@@ -33,12 +34,11 @@ import { mountView } from '../src/views/map-zones-view.js';
 import { patchDrawer } from '../src/views/map-zone-drawer.js';
 const started = performance.now();
 const expectError = (run, message) => assert.throws(run, { message });
-const contracts = [
-  ['map-zones', 'map-zones', 'Map, Zones & Irrigation'], ['schedule', 'schedule', '5-Yr Planting & Field Schedule'],
+const contracts = [['map-zones', 'map-zones', 'Map, Zones & Irrigation'], ['schedule', 'schedule', '5-Yr Planting & Field Schedule'],
   ['inventory', 'inventory-containers', 'Picking & Container Par'], ['woodshop', 'woodshop', 'Wood Shop & QR Manuals'],
   ['labor', 'labor', 'Family Labor Tracker'], ['finance', 'finance-tax', 'Cash Guard & Tax Vault'],
   ['storefront', 'storefront', 'Online Store & Shipping'], ['agronomy', 'crop-agronomy', 'Crops, Landscape & Agronomy'],
-  ['ops-equipment', 'ops-equipment', 'Equipment & Ops Log']
+  ['ops-equipment', 'ops-equipment', 'Equipment & Ops Log'], ['farm-photos', 'farm-photos', '📸 Farm Photos']
 ];
 function checkKeypad() {
   assert.deepEqual([nextValue('1.2', '.'), nextValue('123', '⌫'), nextValue('', '.')], ['1.2', '12', '0.']);
@@ -56,7 +56,7 @@ function checkKeypad() {
   return average.toFixed(5);
 }
 async function checkShell() {
-  assert(workspaces.length === contracts.length, 'Expected nine workspaces');
+  assert.equal(workspaces.length, contracts.length, 'Shared workspace count');
   for (const [index, [id, file, title]] of contracts.entries()) {
     const route = resolveRoute('#' + id);
     assert(route === workspaces[index] && route.id === id && route.title === title && !route.public, 'Invalid workspace ' + id);
@@ -100,8 +100,7 @@ function withGlobals(test, ...keys) {
 }
 async function checkUpdates() {
   assert.equal(runningVersion, checkRelease());
-  assert.deepEqual(quickTabs(workspaces).map(tab => tab.id), ['home', 'map-zones', 'agronomy', 'inventory']);
-  assert.equal(quickTabs([])[2].id, 'schedule');
+  assert.deepEqual([...quickTabs(workspaces).map(tab => tab.id), quickTabs([])[2].id], ['home', 'map-zones', 'agronomy', 'inventory', 'schedule']);
   const actions = [], owned = 'collyge-family-operations-1.0.0';
   let capturing = true, status;
   const release = createVersionCheck(() => capturing, value => { status = value; });
@@ -136,8 +135,7 @@ function checkFamilyPlan() {
   assert.deepEqual(fillEstimate(), { area: 2048, compacted: 7168, loose: 8960, yards: 8960/27, select: 7680, selectYards: 7680/27, loads: 19, cap: 1230, tons: 64, reserve: 50 });
   assert.deepEqual([1, 5].map(lift => fillEstimate(lift).loose), [2560, 12800]);
   for (const invalid of [0.9, 5.1, NaN]) assert.throws(() => fillEstimate(invalid), /lift/);
-  assert.deepEqual(accounts.map(a => a.username), ['dylan', 'clarissa', 'jeff', 'karen', 'boston'].map(name => name + '_collyge'));
-  assert(accounts.every(account => account.role === 'FULL_APP_EQUAL'), 'Unequal permissions');
+  assert.deepEqual(accounts.map(a => [a.username, a.role]), ['dylan', 'clarissa', 'jeff', 'karen', 'boston'].map(name => [name + '_collyge', 'FULL_APP_EQUAL']));
   assert.deepEqual([...accounts.map(a => a.username), 'bpston_collyge', 'unknown', null].filter(isHouseholdFinanceAuthorized), ['dylan_collyge', 'clarissa_collyge']);
   assert(normalizeUsername('bpston_collyge') === 'boston_collyge', 'Missing Boston alias');
   expectError(() => normalizeUsername('unknown'), 'invalid_member');
@@ -200,8 +198,7 @@ const fakeTransport = (server, login) => async (url, options) => {
     return { ok: true, json: async () => ({ ok: true, query: target.searchParams.get('action') }) };
   }
   const body = JSON.parse(options.body);
-  assert(options.method === 'POST' && options.redirect === 'follow', 'Wrong POST transport');
-  assert.deepEqual(Object.entries(options.headers), [['Content-Type', 'text/plain;charset=utf-8']]);
+  assert.deepEqual([options.method, options.redirect, Object.entries(options.headers)], ['POST', 'follow', [['Content-Type', 'text/plain;charset=utf-8']]]);
   assert(body.username === 'boston_collyge' && body.passcode === login.passcode, 'Incorrect login');
   server.actions.push(body.action);
   return Response.json({ ok: true, ...testReceipt(server, body) });
@@ -367,20 +364,23 @@ async function checkClient() {
   const feed = { type: 'feed', id: 'BLUE', date: '2025-05-01', member: accounts[1].username, product: 'Test', rate: '1 unit' };
   assert(agro.weekTask(agro.plantGuide(feed.id)[0], feed.date, []).due);
   agro.record(feed, accounts[0].username);
-  const photo = 'https://drive.google.com/file/d/photo/view';
+  const photo = 'https://drive.google.com/file/d/photo/view', pending = farmPhotos();
+  assert(pending.length === 8 && pending.every(p => p.status === 'PENDING') && !placed(pending, 'HOME_HERO') && !placed(pending, '27.LS-DRV'));
+  const live = [pending[0], { ...pending[1], driveUrl: photo }].map(p => ({ ...p, ...review(p, { type: 'approve' }, accounts[0].username) }));
+  assert.throws(() => review(pending[0], { type: 'approve' }, accounts[2].username), /restricted/);
   appendService({ id: 'tractor', kind: 'Service', user: accounts[0].username, notes: 'Auger', date: '2025-03-01', hours: 45, interval: 5, days: 7 }, photo);
   await agro.syncAgronomy();
   const entries = serviceLogs(server.tables);
   assert.partialDeepStrictEqual(serviceSummary(entries, '2025-03-01'), { target: 50, last: '2025-03-01', schedule: '2025-03-08', due: false });
   assert(serviceSummary(entries, '2025-03-08').due && entries[0].photo === photo);
-  assert.deepEqual(mediaSources('blueprint', photo), ['https://drive.google.com/thumbnail?id=photo&sz=w2048', './assets/homestead-blueprint.jpg', './assets/homestead-blueprint.png']);
+  assert.deepEqual(mediaSources(placed(live, '27.LS-DRV')), ['https://drive.google.com/thumbnail?id=photo&sz=w2048']);
   const [applied, ...tests] = agro.readLogs(server.tables);
   assert.deepEqual(applied, { ...feed, user: accounts[0].username });
   assert(!agro.weekTask(agro.plantGuide(feed.id)[0], feed.date, [applied]).due);
   assert.deepEqual(tests.map(r => [r.id, r.ph]), agro.plants.map(p => [p.id, p.phMin]).reverse());
   const upload = folderKey => client.uploadPhotoToDrive({ folderKey, fileName: folderKey + '.jpg', mimeType: 'image/jpeg', base64: '/9j/' });
   await Promise.all(['product', 'Woodshop_SKUs', 'Zones', 'Schedule_Tasks'].map(upload));
-  assert.deepEqual(mediaSources('vision', 'https://invalid.example/'), ['./assets/homestead-vision.jpg', './assets/homestead-vision.png']);
+  assert.deepEqual(mediaSources(placed(live, 'HOME_HERO')), ['./assets/homestead-vision.jpg']);
   assert.deepEqual([(await client.fetchPublicManual('TEST')).query, (await client.fetchPublicCatalog()).query], ['public_manual', 'public_catalog']);
   client.signOut();
   assert(!client.getSnapshot(), 'Sign out retained active data');
