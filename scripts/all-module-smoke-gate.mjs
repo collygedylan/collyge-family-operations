@@ -1,4 +1,7 @@
 import vm from 'node:vm';
+import assert from 'node:assert/strict';
+import { conveyor, filterTasks, schedule, updateTask } from '../src/engine/planting-schedule-engine.js';
+import { protocol } from '../src/views/auger-field-card.js';
 import { filesUnder, parse, read } from './fast-regression-lock.mjs';
 import { loadView, resolveRoute, workspaces } from '../src/core/module-registry.js';
 import { bindKeys, nextValue } from '../src/ui/fast-keypad.js';
@@ -10,6 +13,7 @@ import { toggleWater, waterState } from '../src/views/irrigation-diagram-svg.js'
 import { mountView, patchDrawer } from '../src/views/map-zones-view.js';
 
 const started = performance.now();
+const expectError = (run, message) => assert.throws(run, { message });
 const contracts = [
   ['map-zones', 'map-zones', 'Map, Zones & Irrigation'],
   ['schedule', 'schedule', '5-Yr Planting & Field Schedule'],
@@ -20,13 +24,8 @@ const contracts = [
   ['storefront', 'storefront', 'Online Store & Shipping']
 ];
 
-function assert(valid, message) {
-  if (!valid) throw new Error(message);
-}
-
 function checkLoader(route, name) {
-  const expression = parse('(' + route.load.toString() + ')', route.id).body[0].expression;
-  const body = expression.body;
+  const body = parse('(' + route.load.toString() + ')', route.id).body[0].expression.body;
   const expected = '../views/' + name + '-view.js';
   assert(body.type === 'ImportExpression' && body.source.value === expected, route.id + ' import mismatch');
 }
@@ -47,23 +46,14 @@ function checkRegistry() {
   assert(!resolveRoute('#manual/../private') && !resolveRoute('#home'), 'Unexpected route');
 }
 
-function recordFunctions(bindings, declaration) {
-  if (declaration?.type === 'FunctionDeclaration') bindings.set(declaration.id?.name, declaration);
-  if (declaration?.type !== 'VariableDeclaration') return;
-  for (const item of declaration.declarations) {
-    if (['ArrowFunctionExpression', 'FunctionExpression'].includes(item.init?.type)) {
-      bindings.set(item.id.name, item.init);
-    }
-  }
-}
-
 function hasMount(ast) {
   const bindings = new Map();
   let local;
   for (const node of ast.body) {
     const named = node.type === 'ExportNamedDeclaration';
     const declaration = named ? node.declaration : node;
-    recordFunctions(bindings, declaration);
+    if (declaration?.type === 'FunctionDeclaration') bindings.set(declaration.id?.name, declaration);
+    for (const item of declaration?.declarations ?? []) bindings.set(item.id.name, item.init);
     if (!named || node.source) continue;
     if (declaration?.id?.name === 'mountView') local = 'mountView';
     if (declaration?.declarations?.some(item => item.id.name === 'mountView')) local = 'mountView';
@@ -71,7 +61,8 @@ function hasMount(ast) {
     if (exported) local = exported.local.name;
   }
   const fn = bindings.get(local);
-  return Boolean(local && fn && !fn.generator && fn.params.length === 2);
+  const callable = ['FunctionDeclaration', 'ArrowFunctionExpression', 'FunctionExpression'].includes(fn?.type);
+  return Boolean(local && callable && !fn.generator && fn.params.length === 2);
 }
 
 function checkViews() {
@@ -84,20 +75,15 @@ function checkViews() {
 }
 
 function checkExamples() {
-  const valid = [
-    'export async function mountView(container, ctx) {}',
-    'export const mountView = (el, ctx) => el.append(ctx.title)',
-    'function show(el, ctx) {} export {show as mountView}'
-  ];
-  const invalid = [
-    '// export function mountView(el, ctx) {}',
-    'export default function mountView(el, ctx) {}',
-    'export const mountView = 42',
-    'export function mountView(container) {}',
-    'function mountView(el, ctx) {} export const other = true'
-  ];
-  for (const source of valid) assert(hasMount(parse(source, 'valid')), 'Rejected valid view');
-  for (const source of invalid) assert(!hasMount(parse(source, 'invalid')), 'Accepted invalid view');
+  const check = (source, expected) => assert.equal(hasMount(parse(source, 'fixture')), expected, source);
+  check('export async function mountView(container, ctx) {}', true);
+  check('export const mountView = (el, ctx) => el.append(ctx.title)', true);
+  check('function show(el, ctx) {} export {show as mountView}', true);
+  check('// export function mountView(el, ctx) {}', false);
+  check('export default function mountView(el, ctx) {}', false);
+  check('export const mountView = 42', false);
+  check('export function mountView(container) {}', false);
+  check('function mountView(el, ctx) {} export const other = true', false);
 }
 
 function checkKeypad() {
@@ -175,16 +161,6 @@ function checkInstall() {
   }
 }
 
-function expectError(run, code) {
-  try {
-    run();
-  } catch (error) {
-    assert(error.message === code, 'Unexpected error for ' + code);
-    return;
-  }
-  throw new Error('Expected rejection for ' + code);
-}
-
 function checkFamily() {
   const expected = ['dylan', 'clarissa', 'jeff', 'karen', 'boston'].map(name => name + '_collyge');
   const usernames = accounts.map(account => account.username);
@@ -214,11 +190,6 @@ function checkBlueprint() {
   assert(stock.length === 8 && stock.every(row => row.quantity == null), 'Stock must start blank');
   assert(stock.every(row => row.par === (row.id === 'POT_20' ? 60 : null)), 'Incorrect par target');
   assert(plan.Woodshop_SKUs.length === 5 && !plan.Finance_Ledger.length, 'Shop or finance seed');
-  for (let year = 2027; year <= 2031; year++) {
-    const tasks = plan.Schedule_Tasks.filter(task => task.title.startsWith(String(year)));
-    assert(tasks.some(task => task.title.includes('250 Christmas')), 'North tree plan');
-    assert(tasks.some(task => task.title.includes('550 Christmas')), 'South tree plan');
-  }
 }
 
 function fakeStorage() {
@@ -293,8 +264,7 @@ async function checkQueue(server) {
   const duration = performance.now() - start;
   assert(local === 3 && !server.tables.Labor_Logs.length, 'Local writes did not precede transport');
   assert(duration < 8, 'Local read/write budget exceeded');
-  const failure = await client.syncNow().then(() => null, error => error.message);
-  assert(failure === 'incomplete_write', 'Missing receipt accepted');
+  await assert.rejects(client.syncNow(), { message: 'incomplete_write' });
   client.restoreDevice();
   assert(client.getSnapshot().Labor_Logs.length === 3, 'Pending edits lost on reload');
   server.rejectBatch = false;
@@ -344,6 +314,41 @@ async function checkMapZones(tables) {
   assert(waterState(zone).unclipped && zone.notes.includes('CSV1A'), 'Camlock sync or notes lost');
 }
 
+async function checkSchedule(tables) {
+  assert(await loadView(resolveRoute('#schedule')), 'Missing schedule view');
+  const jobs = schedule(client.getSnapshot());
+  const plan = conveyor(jobs);
+  assert.equal(new Set(jobs.map(job => job.row.id)).size, jobs.length);
+  assert.equal(jobs.filter(job => job.propagation).length, 10);
+  assert.equal(jobs.filter(job => job.month === 'November' && job.title.includes('35–40 PSI')).length, 5);
+  assert.equal(jobs.filter(job => job.month === 'June' && job.title.includes('Shear')).length, 10);
+  assert.equal(jobs.filter(job => job.month === 'October' && job.title.includes('citrus')).length, 5);
+  assert(jobs.some(job => job.year === 2027 && job.zone === 'ZONE_3B' && job.title.includes('1.36 ac')));
+  assert.deepEqual(jobs.filter(job => job.harvestJob).map(job => job.month + job.year), ['December2031']);
+  assert.deepEqual(plan.map(line => line.deck), [60, 60, 42, 42, 42]);
+  assert.deepEqual(plan.map(line => line.target), [800, 1600, 2400, 3200, 4000]);
+  for (const { year } of plan) {
+    const tasks = tables.Schedule_Tasks.filter(task => task.title.startsWith(String(year)));
+    assert(tasks.some(task => task.title.includes('250 Christmas')), 'North tree plan');
+    assert(tasks.some(task => task.title.includes('550 Christmas')), 'South tree plan');
+    assert.equal(filterTasks(jobs, { year }).reduce((n, job) => n + job.trees, 0), 800);
+  }
+  const [tree] = filterTasks(jobs, { year: 2027, season: 'Spring', zone: 'ZONE_1A', status: 'Open' });
+  assert.equal(protocol.length, 5);
+  updateTask(tree.row.id, 'check', 2);
+  updateTask(tree.row.id, 'done');
+  expectError(() => updateTask(tree.row.id, 'check', 2), 'Reopen this job first.');
+  assert.equal(conveyor(schedule(client.getSnapshot()))[4].total, 250);
+  updateTask('PLAN_2028_PROP_B', 'cuttings', '123');
+  await client.syncNow();
+  const saved = schedule(tables);
+  assert(saved.find(job => job.row.id === tree.row.id && job.status === 'Done').checks[2]);
+  assert.equal(saved.find(job => job.row.id === 'PLAN_2028_PROP_B').cuttings, '123');
+  updateTask(tree.row.id, 'reopen');
+  await client.syncNow();
+  assert.equal(conveyor(schedule(tables))[4].total, 0);
+}
+
 async function checkClient() {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const transport = globalThis.fetch;
@@ -362,6 +367,7 @@ async function checkClient() {
     await client.signIn(login);
     const duration = await checkQueue(server);
     await checkMapZones(tables);
+    await checkSchedule(tables);
     await client.uploadPhotoToDrive({ folderKey: 'product', fileName: 'test.jpg', mimeType: 'image/jpeg', base64: '/9j/' });
     assert((await client.fetchPublicManual('TEST')).query === 'public_manual', 'Manual GET');
     assert((await client.fetchPublicCatalog()).query === 'public_catalog', 'Catalog GET');
