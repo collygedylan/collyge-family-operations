@@ -1,8 +1,33 @@
 import { getSnapshot, syncNow, upsertRow } from '../core/cfo-data-client.js';
 import { productionCatalog } from '../core/agronomy-production-catalog.js';
 import { landscapeCatalog } from '../core/agronomy-landscape-catalog.js';
+import { capacityNote, resolveZone } from '../core/zone-code-registry.js';
 
-export const plants = [...productionCatalog, ...landscapeCatalog];
+const groups = {
+  FAST: /^27\.(LS-|CT-NW1|CIT-GH|PH-POOL)/, TREES: /^\d\d\.CT-/, LANDSCAPE: /^27\.LS-/,
+  BERRIES: /^27\.BR-/, FRUIT: /^(28\.OR-|27\.CH-)/, CITRUS: /^27\.CIT-/
+};
+
+export const quickFilters = {
+  FAST: '⚡ 2027 Fast Wave 1 (990+ ready)', TREES: '🌲 27.CT–31.CT (4,000)', LANDSCAPE: '🌸 27.LS Landscape (190)',
+  BERRIES: '🫐 27.BR Berries (1,508)', FRUIT: '🍑 28.OR & 27.CH Fruit (535)', CITRUS: '🍋 27.CIT Citrus (60)'
+};
+
+export function matchesGroup(plant, group) {
+  return group === 'WEEK' || group === plant.category || Boolean(groups[group]?.test(plant.blockCode));
+}
+
+function placed(plant) {
+  const area = resolveZone(plant.blockCode)?.areas[0];
+  if (!area || area.zoneId !== plant.zoneId) throw Error('Unmapped planting lot ' + plant.blockCode);
+  return { ...plant, area, badge: plant.blockCode + ' · ' + plant.qty.toLocaleString('en-US'), year: area.year };
+}
+
+export const plants = [...productionCatalog, ...landscapeCatalog].map(placed);
+
+export function placement(plant, snapshot) {
+  return [plant.whereToPlant, plant.rowLayout, capacityNote(plant.area, snapshot)].filter(Boolean).join(' ');
+}
 const byId = new Map(plants.map(plant => [plant.id, plant]));
 const key = 'agronomy_logs_json';
 const dayMs = 86400000;
@@ -14,7 +39,7 @@ export function quantity(category) {
 }
 
 export function plantGuide(blockId) {
-  return blockId === 'ORNAMENTAL' ? landscapeCatalog : [byId.get(blockId)].filter(Boolean);
+  return plants.filter(plant => plant.id === blockId || plant.area.blockId === blockId || plant.blockCode === blockId);
 }
 
 export function targetRange(plant) {
@@ -80,7 +105,7 @@ export function phStatus(plant, input) {
   const low = ph < plant.phMin;
   if (!high && !low) return { ph, inRange: true, message: '🟢 IN RANGE · Hold sulfur and lime.' };
   const correction = high ? 'TOO HIGH — APPLY ELEMENTAL SULFUR' : 'TOO LOW — APPLY AG LIME';
-  const container = plant.zoneId === 'GH_30X84' || plant.id === 'TROPICAL';
+  const container = plant.zoneId === 'GH_30X84';
   const check = container ? 'Test media and irrigation alkalinity first. Use a container-specific rate.'
     : 'Confirm with a lab soil test and use its rate. Retest before repeating.';
   return { ph, inRange: false, message: '🔴 ' + correction + ' only if recommended. ' + check };
@@ -88,7 +113,6 @@ export function phStatus(plant, input) {
 
 function season(plant, month) {
   if (plant.zoneId === 'GH_30X84' && (month <= 3 || month >= 11)) return 'winter';
-  if (plant.id === 'TROPICAL' && (month <= 3 || month >= 10)) return 'winter';
   if (month <= 2 || month >= 11) return 'winter';
   if (month <= 4) return 'spring';
   if (plant.harvestMonths && month > Math.max(...plant.harvestMonths)) return 'recovery';
@@ -171,12 +195,15 @@ function entry(input, user) {
   return { ...base, step: input.step, done: input.done };
 }
 
+// Preserve retired grouping IDs in Sheets without attributing a zone-wide log to a new lot.
+const retired = new Set(['TREES_N', 'TREES_S', 'TROPICAL', 'POLLINATOR']);
+
 export function readLogs(snapshot) {
   const raw = snapshot.App_Settings.find(setting => setting.key === key)?.value;
   if (raw == null || raw === '') return [];
   const rows = JSON.parse(raw);
   if (!Array.isArray(rows)) throw Error('Invalid agronomy log. Check Sheets before recording.');
-  return rows.map(row => entry(row, row.user));
+  return rows.map(row => retired.has(row.id) ? row : entry(row, row.user));
 }
 
 export function historyFor(rows, id) {

@@ -23,7 +23,7 @@ import { householdRequest } from '../src/services/household-banking-client.js';
 import { blueprint, countPlants } from '../src/core/seed-blueprint-data.js';
 import * as client from '../src/core/cfo-data-client.js';
 import { mediaSources } from '../src/views/property-media-hub.js';
-import { areas, geometry, translateGeometry, plantTotals } from '../src/core/zone-code-registry.js';
+import { areas, geometry, translateGeometry, plantTotals, resolveZone } from '../src/core/zone-code-registry.js';
 import { saveGeometry } from '../src/views/map-zone-editor.js';
 import { appendService, serviceLogs, serviceSummary } from '../src/views/ops-equipment-view.js';
 import { counts, progress, setCount, stages } from '../src/views/property-plan-svg.js';
@@ -140,9 +140,10 @@ function checkFamilyPlan() {
   for (const url of ['https://example.invalid/exec', validateEndpoint() + '?redirect=true']) expectError(() => validateEndpoint(url), 'invalid_endpoint');
   const { Crop_Blocks: blocks, Containers_Supplies: stock, Irrigation_Zones: water, ...rest } = blueprint();
   assert.deepEqual(['PRODUCTION', 'LANDSCAPE'].map(agro.quantity), [6103, 190]);
+  for (const a of areas) assert.equal(agro.plants.filter(p => p.area === a).reduce((n, p) => n + p.qty, 0), a.quantity, a.code);
   assert(blocks.every(b => agro.plantGuide(b.id).reduce((n, p) => n + p.qty, 0) === b.quantity), 'Block allocation');
   for (const p of agro.plants) {
-    assert(p.phMin < p.phMax && p.processSteps.length === 6 && p.processSteps.every(s => s.stage && s.task), p.id);
+    assert(p.whereToPlant && p.spacing && p.rowLayout && p.mowerDeck && p.phMin < p.phMax && p.processSteps.length === 6 && p.processSteps.every(s => s.stage && s.task), p.id);
     assert(Array.isArray(p.weeklyFertilityPlan) && p.weeklyFertilityPlan.length === 6 && agro.programFor(p, 'active')?.npk, p.id);
     assert.deepEqual([p.phMin - .1, p.phMin, p.phMax, p.phMax + .1].map(x => agro.phStatus(p, x).inRange), [false, true, true, false]);
   }
@@ -257,22 +258,20 @@ async function checkMapZones(tables) {
 async function checkSchedule(tables) {
   const jobs = schedule(client.getSnapshot()), plan = conveyor(jobs);
   assert.deepEqual([new Set(jobs.map(job => job.row.id)).size, jobs.filter(job => job.propagation).length, protocol.length], [jobs.length, 10, 5]);
+  assert.deepEqual([...new Set(filterTasks(jobs, { fast: true }).map(j => j.blockCode))].sort(), ['27.CIT-GH', '27.CT-NW1', '27.LS-DRV', '27.LS-HSE', '27.LS-POOL', '27.LS-RD', '27.PH-POOL']);
   const jobsFor = (m, text) => jobs.filter(job => job.month === m && job.title.includes(text)).length;
-  assert.deepEqual([jobsFor('November', '35–40 PSI'), jobsFor('June', 'Shear'), jobsFor('October', 'citrus')], [5, 10, 5]);
+  assert.deepEqual([jobsFor('November', '35–40 PSI'), jobsFor('June', 'Shear'), jobsFor('October', 'citrus')], [5, 19, 5]);
   assert(jobs.some(job => job.year === 2027 && job.zone === 'ZONE_3B' && job.title.includes('1.36 ac')));
   assert.deepEqual(jobs.filter(job => job.harvestJob).map(job => job.month + job.year), ['December2031']);
   assert.deepEqual(plan.map(line => [line.deck, line.target]), [[60, 800], [60, 1600], [42, 2400], [42, 3200], [42, 4000]]);
-  for (const { year } of plan) {
-    const tasks = tables.Schedule_Tasks.filter(task => task.title.startsWith(String(year)));
-    for (const n of [250, 550]) assert(tasks.some(task => task.title.includes(n + ' Christmas')), 'Tree plan ' + n);
-    const wave = areas.filter(a => a.code.startsWith(String(year).slice(-2) + '.CT-'));
-    assert.deepEqual([wave.reduce((n, a) => n + a.quantity, 0), filterTasks(jobs, { year }).reduce((n, job) => n + job.trees, 0)], [800, 800]);
-  }
+  assert(jobs.every(job => job.badge && job.blockCode && job.guide), 'Missing field placement');
+  const annual = plan.map(({ year }) => filterTasks(jobs, { year }).reduce((n, job) => n + job.trees, 0));
+  assert.deepEqual(annual, [800, 800, 800, 800, 800]);
   const [tree] = filterTasks(jobs, { year: 2027, season: 'Spring', zone: 'ZONE_1A', status: 'Open' });
   updateTask(tree.row.id, 'check', 2);
   updateTask(tree.row.id, 'done');
   expectError(() => updateTask(tree.row.id, 'check', 2), 'Reopen this job first.');
-  assert.equal(conveyor(schedule(client.getSnapshot()))[4].total, 250);
+  assert.equal(conveyor(schedule(client.getSnapshot()))[4].total, 800);
   updateTask('PLAN_2028_PROP_B', 'cuttings', '123');
   await client.syncNow();
   const saved = Object.fromEntries(schedule(tables).map(job => [job.row.id, job]));
@@ -394,6 +393,7 @@ await checkShell();
 const summary = `${checkViews()} modules | ${workspaces.length} workspaces | keypad logic mean ${checkKeypad()} ms`;
 await checkWorker();
 await withGlobals(checkUpdates, 'location', 'caches', 'fetch');
+for (const p of agro.plants) assert.equal(resolveZone(resolveRoute('#map-zones/' + p.blockCode)?.zoneCode)?.areas[0], p.area, 'Missing registry code ' + p.blockCode);
 const elapsed = performance.now() - started;
 assert(elapsed < 4000, 'All-module smoke exceeded 4 seconds');
 console.log(`Smoke passed | ${summary} | local writes + read ${localMs.toFixed(2)} ms | total ${elapsed.toFixed(1)} ms`);

@@ -1,6 +1,6 @@
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import {
-  allocations, annualTarget, conveyor, filterTasks, harvest, schedule, seasons, updateTask, years
+  annualTarget, priorWork, conveyor, filterTasks, harvest, schedule, seasons, updateTask, years
 } from '../engine/planting-schedule-engine.js';
 import { mountView as mountCard, patchCard, protocol } from './auger-field-card.js';
 
@@ -28,6 +28,9 @@ const styles = `
 .cfo-schedule details{border-block:1px solid var(--edge);font-size:14px}
 .cfo-schedule [data-score]{color:#ff9999}
 .cfo-schedule .sf-steps label{display:flex;gap:10px;align-items:center;min-height:48px;font-weight:500}
+.cfo-schedule [data-block]{border-radius:20px;background:#88152d;color:#fff;padding:5px 10px;font-weight:bold}
+.cfo-schedule [data-fast]{display:block;margin:14px 0 4px;width:100%;border-color:#be344b}
+.cfo-schedule [data-fast][aria-pressed=true]{background:#88152d;color:#fff}
 .cfo-schedule .sf-batch{display:grid;gap:8px}
 @media(max-width:768px){.cfo-schedule .sf-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}}
 `;
@@ -36,10 +39,12 @@ const paper = `
 @media print{
   body:has(.cfo-schedule) :is(button,nav):not(:has(.cfo-schedule)),
   :is(body,body *):has(.cfo-schedule)>:not(:has(.cfo-schedule)):not(.cfo-schedule),
-  .cfo-schedule :is(.sf-lead,.sf-filters,.sf-tools,details,form,button,.cfo-kpi-strip){display:none!important}
+  .cfo-schedule :is(.sf-lead,.sf-filters,.sf-tools,details,form,button,a,.cfo-kpi-strip){display:none!important}
   :is(body,body *):has(.cfo-schedule){display:block!important;height:auto!important;max-height:none!important;
     position:static!important;overflow:visible!important;padding:0!important;margin:0!important}
   .cfo-page.cfo-schedule{font-size:10pt;padding:0;overflow:visible}
+  .cfo-schedule article[hidden]{display:none!important}
+  .cfo-schedule article *, .cfo-schedule .sf-paper *{color:#111!important;background:transparent!important}
   .cfo-schedule .sf-paper,.cfo-schedule .sf-cards{display:block!important}
   .cfo-schedule .sf-paper{line-height:1.7;break-inside:avoid}
   .cfo-schedule .sf-paper ol{margin:4pt 0 10pt;padding-left:18pt}
@@ -48,7 +53,8 @@ const paper = `
   .cfo-schedule .sf-body{padding:6pt;gap:3pt}
   .cfo-schedule .sf-body h3{font-size:12pt}
   .cfo-schedule .sf-top{padding:4pt 6pt;border-bottom:1px solid #aaa}
-  .cfo-schedule .sf-crops li{padding:0 5pt 0 0}
+  .cfo-schedule .sf-crops li{padding:4pt;border:1px dashed #555;break-inside:avoid}
+  .cfo-schedule [data-block]{font-size:12pt;border:1px dashed #333}
   .cfo-schedule [data-checkmarks]{white-space:pre-wrap}
 }`;
 
@@ -63,12 +69,14 @@ function layout() {
     <div class="sf-lead cfo-card cfo-panel">
       <div class="sf-kicker">2027–2031 · Conifer conveyor</div>
       <h2>${annualTarget} trees a year · ${(annualTarget * years.length).toLocaleString('en-US')} in five years</h2>
-      <p>${allocations.ZONE_1A} north + ${allocations.ZONE_3B} south · 8′ alleys<br>BigDog 60″ in years 1–2, then 42″ in years 3–5</p>
+      <p data-allocation></p><p>8′ alleys · BigDog 60″ in years 1–2, then 42″ in years 3–5</p>
       <div class="sf-rail" aria-label="Cumulative planting targets">
         ${years.map(year => `<button type="button" data-year="${year}"><b>${year}</b><span></span></button>`).join('')}
       </div>
       <p data-total></p><p>${harvest}.</p>
     </div>
+    <button type="button" data-fast aria-pressed="false">⚡ 2027 Fast-Start Wave 1 · 1,050 plants + terrace</button>
+    <details data-prior hidden><summary>Earlier field records · excluded from new targets</summary><p></p></details>
     <div class="sf-filters cfo-card">
       ${['Year', 'Season', 'Zone', 'Status'].map(name => `<label class="cfo-field">${name}<select name="${name.toLowerCase()}"></select></label>`).join('')}
       <div class="sf-feedback" role="status"></div>
@@ -79,7 +87,8 @@ function layout() {
     <div class="sf-paper">
       <h2>Field staking sheet · Westville</h2><strong data-heading></strong>
       <p>Date ____________________ &nbsp; Crew ____________________</p>
-      <b>Rocky-ground protocol</b>
+      <p>Proposed stake starts · verify corners and capacity on site. Quantities are block targets repeated across jobs.</p>
+      <b>Rocky-Soil Auger Checklist · where applicable</b>
       <ol>${protocol.map(text => `<li>${text}</li>`).join('')}</ol>
     </div>
     <p data-empty hidden>No jobs match these filters. Try another season or status.</p>
@@ -91,7 +100,7 @@ function populate(root, tasks) {
   years.forEach((value, i) => year.add(new Option(`Year ${i + 1} · ${value}`, value)));
   const current = new Date().getFullYear();
   year.value = String(Math.min(years.at(-1), Math.max(years[0], current)));
-  const zones = new Map(tasks.filter(task => !task.harvestJob).map(task => [task.zone, task.zoneName]));
+  const zones = new Map(tasks.map(task => [task.zone, task.zoneName]));
   const periods = tasks.some(t => t.season === 'Unscheduled') ? [...seasons, 'Unscheduled'] : seasons;
   const choices = { season: periods, status: ['Open', 'Done'], zone: [...zones.keys()] };
   for (const [key, values] of Object.entries(choices)) {
@@ -103,6 +112,8 @@ function populate(root, tasks) {
 
 function showTotals(root, tasks, year) {
   const totals = conveyor(tasks);
+  const wave = tasks.filter(task => task.year === year && task.trees);
+  root.querySelector('[data-allocation]').textContent = wave.map(task => task.badge).join(' + ');
   for (const line of totals) {
     const button = root.querySelector(`[data-year="${line.year}"]`);
     button.setAttribute('aria-pressed', String(line.year === year));
@@ -137,14 +148,19 @@ function refresh(root) {
   const tasks = schedule(snapshot);
   const selects = [...root.querySelectorAll('select')];
   const filters = Object.fromEntries(selects.map(select => [select.name, select.value]));
+  filters.fast = root.querySelector('[data-fast]').getAttribute('aria-pressed') === 'true';
   const visible = filterTasks(tasks, filters);
+  const prior = priorWork(snapshot, filters.year);
+  const history = root.querySelector('[data-prior]');
+  history.hidden = !prior.length;
+  history.querySelector('p').textContent = prior.map(row => [row.title, row.status, row.notes].join(' · ')).join(' / ');
   const done = visible.filter(task => task.status === 'Done').length;
   const heading = selects.map(select => select.selectedOptions[0].textContent).join(' / ');
   root.querySelector('[data-completed]').textContent = `${done} / ${visible.length}`;
   root.querySelector('[data-count]').textContent = `${visible.length - done} open jobs`;
   root.querySelector('[data-empty]').hidden = Boolean(visible.length);
   root.querySelector('[data-print]').disabled = !visible.length;
-  root.querySelector('[data-heading]').textContent = heading;
+  root.querySelector('[data-heading]').textContent = (filters.fast ? 'Fast-Start Wave 1 · ' : '') + heading;
   showTotals(root, tasks, Number(filters.year));
   showJobs(root, tasks, visible, Number(filters.year));
 }
@@ -163,12 +179,23 @@ function dispatch(root, card, action, value) {
   }
 }
 
+function resetToWave(root) {
+  for (const select of root.querySelectorAll('select')) select.value = select.name === 'year' ? '2027' : '';
+}
+
 function bindActions(root) {
   root.onclick = event => {
     const button = event.target.closest('button');
     if (!button) return;
     if ('print' in button.dataset) window.print();
+    if ('fast' in button.dataset) {
+      const fast = button.getAttribute('aria-pressed') !== 'true';
+      button.setAttribute('aria-pressed', String(fast));
+      if (fast) resetToWave(root);
+      refresh(root);
+    }
     if (button.dataset.year) {
+      root.querySelector('[data-fast]').setAttribute('aria-pressed', 'false');
       root.querySelector('[name=year]').value = button.dataset.year;
       refresh(root);
     }
@@ -176,6 +203,7 @@ function bindActions(root) {
   };
   root.onchange = event => {
     const input = event.target;
+    if (input.name === 'year') root.querySelector('[data-fast]').setAttribute('aria-pressed', 'false');
     if (input.matches('select')) refresh(root);
     if (input.matches('[data-step]')) dispatch(root, input.closest('article'), 'check', Number(input.dataset.step));
   };

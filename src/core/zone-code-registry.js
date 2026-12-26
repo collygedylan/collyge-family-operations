@@ -1,4 +1,5 @@
 import { productionCatalog } from './agronomy-production-catalog.js';
+import { landscapeCatalog } from './agronomy-landscape-catalog.js';
 
 export const parcel = Object.freeze({
   address: '472620 & 472648 S 4725 Rd, Westville, OK 74965',
@@ -17,45 +18,48 @@ const landscape = { family: 'landscape', zoneId: 'LANDSCAPE_HEADER', blockId: 'O
   color: '#e0ee73', estimated: true, mowerDeck: 'Hand access in beds' };
 const structure = { family: 'buildings', color: '#f1c38c', spacing: 'No planting', mowerDeck: 'None' };
 
-function lot(id, code, variety) {
+function lot(id, code) {
   const crop = catalog.get(id);
-  return { id, code, quantity: crop.qty, spacing: crop.spacing, crop: crop.name, variety: variety || crop.cultivars.join(', ') };
+  return { id, code: code ?? crop.blockCode, quantity: crop.qty, spacing: crop.spacing, crop: crop.name, variety: crop.cultivars.join(', ') };
 }
 
 const berryLots = [
-  lot('BLUE', '27.BR-BLU'), lot('BLACK', '27.BR-BLK'), lot('RASP', '27.BR-RSP'),
-  lot('GRAPE', '27.BR-GRP'), lot('ELDER', '27.BR-ELD'), lot('FIG', '27.BR-FIG')
+  lot('BLUE'), lot('BLACK'), lot('RASP'),
+  lot('GRAPE'), lot('ELDER'), lot('FIG')
 ];
 const citrusLots = [
   lot('LEMON', '27.CIT-LEM'), lot('LIME', '27.CIT-LIM'), lot('SATSUMA', '27.CIT-SAT'), lot('ORANGE', '27.CIT-ORG')
 ];
 const cherries = [lot('ROMEO', '27.CH-ROM'), lot('JULIET', '27.CH-JUL')];
 const orchard = [
-  lot('APPLE', '28.OR-APL'), lot('PEAR', '28.OR-PER'), lot('PEACH', '28.OR-PCH'), lot('MIXED', '28.OR-MIX', 'Plums & persimmons')
+  lot('APPLE'), lot('PEAR'), lot('PEACH'), lot('MIXED')
 ];
 
 const sum = rows => rows.reduce((total, row) => total + row.quantity, 0);
 const format = number => number.toLocaleString('en-US');
 
 function area(code, name, details, polygon) {
-  const quantity = details.lots ? sum(details.lots) : details.quantity ?? 0;
+  const members = [...productionCatalog, ...landscapeCatalog].filter(plant => plant.blockCode === code);
+  const guides = members.length ? Object.freeze(members.map(plant => plant.id)) : undefined;
+  const quantity = details.lots ? sum(details.lots) : members.reduce((total, plant) => total + plant.qty, 0);
+  const spacing = details.family === 'landscape' ? [...new Set(members.map(plant => plant.spacing))].join(' / ') : details.spacing;
   const year = /^\d{2}\./.test(code) ? 2000 + Number(code.slice(0, 2)) : null;
   const label = code === 'EX-DAD' ? 'EX-DAD 472648' : code + (quantity ? ' · ' + format(quantity) : '');
   const lots = (details.lots || []).map(item => Object.freeze({ ...item, year, mowerDeck: details.mowerDeck }));
-  return Object.freeze({ ...details, id: code, code, year, name, quantity, label, lots: Object.freeze(lots),
+  return Object.freeze({ ...details, guides, spacing, id: code, code, year, name, quantity, label, lots: Object.freeze(lots),
     polygon: Object.freeze(polygon.map(pair => Object.freeze(pair))) });
 }
 
 // Supplied coordinates are latitude, longitude. Estimated beds and equipment remain editable.
 export const areas = Object.freeze([
   area('27.CT-NW1', 'Fast Wave 1 · West pasture', {
-    ...north, quantity: 800, notes: '500 Leyland + 300 Carolina Sapphire'
+    ...north, notes: '500 Leyland + 300 Carolina Sapphire'
   }, [
     [36.023550, -94.610710], [36.023560, -94.610210],
     [36.022870, -94.609742], [36.022763, -94.609989],
     [36.022920, -94.610695]
   ]),
-  area('28.CT-NW2', 'Wave 2A · North point tip', { ...north, quantity: 450, color: '#8ad7c3' }, [
+  area('28.CT-NW2', 'Wave 2A · North point tip', { ...north, color: '#8ad7c3' }, [
     [36.024137, -94.610730], [36.024148, -94.610595],
     [36.023560, -94.610210], [36.023550, -94.610710]
   ]),
@@ -110,41 +114,41 @@ export const areas = Object.freeze([
     [36.022039, -94.608385], [36.021860, -94.607900],
     [36.021440, -94.608260], [36.021610, -94.608665]
   ]),
-  area('28.CT-SE1', 'Wave 2B · Southeast', { ...south, quantity: 350 }, [
+  area('28.CT-SE1', 'Wave 2B · Southeast', { ...south }, [
     [36.021860, -94.607900], [36.021735, -94.607560],
     [36.021330, -94.607970], [36.021440, -94.608260]
   ]),
-  area('29.CT-SE2', 'Wave 3 · Southeast', { ...south, quantity: 800, color: '#55dacb' }, [
+  area('29.CT-SE2', 'Wave 3 · Southeast', { ...south, color: '#55dacb' }, [
     [36.021735, -94.607560], [36.021550, -94.607040],
     [36.021220, -94.607520], [36.021330, -94.607970]
   ]),
-  area('30.CT-SE3', 'Wave 4 · Southeast', { ...south, quantity: 800, color: '#82adff' }, [
+  area('30.CT-SE3', 'Wave 4 · Southeast', { ...south, color: '#82adff' }, [
     [36.021550, -94.607040], [36.021375, -94.606520],
     [36.021155, -94.607060], [36.021220, -94.607520]
   ]),
-  area('31.CT-SE4', 'Wave 5 · East taper', { ...south, quantity: 800, color: '#71dabc' }, [
+  area('31.CT-SE4', 'Wave 5 · East taper', { ...south, color: '#71dabc' }, [
     [36.021375, -94.606520], [36.021214, -94.606006],
     [36.021106, -94.606657], [36.021155, -94.607060]
   ]),
   area('27.LS-RD', 'S 4725 Rd · 1,150 LF native strip & 2″ layflat', {
-    ...landscape, quantity: 56, spacing: '2–4′ by cultivar', guides: ['ROSES', 'POLLINATOR']
+    ...landscape
   }, [
     [36.02410, -94.61047], [36.02412, -94.61042], [36.02252, -94.60937], [36.02227, -94.60904],
     [36.02215, -94.60834], [36.02199, -94.60792], [36.02195, -94.60794], [36.02210, -94.60835],
     [36.02222, -94.60907], [36.02249, -94.60942]
   ]),
   area('27.LS-DRV', 'Curved gravel drive rims & well border', {
-    ...landscape, quantity: 54, spacing: '30″ grasses · 12′ crape myrtles', guides: ['GRASS', 'CRAPE']
+    ...landscape
   }, [
     [36.02242, -94.60983], [36.02234, -94.61019], [36.02210, -94.61040], [36.02194, -94.61016],
     [36.02197, -94.61013], [36.02210, -94.61034], [36.02230, -94.61016], [36.02238, -94.60984]
   ]),
   area('27.LS-HSE', '472620 · Foundation, carport & propane screen', {
-    ...landscape, quantity: 40, spacing: '4–5′ centers', guides: ['HYDRANGEA', 'SCREEN']
+    ...landscape
   }, [[36.02198, -94.61061], [36.02194, -94.61032], [36.02190, -94.61033], [36.02194, -94.61056],
     [36.02167, -94.61059], [36.02168, -94.61064]]),
   area('27.LS-POOL', '64 × 32 terrace & waterfall rim', {
-    ...landscape, quantity: 40, spacing: '3–4′ centers', guides: ['HARDY', 'TROPICAL', 'ACCENT']
+    ...landscape
   }, [[36.02188, -94.61018], [36.02187, -94.61013], [36.02157, -94.61017],
     [36.02159, -94.61041], [36.02163, -94.61040], [36.02161, -94.61021]]),
   area('BLD-WELL', 'Well hub', { ...structure, estimated: true }, [
@@ -165,14 +169,14 @@ export const plantTotals = Object.freeze({
 
 export const filters = [
   ['all', 'All Zones (' + format(plantTotals.all) + ')'],
-  ['fast', '⚡ 2027 Fast Wave 1 (27.LS + 27.CT + 27.PH)'],
+  ['fast', '⚡ 2027 Fast Wave 1 (27.LS + 27.CT + 27.CIT + 27.PH)'],
   ['trees', '🌲 Christmas Trees (27.CT–31.CT)'],
   ['landscape', '🌸 Landscape (27.LS · ' + format(plantTotals.landscape) + ')'],
   ['fruit', '🍒 Fruit & Berries'], ['buildings', '🏊 Pool & Buildings']
 ];
 
 export function matchesFilter(item, filter) {
-  if (filter === 'fast') return /^27\.(LS|CT|PH)-/.test(item.code);
+  if (filter === 'fast') return /^27\.(LS|CT|CIT|PH)-/.test(item.code);
   return filter === 'all' || item.family === filter;
 }
 
@@ -225,7 +229,7 @@ export function plannedBlocks(zoneId) {
   const first = group[0];
   if (first.lots.length) return first.lots.map(row => cropFor(row, zoneId));
   if (!first.blockId) return [];
-  const item = catalog.get(first.blockId);
+  const item = catalog.get(first.guides[0]);
   return [{ id: first.blockId, zone_id: zoneId, quantity: sum(group), crop: item ? 'Christmas Trees' : 'Ornamentals',
     variety: item ? item.cultivars.join(', ') : 'Landscape mix', status: 'Planned' }];
 }

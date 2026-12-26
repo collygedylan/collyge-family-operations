@@ -39,9 +39,46 @@ const drip = 'Check twice weekly. Drip at soil level toward 1 in/week including 
 const prep = 'Test each row, check drainage and mark utilities. Roughen smooth walls after augering.';
 const plant = 'Set at nursery depth, water in and keep a 2 in mulch ring off stems.';
 
-function trees(id, zoneId, qty, cultivars) {
+const locations = {
+  BLUE: ['27.BR-BLU', 'Start at the NW corner of the tilled wedge west of the greenhouse. Mark the first 12″ pine-bark and peat berm.'],
+  BLACK: ['27.BR-BLK', 'Start at the west end of the trellis lane just south of the blueberry berms in the tilled wedge.'],
+  RASP: ['27.BR-RSP', 'Stake the west end of the next cane lane south of the blackberries. Separate summer and fall rows.'],
+  GRAPE: ['27.BR-GRP', 'Set the west brace of the vine lane south of the raspberry rows, west of the greenhouse.'],
+  ELDER: ['27.BR-ELD', 'Start at the west end of the lower tilled lane below the vines. Leave a picking aisle.'],
+  FIG: ['27.BR-FIG', 'Begin at the SW corner of the lower tilled wedge, on the sheltered edge south of elderberries.'],
+  LEMON: ['27.CIT-GH', 'Start at the NW gravel-pad corner beside the greenhouse. Mark the west pair of pot lanes.'],
+  LIME: ['27.CIT-GH', 'Start at the north end of the gravel-pad lanes east of the lemons.'],
+  SATSUMA: ['27.CIT-GH', 'Start at the north end of the next gravel-pad lane east of the limes.'],
+  ORANGE: ['27.CIT-GH', 'Start at the NE corner of the greenhouse pad, in the east pot lane beside satsumas.'],
+  ROMEO: ['27.CH-Z2', 'Start at the NW corner inside the curved drive. Mark the first position in each row for Romeo.'],
+  JULIET: ['27.CH-Z2', 'Enter at the NW corner inside the drive. Stake the second position in each row for Juliet.'],
+  APPLE: ['28.OR-APL', 'Start at the NW orchard corner nearest the 472648 exclusion, within the west end of the southeast pasture.'],
+  PEACH: ['28.OR-PCH', 'Stake the north end of the orchard lanes immediately east of the apples.'],
+  PEAR: ['28.OR-PER', 'Stake the north end of the next orchard lanes east of peaches, west of the conifers.'],
+  MIXED: ['28.OR-STN', 'Start at the NE orchard corner just west of 28.CT-SE1. Separate plum and persimmon lanes.']
+};
+
+const rowLayouts = {
+  ZONE_1B: 'Run WSW–ENE along the tilled rows, leaving 10.5′ alleys.',
+  GH_30X84: 'Run north to south. Keep the well and both mist benches accessible.',
+  ZONE_2: 'Run five NNE–SSW rows of 36 alternating plants, skirting the wood shop.',
+  ZONE_3A: 'Run NNE–SSW with 16′ alleys. Stay east of the exclusion.'
+};
+
+function place(plant) {
+  if (plant.blockCode) return plant;
+  const [blockCode, whereToPlant] = locations[plant.id];
+  const mowerDeck = plant.zoneId === 'ZONE_1B' ? 'BigDog 72″ / 60″' : plant.mowerDeck;
+  return { ...plant, blockCode, whereToPlant, rowLayout: rowLayouts[plant.zoneId], mowerDeck };
+}
+
+function trees(id, blockCode, qty, whereToPlant) {
+  const north = blockCode.includes('-NW');
+  const zoneId = north ? 'ZONE_1A' : 'ZONE_3B';
+  const cultivars = north ? ['Leyland Cypress', 'Carolina Sapphire Arizona Cypress'] : ['Virginia Pine', 'Leyland Cypress', 'Arizona Cypress'];
+  const rowLayout = north ? 'Run ENE–WSW across the open wedge.' : 'Run NNE–SSW, shortening rows at the pasture edge.';
   return crop({
-    id, zoneId, qty, cultivars, name: zoneId === 'ZONE_1A' ? 'North Christmas trees' : 'South Christmas trees',
+    id, zoneId, qty, cultivars, blockCode, whereToPlant, rowLayout, name: north ? 'North Christmas trees' : 'Southeast Christmas trees',
     spacing: '6 ft in row · 8 ft alleys', mowerDeck: '60″ years 1–2 · 42″ years 3–5',
     ph: [5.5, 6.5], first: 60, full: 60, window: 'Dec · five-year conveyor', harvestMonths: [12],
     waterSpec: 'Drip each root ball. Probe weekly and deep-water dry rows, especially through the first two summers.',
@@ -65,7 +102,7 @@ function trees(id, zoneId, qty, cultivars) {
 const berries = [
   crop({
     id: 'BLUE', zoneId: 'ZONE_1B', name: 'Blueberries', qty: 400,
-    cultivars: ['Duke', 'Blueray', 'Legacy', 'Premier', 'Powderblue'], spacing: '5 × 10 ft',
+    cultivars: ['Duke', 'Blueray', 'Legacy', 'Premier', 'Powderblue'], spacing: '5 ft in row · 10.5 ft alleys',
     ph: [4.5, 5.2], first: 24, full: 36, window: 'May–Jul · full pick 24–36 mo', harvestMonths: [5, 6, 7],
     waterSpec: 'Twin drip lines on berm. Check shallow roots daily in heat. Split 1–2 in/week including rain.',
     plan: {
@@ -85,12 +122,12 @@ const berries = [
     }
   }),
   bramble('BLACK', 'Thornless blackberries', 570, ['Natchez', 'Ouachita', 'Sweet-Ark Ponca', 'Prime-Ark Freedom'],
-    'Jun–Jul · fall primocane', '4 × 10 ft', 'Tie new canes to wires. Keep Freedom primocanes for fall fruit.'),
+    'Jun–Jul · fall primocane', '4 ft in row · 10.5 ft alleys', 'Tie new canes to wires. Keep Freedom primocanes for fall fruit.'),
   bramble('RASP', 'Raspberries', 300, ['Jewel', 'Heritage', 'Anne'],
-    'Jun & Aug–Oct', '3 × 9 ft', 'Separate summer Jewel canes from fall Heritage and Anne. Thin crowded shoots.'),
+    'Jun & Aug–Oct', '3 ft in row · 10.5 ft alleys', 'Separate summer Jewel canes from fall Heritage and Anne. Thin crowded shoots.'),
   crop({
     id: 'GRAPE', zoneId: 'ZONE_1B', name: 'Grapes', qty: 138, cultivars: ['Jupiter', 'Reliance', 'Mars', 'Concord'],
-    spacing: '8 × 10 ft', ph: [6, 6.5], first: 24, full: 36, window: 'Aug–Sep · full crop 24–36 mo', harvestMonths: [8, 9],
+    spacing: '8 ft in row · 10.5 ft alleys', ph: [6, 6.5], first: 24, full: 36, window: 'Aug–Sep · full crop 24–36 mo', harvestMonths: [8, 9],
     waterSpec: 'Drip along trellis. Check weekly at 6 in depth and avoid abrupt moisture swings at ripening.',
     plan: {
       reviews: ['05-01', '06-01'], grade: standard, spring: 'Check vine vigor and reserve N until bloom.',
@@ -106,7 +143,7 @@ const berries = [
   }),
   crop({
     id: 'ELDER', zoneId: 'ZONE_1B', name: 'Elderberries', qty: 60, cultivars: ['Wyldewood'],
-    spacing: '6 × 10 ft', ph: [5.5, 6.5], first: 18, full: 24, window: 'Jul–Aug', harvestMonths: [7, 8], waterSpec: drip,
+    spacing: '6 ft in row · 10.5 ft alleys', ph: [5.5, 6.5], first: 18, full: 24, window: 'Jul–Aug', harvestMonths: [7, 8], waterSpec: drip,
     plan: {
       reviews: ['03-15', '05-01'], grade: standard, spring: 'Assess live cane count before budbreak.',
       growth: granular, fill: 'Check moisture below each fruiting stool and review K status.',
@@ -120,7 +157,7 @@ const berries = [
   }),
   crop({
     id: 'FIG', zoneId: 'ZONE_1B', name: 'Figs', qty: 40, cultivars: ['Chicago Hardy'],
-    spacing: '10 × 12 ft', ph: [6, 6.5], first: 12, full: 24, window: 'Aug–Oct', harvestMonths: [8, 9, 10], waterSpec: drip,
+    spacing: '10 ft in row · 10.5 ft alleys', ph: [6, 6.5], first: 12, full: 24, window: 'Aug–Oct', harvestMonths: [8, 9, 10], waterSpec: drip,
     plan: {
       reviews: ['04-15'], grade: standard, spring: 'Assess winter dieback before feeding.',
       growth: 'Check shoot length weekly. Skip granular N on vigorous bushes.',
@@ -182,8 +219,8 @@ function orchard(id, name, qty, train, watch, finish) {
   const peach = id === 'PEACH';
   return crop({
     id, name: cherry ? name + ' dwarf bush cherries' : 'Semi-dwarf ' + name, qty,
-    cultivars: id === 'MIXED' ? ['Plums', 'Nectarines', 'Fuyu Persimmons'] : [name],
-    zoneId: cherry ? 'ZONE_2' : 'ZONE_3A', spacing: cherry ? '6 × 10 ft' : '15 × 18 ft',
+    cultivars: id === 'MIXED' ? ['Plums', 'Fuyu Persimmons'] : [name],
+    zoneId: cherry ? 'ZONE_2' : 'ZONE_3A', spacing: cherry ? '6 ft in row · 12 ft alleys' : '15 ft in row · 16 ft alleys',
     mowerDeck: '60″ in open alleys · 42″ near canopy', ph: [6, cherry ? 7 : 6.8],
     first: cherry ? 24 : 36, full: cherry ? 36 : 48, window: cherry ? 'Jun–Jul' : 'Jun–Oct · staggered orchard',
     harvestMonths: cherry ? [6, 7] : [6, 7, 8, 9, 10],
@@ -205,7 +242,8 @@ function orchard(id, name, qty, train, watch, finish) {
 }
 
 export const productionCatalog = [
-  trees('TREES_N', 'ZONE_1A', 1250, ['Leyland Cypress', 'Carolina Sapphire Arizona Cypress']),
+  trees('CT_NW1', '27.CT-NW1', 800, 'Stake the NW corner of the open upper wedge west of S 4725 Rd, below the north tip. Mark 500 Leyland and 300 Carolina Sapphire.'),
+  trees('CT_NW2', '28.CT-NW2', 450, 'Start at the NW tip of the north wedge and finish at the shared edge of 27.CT-NW1.'),
   ...berries,
   citrus('LEMON', 'Meyer Lemon', 24), citrus('LIME', 'Lime', 16),
   citrus('SATSUMA', 'Owari Satsuma', 12), citrus('ORANGE', 'Blood Orange', 8),
@@ -218,7 +256,10 @@ export const productionCatalog = [
     'Pick mature, firm pears by cultivar.'),
   orchard('PEACH', 'Peaches', 110, 'Train an open center and thin after set.', 'Scout for borers and brown rot.',
     'Pick in passes as the ground color changes.'),
-  orchard('MIXED', 'plums, nectarines & Fuyu persimmons', 35, 'Open stone fruit centers and retain Fuyu scaffolds.',
+  orchard('MIXED', 'plums & Fuyu persimmons', 35, 'Open stone fruit centers and retain Fuyu scaffolds.',
     'Check stone fruit for brown rot and Fuyu branches for scale.', 'Sort by species and harvest Fuyu when fully orange.'),
-  trees('TREES_S', 'ZONE_3B', 2750, ['Virginia Pine', 'Leyland Cypress', 'Arizona Cypress'])
-];
+  trees('CT_SE1', '28.CT-SE1', 350, 'Stake the NW corner of the southeast conifer pasture at the east end of the orchard.'),
+  trees('CT_SE2', '29.CT-SE2', 800, 'Start at the NW stake of the second southeast strip, shared with the NE corner of 28.CT-SE1.'),
+  trees('CT_SE3', '30.CT-SE3', 800, 'Start at the NW corner of the third southeast strip, immediately east of 29.CT-SE2.'),
+  trees('CT_SE4', '31.CT-SE4', 800, 'Start at the NW corner of the final east taper, along the boundary with 30.CT-SE3.')
+].map(place);

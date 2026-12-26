@@ -8,7 +8,7 @@ export const protocol = [
 
 function checklist() {
   return `<details class="sf-protocol">
-    <summary>Rocky-Ground Protocol Checklist <span data-score></span></summary>
+    <summary>Rocky-Soil Auger Checklist <span data-score></span></summary>
     <div class="sf-steps">${protocol.map((text, i) => `
       <label><input type="checkbox" data-step="${i}"><span>${text}</span></label>`).join('')}
     </div>
@@ -26,10 +26,11 @@ function cuttingForm() {
 
 function structure(propagation) {
   return `<div class="sf-top">
-      <span data-month></span><span data-zone></span><b data-state></b>
+      <span data-block></span><span data-month></span><span data-zone></span><b data-state></b>
     </div>
     <div class="sf-body">
       <h3></h3><p data-guide></p>
+      <a class="cfo-btn-secondary" data-map>📍 Show on Satellite Map</a>
       <ul class="sf-crops"></ul>
       ${propagation ? cuttingForm() : ''}
       <p data-note></p>
@@ -60,9 +61,12 @@ function patchCuttings(card, task, done) {
   card.querySelector('[data-note]').textContent = count;
 }
 
-function cropSummary(card, crops) {
+function cropSummary(card, task) {
   const list = card.querySelector('ul');
-  const quantities = crops.map(({ name, count }) => count.toLocaleString('en-US') + ' ' + name);
+  const quantities = task.crops.map(({ name, count, spacing, position }) => {
+    const stake = `${task.blockCode} · ${count.toLocaleString('en-US')} · ${name} · ${spacing}`;
+    return task.crops.length > 1 ? stake + ' · ' + position : stake;
+  });
   if (list.textContent === quantities.join('')) return;
   const items = quantities.map(text => {
     const item = document.createElement('li');
@@ -80,7 +84,9 @@ export function patchCard(card, task) {
   card.querySelector('[data-state]').textContent = task.status;
   card.querySelector('h3').textContent = task.title;
   card.querySelector('[data-guide]').textContent = task.guide;
-  cropSummary(card, task.crops);
+  card.querySelector('[data-block]').textContent = task.badge;
+  card.querySelector('[data-map]').href = '#map-zones/' + task.blockCode;
+  cropSummary(card, task);
   patchChecks(card, task, done);
   if (task.propagation) patchCuttings(card, task, done);
   const button = card.querySelector('.sf-action');

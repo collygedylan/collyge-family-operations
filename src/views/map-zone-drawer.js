@@ -47,11 +47,11 @@ function showGuide(node, id, area) {
   const key = area.id + '/' + id;
   if (node.dataset.block === key) return;
   node.dataset.block = key;
-  const plants = plantGuide(id).filter(plant => !area.guides || area.guides.includes(plant.id));
+  const plants = plantGuide(id).filter(plant => plant.area.id === area.id);
   const sections = plants.map(plant => {
     const section = document.createElement('section');
     const title = document.createElement('b');
-    title.textContent = plant.name + (area.blockId ? '' : ' · ' + plant.qty.toLocaleString('en-US'));
+    title.textContent = plant.badge + ' · ' + plant.name;
     const text = document.createElement('p');
     text.textContent = `Target pH ${targetRange(plant)} · ${timeline(plant)}`;
     const link = document.createElement('a');

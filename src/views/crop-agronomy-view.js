@@ -1,17 +1,20 @@
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import {
-  calendarWeeks, countdown, phStatus, plantReport, plants, quantity, readLogs, record, syncAgronomy, targetRange, timeline, today, weekOf
+  calendarWeeks, countdown, matchesGroup, placement, quickFilters, phStatus, plantReport, plants, quantity, readLogs, record, syncAgronomy, targetRange, timeline, today, weekOf
 } from '../engine/agronomy-lifecycle-engine.js';
 
 const total = category => quantity(category).toLocaleString('en-US');
 const tabs = {
+  ...quickFilters,
   PRODUCTION: `🌾 Production (${total('PRODUCTION')})`,
-  LANDSCAPE: `🌸 Landscape (${total('LANDSCAPE')})`,
   WEEK: '🧪 Weekly Fertility & pH Log'
 };
 
 const css = `
-.agro .cfo-tab-bar button{flex-basis:210px}
+.agro .cfo-tab-bar{display:flex;flex-wrap:nowrap;overflow:auto;gap:7px;padding-bottom:8px}
+.agro .cfo-tab-bar button{flex:none;font-size:13px;border-radius:24px}
+.agro .stake{padding:10px;background:#37151e;border-left:3px solid #f43f5e;font-size:14px;line-height:1.5}
+.agro .location{width:fit-content;padding:5px 10px;border-radius:20px;background:#86142c;color:#fff}
 .agro .intro{margin:16px 0;display:grid;gap:7px}
 .agro .tools{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:18px 0}
 .agro .tools label{flex:1 1 210px;width:auto}
@@ -24,7 +27,7 @@ const css = `
 .agro summary::after{content:"+";color:#ff8585;font-size:22px;grid-column:2;grid-row:1}
 .agro details[open] summary::after{content:"−"}
 .agro summary > *{grid-column:1/-1}
-.agro summary .location{grid-column:1;color:#ff9898;text-transform:uppercase;font-size:11px;letter-spacing:.08em}
+.agro summary .location{grid-column:1;font-size:13px;letter-spacing:.08em}
 .agro .name{font-size:clamp(17px,3vw,22px);letter-spacing:-.02em}
 .agro .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .agro :is(.body,.stack,.week){display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start}
@@ -48,7 +51,6 @@ const css = `
 .agro .history{max-height:220px;overflow:auto}
 .agro .history p{padding:9px 0;border-bottom:1px solid var(--edge)}
 `;
-
 function layout() {
   const buttons = Object.entries(tabs).map(([key, name]) => `<button data-tab="${key}">${name}</button>`);
   return `<style>${css}</style>
@@ -62,10 +64,11 @@ function layout() {
     <div role="status" aria-live="polite"></div>
     <div class="intro cfo-card">
       <h2 data-heading></h2>
-      <p data-note></p>
+      <p data-note></p><a data-pool href="#map-zones/27.PH-POOL">📍 27.PH-POOL · Sunken terrace build</a>
       <p>Westville · Zone 7a. Dates are estimates. Feed jobs are reviews. Check crop stage, test results and product labels before applying.
         <a href="https://extension.okstate.edu/fact-sheets/soil-testing" target="_blank" rel="noopener">OSU soil testing ↗</a></p>
       <p data-session></p>
+      <details data-archive hidden><summary>Previous tree and landscape records</summary><p style="white-space:pre-line"></p></details>
     </div>
     <div class="tools">
       <label class="cfo-field">Find a plant, variety or area<input type="search" placeholder="Search this tab" data-search></label>
@@ -74,7 +77,6 @@ function layout() {
     </div>
     <div data-list></div>`;
 }
-
 function calendar(plant) {
   const programs = plant.weeklyFertilityPlan.map(program => {
     const dates = program.reviewDates?.join(' · ') || 'No routine feed';
@@ -89,7 +91,6 @@ function calendar(plant) {
     <small>Central time · Dates shown as MM-DD</small>${programs.join('')}
   </section>`;
 }
-
 function checklist(plant) {
   const steps = plant.processSteps.map(({ stage, task }, i) => `
     <label class="check"><input type="checkbox" data-step="${i}">
@@ -97,7 +98,6 @@ function checklist(plant) {
     </label>`);
   return `<section class="stack inset"><h3>Full plant SOP</h3>${steps.join('')}</section>`;
 }
-
 function forms(plant) {
   const date = '<label class="cfo-field">Date<input type="date" name="date" min="1900-01-01" required></label>';
   const width = (plant.phMax - plant.phMin) * 100 / 14;
@@ -119,15 +119,16 @@ function forms(plant) {
     </form>
   </div>`;
 }
-
 function cardFor(plant) {
   const card = document.createElement('details');
   card.dataset.id = plant.id;
   card.className = 'cfo-card';
   const cultivar = plant.cultivars?.join(' · ') ?? '';
   card.innerHTML = `<summary>
-    <span class="location">${plant.locationArea ?? plant.zoneId.replaceAll('_', ' ')} · ${plant.qty.toLocaleString('en-US')} plants</span>
+    <span class="location">${plant.badge}</span>
     <span class="name">${plant.name}</span>
+    <span class="stake"><b>📍 Where to Plant on Property</b><br><span data-placement></span></span>
+    <a class="cfo-btn-primary" href="#map-zones/${plant.blockCode}">📍 Highlight Zone on Map</a>
     <span class="meta"><span class="cfo-pill" data-ph></span><small>Target pH ${targetRange(plant)}</small><small data-progress></small></span>
     <small>${timeline(plant)}</small><small data-time></small>
     <span class="week"><b data-action></b><span data-season></span><span data-guidance></span></span>
@@ -145,9 +146,8 @@ function cardFor(plant) {
     <div class="cfo-grid-2">${checklist(plant)}${calendar(plant)}</div>
     <h3>Field history</h3><div class="history"></div>
   </div>`;
-  return { card, plant, search: [plant.name, plant.id, cultivar, plant.zoneId, plant.locationArea].join(' ').toLowerCase() };
+  return { card, plant, search: [plant.name, plant.id, cultivar, plant.zoneId, plant.blockCode, plant.whereToPlant].join(' ').toLowerCase() };
 }
-
 function historyLine(row, plant) {
   const node = document.createElement('p');
   let detail = 'Planted';
@@ -157,7 +157,6 @@ function historyLine(row, plant) {
   node.textContent = [row.date, detail, 'Logged by ' + row.user].join(' · ');
   return node;
 }
-
 function previewPh(card, plant, value) {
   const marker = card.querySelector('.range i');
   const result = card.querySelector('.result');
@@ -174,7 +173,6 @@ function previewPh(card, plant, value) {
     result.textContent = error.message;
   }
 }
-
 function patchWeek(card, plant, { ph, week }) {
   const pill = card.querySelector('[data-ph]');
   pill.textContent = ph ? 'pH ' + ph.ph + (ph.inRange ? ' · In range' : ' · Out of range') : 'No test yet';
@@ -189,7 +187,6 @@ function patchWeek(card, plant, { ph, week }) {
     row.setAttribute('aria-current', String(week.programs.has(row.dataset.program)));
   }
 }
-
 function patchCalendar(card, plant, history, day) {
   card.querySelector('[data-current]').textContent = day.slice(0, 7);
   const month = card.querySelector('[data-month]').value;
@@ -209,14 +206,11 @@ function patchCalendar(card, plant, history, day) {
   list.replaceChildren(...rows);
 }
 
-function previewDate(plant, field) {
-  if (!field.validity.valid) return 'Choose a valid date from 1900 through today.';
-  return countdown(plant, field.value);
-}
-
+const previewDate = (plant, field) => field.validity.valid ? countdown(plant, field.value) : 'Choose a valid date from 1900 through today.';
 function patchCard(item, report, day, editable) {
   const { card, plant } = item;
   const { history, planted } = report;
+  card.querySelector('[data-placement]').textContent = placement(plant, getSnapshot());
   patchWeek(card, plant, report);
   const dateInput = card.querySelector('[data-type=plant] input');
   const time = countdown(plant, planted, day);
@@ -240,17 +234,15 @@ function patchCard(item, report, day, editable) {
   list.replaceChildren(...history.map(row => historyLine(row, plant)));
   if (!history.length) list.textContent = 'No activity recorded yet.';
 }
-
 function filter(state) {
   const term = state.root.querySelector('[data-search]').value.trim().toLowerCase();
   let count = 0;
   for (const { card, plant, search } of state.items) {
-    card.hidden = (state.tab !== 'WEEK' && state.tab !== plant.category) || !search.includes(term);
+    card.hidden = !matchesGroup(plant, state.tab) || !search.includes(term);
     if (!card.hidden) count++;
   }
   state.root.querySelector('[data-count]').textContent = count ? count + ' plant groups' : 'No matches';
 }
-
 function select(state, tab) {
   state.tab = tab;
   state.root.querySelector('[data-list]').toggleAttribute('data-week', tab === 'WEEK');
@@ -261,13 +253,11 @@ function select(state, tab) {
   filter(state);
   refresh(state);
 }
-
 function notice(root, message, error = false) {
   const status = root.querySelector('[role=status]');
   status.textContent = message;
   status.dataset.error = String(error);
 }
-
 function refresh(state) {
   const { root, ctx, tab } = state;
   const data = getSnapshot();
@@ -275,7 +265,8 @@ function refresh(state) {
   const day = today();
   const week = weekOf(day);
   root.querySelector('[data-heading]').textContent = tab === 'WEEK' ? week.start + ' – ' + week.end : tabs[tab];
-  const note = tab === 'LANDSCAPE' ? 'Proposed allocation across four locations.' : 'Select a group for its checklist and logs.';
+  root.querySelector('[data-pool]').hidden = tab !== 'FAST';
+  const note = 'Proposed stake starts. Verify corners, spacing and access on site. Open a group for its checklist and logs.';
   root.querySelector('[data-note]').textContent = tab === 'WEEK' ? 'Monday–Sunday · Central time. Open a group to log work.' : note;
   root.querySelector('[data-sync]').hidden = !data || !user || Boolean(ctx.state?.preview);
   const session = root.querySelector('[data-session]');
@@ -284,18 +275,21 @@ function refresh(state) {
   else if (data && user) session.textContent += ' · Sync before switching devices. Avoid simultaneous edits to this shared log.';
   try {
     const logs = data ? readLogs(data) : [];
+    const archive = root.querySelector('[data-archive]');
+    const retired = logs.filter(row => !plants.some(plant => plant.id === row.id));
+    archive.hidden = !retired.length;
+    archive.querySelector('p').textContent = retired.map(row => Object.values(row).join(' · ')).join('\n');
     const reports = state.items.map(item => plantReport(item.plant, logs, day));
     root.querySelector('[data-alerts]').textContent = data ? reports.filter(r => r.ph?.inRange === false).length : '—';
     root.querySelector('[data-jobs]').textContent = reports.filter(r => r.week.due).length;
     for (const [i, item] of state.items.entries()) {
-      if (tab === 'WEEK' || item.plant.category === tab) patchCard(item, reports[i], day, Boolean(data && user));
+      if (matchesGroup(item.plant, tab)) patchCard(item, reports[i], day, Boolean(data && user));
     }
   } catch (error) {
     notice(root, error.message, true);
     for (const field of root.querySelectorAll('details :is(input,select,button)')) field.disabled = true;
   }
 }
-
 function save(state, card, input, form) {
   const { root, ctx } = state;
   try {
@@ -325,7 +319,6 @@ async function sync(state, button) {
     button.disabled = false;
   }
 }
-
 function bind(state) {
   const { root } = state;
   const button = root.querySelector('[data-sync]');
@@ -376,23 +369,20 @@ export function mountView(container, ctx) {
     }
   }
   const state = { root, ctx, items };
-  const linked = items.find(item => item.plant.id === ctx.route?.plantId);
+  const linked = ctx.route?.plantId && items.find(({ plant }) => [plant.id, plant.area.blockId].includes(ctx.route.plantId));
   bind(state);
-  select(state, linked?.plant.category ?? 'PRODUCTION');
+  select(state, linked?.plant.category ?? 'FAST');
   if (linked) {
     linked.card.open = true;
     linked.card.scrollIntoView({ block: 'start' });
   } else if (ctx.route?.plantId) notice(root, 'Unknown plant. Choose a group below.', true);
+  const lifecycle = new AbortController();
+  const options = { signal: lifecycle.signal };
   const update = () => refresh(state);
   const unsubscribe = subscribe(update);
-  window.addEventListener('focus', update);
-  document.addEventListener('visibilitychange', update);
-  function dispose() {
-    unsubscribe();
-    window.removeEventListener('focus', update);
-    document.removeEventListener('visibilitychange', update);
-    ctx.signal?.removeEventListener('abort', dispose);
-  }
-  ctx.signal?.addEventListener('abort', dispose, { once: true });
-  return dispose;
+  window.addEventListener('focus', update, options);
+  document.addEventListener('visibilitychange', update, options);
+  lifecycle.signal.addEventListener('abort', unsubscribe, { once: true });
+  ctx.signal?.addEventListener('abort', () => lifecycle.abort(), { once: true });
+  return () => lifecycle.abort();
 }
