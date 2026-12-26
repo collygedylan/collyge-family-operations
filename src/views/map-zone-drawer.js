@@ -1,5 +1,5 @@
 import { getSnapshot } from '../core/cfo-data-client.js';
-import { plantGuide, timeline } from '../engine/agronomy-lifecycle-engine.js';
+import { plantGuide, targetRange, timeline } from '../engine/agronomy-lifecycle-engine.js';
 import { nextValue } from '../ui/fast-keypad.js';
 import { areas, counts, setCount, stages } from './property-plan-svg.js';
 
@@ -9,8 +9,9 @@ const css = `
   display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--edge)}
 .zone-sheet [data-log]{margin-top:12px;padding:12px}
 .zone-sheet [data-save]{width:100%}
-.zone-sheet [data-guide] a{display:flex;align-items:center;min-height:44px;font-weight:650}
-.zone-sheet [data-guide]{max-height:155px;overflow:auto;background:var(--slate);border-radius:12px;padding:0 12px}
+.zone-sheet [data-guide] a{display:flex;margin-top:10px}
+.zone-sheet [data-guide]{max-height:240px;overflow:auto;background:var(--slate);border-radius:12px;padding:0 12px}
+.zone-sheet [data-guide] section{padding:12px 0;border-bottom:1px solid var(--edge)}
 .zone-sheet p{margin:6px 0}
 .zone-sheet [data-keys]{display:grid;gap:6px;margin:10px 0;grid-template-columns:repeat(3,minmax(0,1fr))}
 .zone-sheet [data-stages] button{display:grid;justify-content:stretch;gap:2px;font-size:13px;padding:10px 4px}
@@ -46,13 +47,16 @@ function showGuide(node, id) {
   node.dataset.block = id;
   const sections = plantGuide(id).map(plant => {
     const section = document.createElement('section');
+    const title = document.createElement('b');
+    title.textContent = `${plant.name} · ${plant.qty.toLocaleString('en-US')}`;
     const text = document.createElement('p');
-    text.textContent = `${plant.name} · Target pH ${plant.phMin}–${plant.phMax} · ${timeline(plant)}`;
+    text.textContent = `Target pH ${targetRange(plant)} · ${timeline(plant)}`;
     const link = document.createElement('a');
+    link.className = 'cfo-btn-primary';
     link.href = '#agronomy/' + plant.id;
     link.textContent = '🌱 Open Full Plant SOP';
     link.setAttribute('aria-label', 'Open Full Plant SOP for ' + plant.name);
-    section.append(text, link);
+    section.append(title, text, link);
     return section;
   });
   node.hidden = !sections.length;

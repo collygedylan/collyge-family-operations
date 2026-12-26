@@ -75,12 +75,22 @@ function checkSurfaces() {
   const styles = source => source.replace(/<(button|input|main|section|article|form|div)\b([^>]*\bstyle=[^>]*)>/gi, '$1 $2{$2}');
   const legacy = source => white.test(styles(source)) || green.test(styles(source));
   assert(legacy('.page{background:#fff}') && legacy('body { background: #ffffff }'));
-  for (const hex of ['14532d', '166534', '198754', '0f5132']) {
-    assert(legacy('button[type=submit]{background:#' + hex + '}') && legacy('<button style="background:#' + hex + '">'));
-  }
+  const greens = ['14532d', '166534', '198754', '0f5132'];
+  assert(greens.every(hex => legacy('button[type=submit]{background:#' + hex + '}') && legacy('<button style="background:#' + hex + '">')));
   assert(!legacy('.page{background:#121217;color:#fff}.badge{background:#166534}.qr{background:#fff}'));
   assert(legacy('<section style="background:#fff">') && legacy('.cfo-guide{background:#fffdf6}'));
   for (const file of filesUnder('src/views')) assert(!legacy(read(file)), file + ' legacy workspace colors');
+}
+async function withGlobals(test, ...keys) {
+  const before = keys.map(key => Object.getOwnPropertyDescriptor(globalThis, key));
+  try {
+    return await test();
+  } finally {
+    for (const [i, key] of keys.entries()) {
+      if (before[i]) Object.defineProperty(globalThis, key, before[i]);
+      else delete globalThis[key];
+    }
+  }
 }
 async function checkUpdates() {
   assert.equal(runningVersion, checkRelease());
@@ -88,45 +98,36 @@ async function checkUpdates() {
   assert.equal(quickTabs([])[2].id, 'schedule');
   const actions = [];
   const owned = 'collyge-family-operations-1.0.0';
-  const keys = ['location', 'caches', 'fetch'];
-  const before = keys.map(key => Object.getOwnPropertyDescriptor(globalThis, key));
   let capturing = true;
   let status;
   const release = createVersionCheck(() => capturing, value => { status = value; });
-  try {
-    globalThis.location = { reload: () => actions.push('reload') };
-    globalThis.caches = { keys: async () => [owned, 'unrelated'], delete: async name => actions.push(name) };
-    globalThis.fetch = async (url, options) => {
-      assert.match(url, /^\.\/version\.json\?t=\d+$/);
-      assert.equal(options.cache, 'no-store');
-      return Response.json({ version: '01.01.00.01' });
-    };
-    const pending = release.check();
-    assert.equal(release.check(), pending);
-    await pending;
-    assert(!status.update && status.capturing);
-    await release.reload();
-    assert(!status.busy);
-    capturing = false;
-    release.refresh();
-    assert(status.update);
-    globalThis.fetch = async () => Response.json({ version: 'invalid' });
-    await release.check();
-    assert(!status.update && !status.live);
-    globalThis.fetch = async () => Response.json({ version: runningVersion }, { headers: { 'X-CFO-Offline': '1' } });
-    await release.reload();
-    assert.deepEqual(actions, []);
-    globalThis.fetch = async () => Response.json({ version: runningVersion });
-    await release.check();
-    assert(!status.update && status.live === runningVersion);
-    await release.reload();
-    assert.deepEqual(actions, [owned, 'reload']);
-  } finally {
-    for (const [i, key] of keys.entries()) {
-      if (before[i]) Object.defineProperty(globalThis, key, before[i]);
-      else delete globalThis[key];
-    }
-  }
+  globalThis.location = { reload: () => actions.push('reload') };
+  globalThis.caches = { keys: async () => [owned, 'unrelated'], delete: async name => actions.push(name) };
+  globalThis.fetch = async (url, options) => {
+    assert.match(url, /^\.\/version\.json\?t=\d+$/);
+    assert.equal(options.cache, 'no-store');
+    return Response.json({ version: '01.01.00.01' });
+  };
+  const pending = release.check();
+  assert.equal(release.check(), pending);
+  await pending;
+  assert(!status.update && status.capturing);
+  await release.reload();
+  assert(!status.busy);
+  capturing = false;
+  release.refresh();
+  assert(status.update);
+  globalThis.fetch = async () => Response.json({ version: 'invalid' });
+  await release.check();
+  assert(!status.update && !status.live);
+  globalThis.fetch = async () => Response.json({ version: runningVersion }, { headers: { 'X-CFO-Offline': '1' } });
+  await release.reload();
+  assert.deepEqual(actions, []);
+  globalThis.fetch = async () => Response.json({ version: runningVersion });
+  await release.check();
+  assert(!status.update && status.live === runningVersion);
+  await release.reload();
+  assert.deepEqual(actions, [owned, 'reload']);
 }
 function checkFamilyPlan() {
   assert.deepEqual(accounts.map(a => a.username), ['dylan', 'clarissa', 'jeff', 'karen', 'boston'].map(name => name + '_collyge'));
@@ -139,7 +140,8 @@ function checkFamilyPlan() {
   assert.deepEqual(['PRODUCTION', 'LANDSCAPE'].map(agro.quantity), [6103, 190]);
   assert(blocks.every(b => agro.plantGuide(b.id).reduce((n, p) => n + p.qty, 0) === b.quantity), 'Block allocation');
   for (const p of agro.plants) {
-    assert(p.phMin < p.phMax && p.processSteps.length === 6 && p.weeklyFertilityPlan.npk, p.id);
+    assert(p.phMin < p.phMax && p.processSteps.length === 6 && p.processSteps.every(s => s.stage && s.task), p.id);
+    assert(Array.isArray(p.weeklyFertilityPlan) && p.weeklyFertilityPlan.length === 6 && agro.programFor(p, 'active')?.npk, p.id);
     assert.deepEqual([p.phMin - .1, p.phMin, p.phMax, p.phMax + .1].map(x => agro.phStatus(p, x).inRange), [false, true, true, false]);
   }
   assert(Object.keys(rest).length === 8 && rest.Zones.length === 8, 'Missing blueprint tables or areas');
@@ -353,47 +355,45 @@ async function checkTax(tables) {
   assert.deepEqual(tax.taxReport(tables, 2026).business.map(row => row.bucket), [tax.farm, tax.shop]);
 }
 async function checkClient() {
-  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  const transport = globalThis.fetch;
   const login = { username: 'bpston_collyge', passcode: crypto.randomUUID(), url: validateEndpoint() };
   const server = { tables: Object.fromEntries(Object.keys(blueprint()).map(tab => [tab, []])), rejectBatch: true, actions: [] };
   Object.defineProperty(globalThis, 'localStorage', { value: new TestStorage(), configurable: true });
   globalThis.fetch = fakeTransport(server, login);
-  try {
-    client.workOffline();
-    client.upsertRow('Zones', { id: 'preview', name: 'Local only' });
-    assert(server.actions.length === 0, 'Preview contacted Sheets');
-    await client.signIn(login);
-    assert(server.tables.Zones.length === 8 && server.tables.Schedule_Tasks.length && countPlants(client.getSnapshot().Crop_Blocks).production === 6103, 'Seed sync');
-    await client.signIn(login);
-    const duration = await checkQueue(server);
-    for (const verify of [checkMapZones, checkSchedule, checkInventory, checkWoodshop, checkTax]) await verify(server.tables);
-    for (const p of agro.plants) agro.record({ type: 'ph', id: p.id, date: '2025-01-01', ph: p.phMin }, accounts[0].username);
-    appendService({ id: 'tractor', kind: 'Service', user: accounts[0].username, notes: 'Auger', date: '2025-03-01', hours: 45, interval: 5 });
-    await agro.syncAgronomy();
-    assert.equal(serviceSummary(serviceLogs(server.tables), '2025-03-01').target, 50);
-    assert.deepEqual(agro.readLogs(server.tables).map(r => [r.id, r.ph]), agro.plants.map(p => [p.id, p.phMin]).reverse());
-    const upload = folderKey => client.uploadPhotoToDrive({ folderKey, fileName: folderKey + '.jpg', mimeType: 'image/jpeg', base64: '/9j/' });
-    await Promise.all(['product', 'Woodshop_SKUs', 'Zones', 'Schedule_Tasks'].map(upload));
-    assert.deepEqual(mediaSources('vision', 'https://invalid.example/'), ['./assets/homestead-vision.jpg', './assets/homestead-vision.png']);
-    assert((await client.fetchPublicManual('TEST')).query === 'public_manual', 'Manual GET');
-    assert((await client.fetchPublicCatalog()).query === 'public_catalog', 'Catalog GET');
-    client.signOut();
-    assert(!client.getSnapshot(), 'Sign out retained active data');
-    return duration;
-  } finally {
-    globalThis.fetch = transport;
-    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
-    else delete globalThis.localStorage;
-  }
+  client.workOffline();
+  client.upsertRow('Zones', { id: 'preview', name: 'Local only' });
+  assert(server.actions.length === 0, 'Preview contacted Sheets');
+  await client.signIn(login);
+  assert(server.tables.Zones.length === 8 && server.tables.Schedule_Tasks.length && countPlants(client.getSnapshot().Crop_Blocks).production === 6103, 'Seed sync');
+  await client.signIn(login);
+  const duration = await checkQueue(server);
+  for (const verify of [checkMapZones, checkSchedule, checkInventory, checkWoodshop, checkTax]) await verify(server.tables);
+  for (const p of agro.plants) agro.record({ type: 'ph', id: p.id, date: '2025-01-01', ph: p.phMin }, accounts[0].username);
+  const feed = { type: 'feed', id: 'BLUE', date: '2025-05-01', member: accounts[1].username, product: 'Test', rate: '1 unit' };
+  assert(agro.weekTask(agro.plantGuide(feed.id)[0], feed.date, []).due);
+  agro.record(feed, accounts[0].username);
+  appendService({ id: 'tractor', kind: 'Service', user: accounts[0].username, notes: 'Auger', date: '2025-03-01', hours: 45, interval: 5 });
+  await agro.syncAgronomy();
+  assert.equal(serviceSummary(serviceLogs(server.tables), '2025-03-01').target, 50);
+  const [applied, ...tests] = agro.readLogs(server.tables);
+  assert.deepEqual(applied, { ...feed, user: accounts[0].username });
+  assert(!agro.weekTask(agro.plantGuide(feed.id)[0], feed.date, [applied]).due);
+  assert.deepEqual(tests.map(r => [r.id, r.ph]), agro.plants.map(p => [p.id, p.phMin]).reverse());
+  const upload = folderKey => client.uploadPhotoToDrive({ folderKey, fileName: folderKey + '.jpg', mimeType: 'image/jpeg', base64: '/9j/' });
+  await Promise.all(['product', 'Woodshop_SKUs', 'Zones', 'Schedule_Tasks'].map(upload));
+  assert.deepEqual(mediaSources('vision', 'https://invalid.example/'), ['./assets/homestead-vision.jpg', './assets/homestead-vision.png']);
+  assert((await client.fetchPublicManual('TEST')).query === 'public_manual', 'Manual GET');
+  assert((await client.fetchPublicCatalog()).query === 'public_catalog', 'Catalog GET');
+  client.signOut();
+  assert(!client.getSnapshot(), 'Sign out retained active data');
+  return duration;
 }
 checkSurfaces();
 checkFamilyPlan();
-const localMs = await checkClient();
+const localMs = await withGlobals(checkClient, 'localStorage', 'fetch');
 await checkShell();
 const summary = `${checkViews()} modules | ${workspaces.length} workspaces | keypad logic mean ${checkKeypad()} ms`;
 await checkWorker();
-await checkUpdates();
+await withGlobals(checkUpdates, 'location', 'caches', 'fetch');
 const elapsed = performance.now() - started;
 assert(elapsed < 4000, 'All-module smoke exceeded 4 seconds');
 console.log(`Smoke passed | ${summary} | local writes + read ${localMs.toFixed(2)} ms | total ${elapsed.toFixed(1)} ms`);

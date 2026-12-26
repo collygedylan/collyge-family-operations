@@ -17,6 +17,10 @@ export function plantGuide(blockId) {
   return blockId === 'ORNAMENTAL' ? landscapeCatalog : [byId.get(blockId)].filter(Boolean);
 }
 
+export function targetRange(plant) {
+  return plant.phMin.toFixed(1) + '–' + plant.phMax.toFixed(1);
+}
+
 export function timeline(plant) {
   if (plant.category === 'LANDSCAPE') return `${plant.monthsToEstablish} mo to establish · ${plant.bloomWindow}`;
   const first = plant.monthsToFirstHarvest;
@@ -75,59 +79,66 @@ export function phStatus(plant, input) {
   const high = ph > plant.phMax;
   const low = ph < plant.phMin;
   if (!high && !low) return { ph, inRange: true, message: '🟢 IN RANGE · Hold sulfur and lime.' };
-  const delta = Math.abs(ph - (high ? plant.phMax : plant.phMin)).toFixed(2);
-  const correction = high ? 'elemental sulfur to lower pH' : 'agricultural lime to raise pH';
+  const correction = high ? 'TOO HIGH — APPLY ELEMENTAL SULFUR' : 'TOO LOW — APPLY AG LIME';
   const container = plant.zoneId === 'GH_30X84' || plant.id === 'TROPICAL';
-  const check = container ? 'Test media and irrigation alkalinity first. Use only a container-specific recommendation.'
-    : 'Confirm with a soil test. Use the lab rate for this bed and retest in several months before repeating.';
-  const direction = high ? 'above' : 'below';
-  return {
-    ph, inRange: false,
-    message: `🔴 OUT OF RANGE · ${delta} ${direction} target. Apply ${correction} only if indicated. ${check}`
-  };
+  const check = container ? 'Test media and irrigation alkalinity first. Use a container-specific rate.'
+    : 'Confirm with a lab soil test and use its rate. Retest before repeating.';
+  return { ph, inRange: false, message: '🔴 ' + correction + ' only if recommended. ' + check };
 }
 
 function season(plant, month) {
-  const plan = plant.weeklyFertilityPlan;
-  if (plant.zoneId === 'GH_30X84' && plant.harvestMonths.includes(month)) {
-    return 'Check fruit maturity and media salts indoors. Keep above 38°F and reduce irrigation in low light.';
-  }
-  if (plant.id === 'TROPICAL' && (month <= 3 || month >= 10)) return 'Shelter pots indoors and monitor moisture and mites.';
-  if (plant.harvestMonths?.includes(month)) return 'Harvest window · ' + plant.processSteps[5].task;
-  if (plant.category === 'PRODUCTION' && month > Math.max(...plant.harvestMonths) && month < 11) {
-    return plan.postHarvestRecovery;
-  }
-  if (month <= 2 || month >= 11) return plan.winter;
-  if (plant.zoneId === 'GH_30X84' && month >= 9) return plan.fruitSetFill;
-  if (month <= 4) return plan.earlySpringBudbreak;
-  if (month <= 8) return plan.fruitSetFill;
-  return plan.postHarvestRecovery;
+  if (plant.zoneId === 'GH_30X84' && (month <= 3 || month >= 11)) return 'winter';
+  if (plant.id === 'TROPICAL' && (month <= 3 || month >= 10)) return 'winter';
+  if (month <= 2 || month >= 11) return 'winter';
+  if (month <= 4) return 'spring';
+  if (plant.harvestMonths && month > Math.max(...plant.harvestMonths)) return 'recovery';
+  if (month >= 9 && !plant.harvestMonths) return 'recovery';
+  if (month === 5 && !plant.harvestMonths?.includes(month)) return 'active';
+  return 'fill';
+}
+
+export function programFor(plant, id) {
+  return plant.weeklyFertilityPlan.find(stage => stage.id === id);
 }
 
 export function weekTask(plant, day, history) {
-  const plan = plant.weeklyFertilityPlan;
+  const active = programFor(plant, 'active');
   const week = weekOf(day);
   const month = Number(day.slice(5, 7));
-  const reviews = plan.reviewDates.map(date => day.slice(0, 5) + date);
+  const reviews = active.reviewDates.map(date => day.slice(0, 5) + date);
   const due = reviews.find(date => date >= week.start && date <= week.end);
   const applied = history.find(log => log.type === 'feed' && log.date >= week.start && log.date <= week.end);
-  const closed = day.slice(5) >= plan.nitrogenCutoff || month < 3;
-  const task = season(plant, month);
+  const stage = season(plant, month);
+  const closed = stage === 'winter' || day.slice(5) >= programFor(plant, 'cutoff').date;
+  const task = plant.harvestMonths?.includes(month) ? 'Harvest window · ' + plant.processSteps[5].task
+    : programFor(plant, stage).task;
   let action = 'No feed scheduled. Check moisture and emitter flow.';
-  if (due && !closed) action = `Review ${due} · ${plan.npk}. ${plan.activeGrowthWeekly}`;
-  if (closed) action = 'Hold nitrogen. Check mulch and root-zone moisture.';
+  if (due && !closed) action = `Review ${due} · ${active.npk}. ${active.task}`;
+  if (closed) action = 'Hold nitrogen. Check root-zone moisture.';
   if (applied) action = `Applied ${applied.date} · ${applied.product} · ${applied.rate}. Check before repeating.`;
-  return { action, task, due: Boolean(due && !closed && !applied) };
+  const programs = new Set([stage]);
+  if (closed) programs.add('cutoff');
+  else if (due) programs.add('active');
+  return { programs, action, task, due: Boolean(due && !closed && !applied) };
 }
 
-export function calendarWeeks(plant, month, history) {
+export function plantReport(plant, logs, day) {
+  const history = historyFor(logs, plant.id);
+  const latest = history.find(row => row.type === 'ph');
+  const planted = history.find(row => row.type === 'plant')?.date;
+  const ph = latest && phStatus(plant, latest.ph);
+  return { history, planted, ph, week: weekTask(plant, day, history) };
+}
+
+export function calendarWeeks(plant, month, history, current = today()) {
   const start = dateValue(month + '-01');
   const weeks = [];
   for (let date = start; iso(date).startsWith(month);) {
     const day = iso(date);
     const { start: monday, end } = weekOf(day);
-    const action = weekTask(plant, day, history);
-    weeks.push({ monday, end, ...action });
+    const isCurrent = current >= day && current <= end && current.startsWith(month);
+    const action = weekTask(plant, isCurrent ? current : day, history);
+    weeks.push({ monday, end, isCurrent, ...action });
     date = new Date(+dateValue(end) + dayMs);
   }
   return weeks;
@@ -148,7 +159,10 @@ function entry(input, user) {
   if (input.type === 'plant') return base;
   if (input.type === 'ph') return { ...base, ph: phStatus(plant, input.ph).ph };
   if (input.type === 'feed') {
-    return { ...base, product: textField(input.product, 'product / N-P-K', 80), rate: textField(input.rate, 'rate and units', 60) };
+    return {
+      ...base, member: textField(input.member ?? user, 'the family member who applied it', 80),
+      product: textField(input.product, 'product / N-P-K', 80), rate: textField(input.rate, 'rate and units', 60)
+    };
   }
   if (input.type !== 'step' || !Number.isInteger(input.step) || !plant.processSteps[input.step]) {
     throw Error('Choose a valid process step.');
@@ -178,6 +192,9 @@ export function record(input, user) {
   const snapshot = getSnapshot();
   if (!snapshot) throw Error('Open a family session first.');
   const next = entry(input, user);
+  if (next.type === 'feed' && !snapshot.Family_Users.some(person => person.username === next.member)) {
+    throw Error('Choose the family member who applied this feed.');
+  }
   const logs = readLogs(snapshot);
   const matches = row => row.id === next.id && row.type === next.type && row.step === next.step;
   const replace = ['plant', 'step'].includes(next.type);

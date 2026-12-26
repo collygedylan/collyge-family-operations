@@ -14,7 +14,7 @@ export const workspaces = Object.freeze([
   { id: 'finance', title: 'Cash Guard & Tax Vault', icon: 'shield',
     load: () => import('../views/finance-tax-view.js') },
   { id: 'storefront', title: 'Online Store & Shipping', icon: 'store', load: storefront },
-  { id: 'agronomy', title: 'Crops, Landscape & Agronomy', icon: 'basket',
+  { id: 'agronomy', title: 'Crops, Landscape & Agronomy', icon: 'sprout',
     load: () => import('../views/crop-agronomy-view.js') },
   { id: 'ops-equipment', title: 'Equipment & Ops Log', icon: 'hammer',
     load: () => import('../views/ops-equipment-view.js') }

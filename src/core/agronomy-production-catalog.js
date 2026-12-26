@@ -1,26 +1,26 @@
 // Westville planning windows. Each date is a review point, subject to crop stage and soil or tissue results.
-export function weeklyPlan({ reviews, grade, spring, growth, fill, recovery, micros, cutoff = '07-01' }) {
-  return {
-    earlySpringBudbreak: spring,
-    activeGrowthWeekly: growth,
-    npk: grade,
-    acidifierMicros: micros,
-    fruitSetFill: fill,
-    postHarvestRecovery: recovery,
-    nitrogenCutoff: cutoff,
-    reviewDates: reviews,
-    winter: 'Pause routine feed. Check drainage, protect lines from frost and order a soil or media test.'
-  };
+export function weeklyPlan({ reviews, grade, spring, growth, fill, recovery, micros, cutoff = '07-01', winter }) {
+  return [
+    { id: 'spring', stage: 'Early Spring Budbreak', task: spring },
+    {
+      id: 'active', stage: 'Active Weekly Feed', task: growth, npk: grade, reviewDates: reviews,
+      acidifierMicros: micros + ' Check sulfur or acidifier needs against test results before treatment.'
+    },
+    { id: 'fill', stage: 'Fruit Set / Fill or Bloom', task: fill },
+    { id: 'recovery', stage: 'Post-Harvest Recovery', task: recovery },
+    { id: 'cutoff', stage: 'OK Zone 7a Nitrogen Cutoff', date: cutoff, task: 'Hold routine nitrogen from this date through winter.' },
+    { id: 'winter', stage: 'Winter Care', task: winter ?? 'Pause routine feed. Check drainage, protect lines and arrange testing.' }
+  ];
 }
 
-export function processSteps({ prep, plant, train, watch, finish }) {
+export function processSteps({ prep, plant, train, watch, finish }, ph, feed) {
   return [
-    ['Soil / auger prep', prep],
-    ['Planting & mulch', plant],
-    ['Weekly fertility & pH', 'Check moisture and pH against target. Review the feed calendar and record each application.'],
-    ['Trellis, prune or shear', train],
-    ['IPM / spray watch', watch + ' Confirm the cause before treatment. Follow label and harvest restrictions.'],
-    ['Harvest & winterize', finish]
+    ['Soil & Auger Prep', prep],
+    ['Planting & Mulch', plant],
+    ['Weekly Fertility & Soil pH', `Target pH ${ph[0].toFixed(1)}–${ph[1].toFixed(1)}. ${feed} Log product and rate if applied.`],
+    ['Trellis / Prune / Shear', train],
+    ['IPM & Disease Watch', watch + ' Confirm the cause before treatment. Follow label and harvest restrictions.'],
+    ['Harvest & Winterization', finish]
   ].map(([stage, task]) => ({ stage, task }));
 }
 
@@ -28,7 +28,7 @@ function crop({ first, full, window, harvestMonths, ph, plan, steps, ...details 
   return {
     category: 'PRODUCTION', mowerDeck: '42″ between clear rows', ...details,
     phMin: ph[0], phMax: ph[1], monthsToFirstHarvest: first, monthsToFullYield: full,
-    harvestMonths, harvestWindow: window, weeklyFertilityPlan: weeklyPlan(plan), processSteps: processSteps(steps)
+    harvestMonths, harvestWindow: window, weeklyFertilityPlan: weeklyPlan(plan), processSteps: processSteps(steps, ph, plan.growth)
   };
 }
 
@@ -165,7 +165,7 @@ function citrus(id, cultivar, qty) {
       fill: 'Check leaf color and K supply as fruit sizes. Avoid salt accumulation.',
       recovery: 'Reduce irrigation in low light and pause growth feed until a new flush.',
       micros: 'Test media and source-water alkalinity for chlorosis. Check Fe, Mn and Zn before supplementing.',
-      cutoff: '08-15'
+      cutoff: '08-15', winter: 'Keep indoors above 38°F Nov–Mar. Check maturity, moisture and salts in each pot.'
     },
     steps: {
       prep: 'Clean 20-gal handled pots, verify drain holes and test fresh porous citrus media.',

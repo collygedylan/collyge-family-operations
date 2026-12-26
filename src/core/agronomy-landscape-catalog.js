@@ -2,7 +2,7 @@ import { processSteps, weeklyPlan } from './agronomy-production-catalog.js';
 
 const road = '1,150 LF S 4725 Rd layflat flowerbed';
 const drive = 'Asphalt driveway curve';
-const house = 'House corners';
+const house = 'Existing house corners';
 const pool = '64×32 wood-wall pool hangout';
 
 function landscape({ ph, site, water, train, watch, finish, feed, reviews, fill, ...plant }) {
@@ -15,13 +15,13 @@ function landscape({ ph, site, water, train, watch, finish, feed, reviews, fill,
       spring: 'Sample this bed separately. Check new growth and account for nearby lawn fertilizer.',
       growth: feed, fill, recovery: 'Clear diseased debris, assess canopy density and hold late-season nitrogen.',
       micros: 'Check iron status on yellow new growth. Verify soil pH before acidifying or adding trace elements.',
-      cutoff: '07-15'
+      cutoff: '07-15', winter: plant.id === 'TROPICAL' ? 'Shelter pots indoors. Monitor moisture and mites.' : undefined
     }),
     processSteps: processSteps({
       prep: 'Locate utilities, test pH and check drainage. ' + site,
       plant: 'Set crown at nursery grade. Water in and keep mulch clear of the crown and trunk.',
       train, watch, finish
-    })
+    }, ph, feed)
   };
 }
 

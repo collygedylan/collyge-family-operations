@@ -1,9 +1,9 @@
 export function quickTabs(workspaces) {
-  const crops = workspaces.some(route => route.id === 'agronomy');
+  const crops = workspaces.find(route => route.id === 'agronomy');
   return [
     { id: 'home', label: 'Home', icon: 'house' },
     { id: 'map-zones', label: 'Map', icon: 'map' },
-    crops ? { id: 'agronomy', label: 'Crops', icon: 'sprout' }
+    crops ? { id: crops.id, label: 'Crops', icon: crops.icon }
       : { id: 'schedule', label: 'Schedule', icon: 'calendar' },
     { id: 'inventory', label: 'Stock', icon: 'box' }
   ];
