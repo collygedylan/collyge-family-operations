@@ -1,4 +1,3 @@
-import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import * as agro from '../src/engine/agronomy-lifecycle-engine.js';
 import * as store from '../src/engine/store-shipping-engine.js';
@@ -11,7 +10,9 @@ import { manualPdf, mountView as reader } from '../src/views/manual-reader-view.
 import * as inventory from '../src/engine/inventory-par-engine.js';
 import { conveyor, filterTasks, schedule, updateTask } from '../src/engine/planting-schedule-engine.js';
 import { protocol } from '../src/views/auger-field-card.js';
-import { filesUnder, parse, read } from './fast-regression-lock.mjs';
+import { createVersionCheck, runningVersion } from '../src/core/version-check.js';
+import { quickTabs } from '../src/ui/mobile-nav.js';
+import { checkLoader, checkViews, checkMarkup, checkRelease, checkWorker } from './fast-regression-lock.mjs';
 import { loadView, resolveRoute, workspaces } from '../src/core/module-registry.js';
 import { bindKeys, nextValue } from '../src/ui/fast-keypad.js';
 import { accounts, normalizeUsername, validateEndpoint } from '../src/core/family-auth.js';
@@ -32,36 +33,6 @@ const contracts = [
   ['storefront', 'storefront', 'Online Store & Shipping'], ['agronomy', 'crop-agronomy', 'Crops, Landscape & Agronomy'],
   ['ops-equipment', 'ops-equipment', 'Equipment & Ops Log']
 ];
-function checkLoader(route, name) {
-  const body = parse('(' + route.load.toString() + ')', route.id).body[0].expression.body;
-  assert(body.type === 'ImportExpression' && body.source.value === '../views/' + name + '-view.js', route.id + ' import mismatch');
-}
-function hasMount(ast) {
-  const bindings = new Map();
-  let local;
-  for (const node of ast.body) {
-    const declaration = node.type === 'ExportNamedDeclaration' ? node.declaration : node;
-    if (declaration?.type === 'FunctionDeclaration') bindings.set(declaration.id?.name, declaration);
-    for (const item of declaration?.declarations ?? []) bindings.set(item.id.name, item.init);
-    if (node.type !== 'ExportNamedDeclaration' || node.source) continue;
-    if ([declaration, ...(declaration?.declarations ?? [])].some(item => item?.id?.name === 'mountView')) local = 'mountView';
-    local = node.specifiers.find(item => item.exported.name === 'mountView')?.local.name ?? local;
-  }
-  const fn = bindings.get(local);
-  const callable = ['FunctionDeclaration', 'ArrowFunctionExpression', 'FunctionExpression'].includes(fn?.type);
-  return Boolean(local && callable && !fn.generator && fn.params.length === 2);
-}
-function checkViews() {
-  const modules = filesUnder('src').filter(file => /\.[cm]?js$/.test(file));
-  const parsed = modules.map(file => [file, parse(read(file), file)]);
-  for (const [file, ast] of parsed.filter(([path]) => path.startsWith('src/views/'))) assert(hasMount(ast), file + ' missing mountView');
-  const valid = ['export async function mountView(container, ctx) {}', 'export const mountView = (el, ctx) => el.append(ctx.title)',
-    'function show(el, ctx) {} export {show as mountView}'];
-  const invalid = ['// export function mountView(el, ctx) {}', 'export default function mountView(el, ctx) {}',
-    'export const mountView = 42', 'export function mountView(container) {}', 'function mountView(el, ctx) {} export const other = true'];
-  for (const src of [...valid, ...invalid]) assert.equal(hasMount(parse(src, 'fixture')), valid.includes(src), src);
-  return modules.length;
-}
 function checkKeypad() {
   assert.deepEqual([nextValue('1.2', '.'), nextValue('123', '⌫'), nextValue('', '.')], ['1.2', '12', '0.']);
   const grid = new EventTarget();
@@ -93,42 +64,64 @@ async function checkShell() {
   assert.equal(await loadView(storefront), await loadView(resolveRoute('#storefront')), 'Public shop route');
   assert(!resolveRoute('#manual/../private') && !resolveRoute('#home'), 'Unexpected route');
   assert.match(agro.countdown(agro.plantGuide(tree.plantId)[0], '2025-03-31', '2025-04-01'), /2030-12-01/);
-  const html = read('index.html');
-  const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
-  assert.equal(new Set(ids).size, ids.length, 'Duplicate shell id');
-  for (const [, id] of html.matchAll(/<use href="#([^"]+)"/g)) assert(ids.includes(id), 'Unknown icon ' + id);
-  for (const { icon } of workspaces) assert(ids.includes(icon), 'Missing workspace icon ' + icon);
+  checkMarkup(workspaces);
   assert.equal(await loadView({ load: () => Promise.reject(new TypeError('Failed to fetch dynamically imported module')) }), null);
   assert.equal(await loadView({ load: async () => ({ mountView }) }), mountView, 'Available module did not load');
-  const manifest = JSON.parse(read('manifest.webmanifest'));
-  assert(manifest.scope === './' && manifest.start_url === './', 'Non-relative install scope');
-  for (const size of [192, 512]) {
-    const icon = manifest.icons.find(entry => entry.sizes === size + 'x' + size);
-    const data = Buffer.from(icon.src.split(',')[1], 'base64');
-    assert(data.readUInt32BE(16) === size && data.readUInt32BE(20) === size, 'Incorrect icon size');
+}
+async function checkReload(release) {
+  const actions = [];
+  const owned = 'collyge-family-operations-1.0.0';
+  const location = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  const caches = Object.getOwnPropertyDescriptor(globalThis, 'caches');
+  globalThis.location = { reload: () => actions.push('reload') };
+  globalThis.caches = { keys: async () => [owned, 'unrelated'], delete: async name => actions.push(name) };
+  try {
+    globalThis.fetch = async () => Response.json({ version: runningVersion }, { headers: { 'X-CFO-Offline': '1' } });
+    await release.reload();
+    assert.deepEqual(actions, []);
+    globalThis.fetch = async () => Response.json({ version: runningVersion });
+    await release.reload();
+    assert.deepEqual(actions, [owned, 'reload']);
+  } finally {
+    if (location) Object.defineProperty(globalThis, 'location', location);
+    else delete globalThis.location;
+    if (caches) Object.defineProperty(globalThis, 'caches', caches);
+    else delete globalThis.caches;
   }
 }
-async function checkWorker() {
-  const handlers = {};
-  const scope = 'https://example.invalid/collyge-family-operations/';
-  const self = { registration: { scope }, addEventListener: (key, handler) => { handlers[key] = handler; } };
-  const context = { self, caches: { match: async () => 'cached' }, URL, fetch: async () => 'network', setTimeout, clearTimeout };
-  vm.runInNewContext(read('sw.js'), context, { filename: 'sw.js' });
-  const request = (url, method) => {
-    let response;
-    handlers.fetch({ request: { method, url }, respondWith: value => { response = value; } });
-    return response;
-  };
-  assert(await request(scope, 'GET') === 'cached', 'Expected cache-first shell');
-  assert(!request(scope, 'POST') && !request(scope + 'private', 'GET'), 'Worker intercepted a private request');
-  context.caches.match = async () => undefined;
-  assert(await request(scope, 'GET') === 'network', 'Missing network fallback');
-  context.caches.match = () => new Promise(() => {});
-  context.setTimeout = (finish, delay) => {
-    assert(delay > 0 && delay <= 1200, 'Invalid cache deadline');
-    finish();
-  };
-  assert(await request(scope, 'GET') === 'network', 'Cache timeout blocked network');
+async function checkUpdates() {
+  assert.equal(runningVersion, checkRelease());
+  assert.deepEqual(quickTabs(workspaces).map(tab => tab.id), ['home', 'map-zones', 'agronomy', 'inventory']);
+  assert.equal(quickTabs([])[2].id, 'schedule');
+  let capturing = true;
+  let status;
+  const release = createVersionCheck(() => capturing, value => { status = value; });
+  const transport = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url, options) => {
+      assert.match(url, /^\.\/version\.json\?t=\d+$/);
+      assert.equal(options.cache, 'no-store');
+      return Response.json({ version: '01.01.00.01' });
+    };
+    const pending = release.check();
+    assert.equal(release.check(), pending);
+    await pending;
+    assert(!status.update && status.capturing);
+    await release.reload();
+    assert(!status.busy);
+    capturing = false;
+    release.refresh();
+    assert(status.update);
+    globalThis.fetch = async () => Response.json({ version: runningVersion });
+    await release.check();
+    assert(!status.update && status.live === runningVersion);
+    globalThis.fetch = async () => Response.json({ version: 'invalid' });
+    await release.check();
+    assert(!status.update && !status.live);
+    await checkReload(release);
+  } finally {
+    globalThis.fetch = transport;
+  }
 }
 function checkFamilyPlan() {
   assert.deepEqual(accounts.map(a => a.username), ['dylan', 'clarissa', 'jeff', 'karen', 'boston'].map(name => name + '_collyge'));
@@ -394,6 +387,7 @@ const localMs = await checkClient();
 await checkShell();
 const summary = `${checkViews()} modules | ${workspaces.length} workspaces | keypad logic mean ${checkKeypad()} ms`;
 await checkWorker();
+await checkUpdates();
 const elapsed = performance.now() - started;
 assert(elapsed < 4000, 'All-module smoke exceeded 4 seconds');
 console.log(`Smoke passed | ${summary} | local writes + read ${localMs.toFixed(2)} ms | total ${elapsed.toFixed(1)} ms`);

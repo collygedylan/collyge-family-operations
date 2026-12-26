@@ -1,0 +1,210 @@
+.cfo-page {
+  max-width: 1120px;
+  margin-inline: auto;
+  padding: 12px 12px 96px;
+  overflow-x: hidden;
+  background: #09090b;
+  color: #f8fafc;
+}
+.cfo-scroll-x { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.cfo-field:where(:not(:has(.sf-filters))), .cfo-label,
+.cfo-dashboard form label:where(:has(select, textarea, input:not([type=radio], [type=checkbox]))) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.cfo-label { font-size: 14px; font-weight: 600; color: #d6d9e3; }
+:is(.cfo-dashboard, .cfo-page) :where(form, fieldset) {
+  color-scheme: dark;
+  background: var(--bg-carbon);
+  border-color: var(--edge);
+  border-radius: 14px;
+}
+:is(.cfo-dashboard, .cfo-page, .cfo-card, .cfo-field, .cfo-label) :is(input, select, textarea) {
+  background: #18181f;
+  border-color: #2e2e38;
+  color: #f8fafc;
+  font-size: 16px;
+  min-height: 44px;
+}
+:is(input, select, textarea):focus {
+  outline: 2px solid var(--crimson-primary);
+  outline-offset: 2px;
+}
+.actions .primary, .primary, .cfo-store a.primary, .iv-primary, .cfo-field article:not([data-state=Done]) .sf-action,
+button[aria-pressed=true], .cfo-btn-primary, .cfo-dashboard form button[type=submit]:where(:not(.cfo-btn-secondary, .cfo-btn-ghost)),
+.cfo-tab-bar :is(.active, [aria-selected=true], [aria-current=page], label:has(:checked)) {
+  background: linear-gradient(135deg, #dc2626, #991b1b);
+  border-color: #ff6e6e66;
+  box-shadow: 0 3px 16px #991b1b30;
+  color: white;
+}
+.cfo-btn-primary, .cfo-btn-secondary, .cfo-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 9px 14px;
+  border-radius: 11px;
+  font-weight: 700;
+}
+.cfo-btn-secondary { background: #1c1c24; color: #f8fafc; border: 1px solid #34343f; }
+.cfo-btn-ghost { background: transparent; color: #ffaaaa; border: 1px solid transparent; }
+.cfo-dashboard { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.cfo-dashboard :is(article, form, fieldset, label, details, div) { min-width: 0; }
+.cfo-dashboard article, .cfo-panel { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; padding: clamp(12px, 2vw, 18px); }
+.cfo-dashboard :is(h1, h2, h3, p, ul) { margin: 0; }
+.cfo-dashboard h1 { font-size: clamp(23px, 4vw, 32px); letter-spacing: -.035em; }
+.cfo-dashboard > h1 { margin-bottom: 18px; }
+.cfo-dashboard h2 { font-size: 20px; }
+.cfo-dashboard h3 { font-size: 17px; }
+.cfo-dashboard :is(p,small) { color: #aab4c6; font-size: 14px; }
+.cfo-dashboard label { color: #d6d9e3; font-size: 14px; font-weight: 600; }
+.cfo-dashboard :is(input, select, textarea) { display: block; font-weight: 400; text-overflow: ellipsis; }
+.cfo-dashboard button, .cfo-store a { font-size: 14px; border-radius: 11px; padding: 9px 12px; }
+.cfo-dashboard summary { cursor: pointer; padding: 12px 0; min-height: 44px; font-weight: 650; }
+.cfo-dashboard a:where(:not(.cfo-store a, .cfo-btn-primary, .cfo-btn-secondary, .cfo-btn-ghost)) { color: #ff9999; text-decoration: underline; }
+.cfo-dashboard :is(button, input, select, textarea) { scroll-margin-top: calc(var(--header-height) + var(--banner-height, 0px) + 18px); }
+.cfo-dashboard [role=status]:empty { display: none; }
+.cfo-dashboard [role=status], .sf-filters {
+  position: sticky;
+  top: calc(var(--header-height) + var(--banner-height, 0px) + env(safe-area-inset-top) + 1px);
+  z-index: 2;
+}
+.cfo-dashboard [role=status] {
+  padding: 10px 12px;
+  margin-block: 8px;
+  border-radius: 10px;
+  background: #262631;
+  font-size: 14px;
+}
+.cfo-dashboard [role=status][data-error=true] { background: var(--crimson-dark); }
+.cfo-kpi-strip, .cfo-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 16px;
+}
+.cfo-card, .cfo-dashboard .cfo-card, .cfo-kpi-strip > *, .cfo-kpi-tile, .cfo-metric-grid > * {
+  min-width: 0;
+  background: #121217;
+  border: 1px solid rgba(255,255,255,0.09);
+  border-radius: 14px;
+  padding: 16px;
+}
+.cfo-kpi-strip > *, .cfo-kpi-tile, .cfo-metric-grid > * {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: space-between;
+  gap: 6px;
+  padding: clamp(11px, 2vw, 18px);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+:is(.cfo-kpi-strip > *, .cfo-kpi-tile, .cfo-metric-grid > *) > :first-child {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: #b3bed1;
+}
+:is(.cfo-kpi-strip > *, .cfo-kpi-tile, .cfo-metric-grid > *) > :is(dd, strong, output, :nth-child(2)) {
+  margin: 0;
+  font-size: clamp(19px, 3vw, 26px);
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: -.03em;
+}
+.cfo-grid-2 { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.cfo-grid-2 > * { min-width: 0; }
+@media (min-width: 769px) {
+  .cfo-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cfo-kpi-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cfo-metric-grid:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 768px) {
+  :is(.cfo-metric-grid, .cfo-kpi-strip) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+.cfo-pill, .cfo-stock [data-badge], .sf-top b {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: #dc262622;
+  color: #ffa3a3;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.cfo-pill.safe, [data-status=HOLD] [data-badge], [data-state=Done] .sf-top b {
+  background: #16a34a24;
+  color: #86efac;
+}
+[data-status=WATCH] [data-badge] { background: #eab3081c; color: #fcd34d; }
+.cfo-progress-bar {
+  --fill: var(--crimson-primary);
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin: 10px 0;
+  appearance: none;
+  border: none;
+  border-radius: 8px;
+  background: #30303b;
+  overflow: hidden;
+}
+.cfo-progress-bar::-webkit-progress-bar { background: transparent; }
+.cfo-progress-bar::-webkit-progress-value { background: var(--fill); border-radius: 8px; }
+.cfo-progress-bar::-moz-progress-bar { background: var(--fill); border-radius: 8px; }
+.cfo-progress-bar.mid { --fill: var(--cash-warn); }
+.cfo-progress-bar.full { --fill: var(--cash-safe); }
+.cfo-tab-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px; border-radius: 22px; background: var(--slate); }
+.cfo-tab-bar :is(button, label, a) {
+  flex: 1 1 135px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 7px;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  font-size: 14px;
+  text-align: center;
+}
+.cfo-tab-bar input { position: absolute; width: 100%; padding: 0; inset: 0; margin: 0; height: 100%; opacity: 0; cursor: pointer; }
+.cfo-tab-bar label:has(:focus-visible) { outline: 2px solid var(--crimson-primary); outline-offset: 2px; }
+.cfo-modal-dark {
+  width: min(100%, 490px);
+  max-height: 92dvh;
+  margin: auto auto 0;
+  background: #121217f2;
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--edge);
+  border-radius: 20px 20px 0 0;
+  padding: 16px 16px max(18px, env(safe-area-inset-bottom));
+  overflow: auto;
+}
+.cfo-badge-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 8px; }
+.cfo-badge-grid > button { min-width: 0; height: auto; white-space: normal; overflow-wrap: anywhere; }
+
+.shell-sheet { padding: 20px 16px max(20px, env(safe-area-inset-bottom)); }
+.shell-sheet h2 { margin-bottom: 20px; }
+.shell-sheet .dismiss { top: 12px; right: 12px; }
+#menu-links { grid-template-columns: 1fr; gap: 6px; }
+#menu-links a { min-height: 52px; padding-inline: 10px; font-size: 14px; gap: 12px; }
+#menu-links .glyph { width: 32px; height: 32px; border-radius: 9px; font-size: 18px; }
+#menu-links [aria-current] { background: #35141b; border-color: #a83540; }
+#release-sheet dd { font-size: clamp(15px, 4vw, 19px); }
+#release-sheet button:not(.dismiss) { width: 100%; margin-top: 12px; }
+@media (prefers-reduced-motion: no-preference) {
+  .shell-sheet[open] { animation: cfo-rise 150ms ease-out; }
+}
+@keyframes cfo-rise {
+  from { transform: translateY(32px); opacity: .5; }
+  to { transform: translateY(0); opacity: 1; }
+}

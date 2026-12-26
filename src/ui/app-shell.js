@@ -8,6 +8,8 @@ import { loadView, resolveRoute, workspaces } from '../core/module-registry.js';
 import { openKeypad } from './fast-keypad.js';
 import { renderVision } from '../views/property-media-hub.js';
 import { wireInstaller } from './pwa-install-modal.js';
+import { createVersionCheck, runningVersion } from '../core/version-check.js';
+import { wireNavigation } from './mobile-nav.js';
 
 const byId = id => document.getElementById(id);
 const home = byId('view-home');
@@ -16,19 +18,48 @@ const back = byId('global-header-inline-back');
 const member = byId('member');
 const badge = byId('connection');
 const previewPlan = document.createElement('details');
+const release = createVersionCheck(() => state.cameraCaptureInFlight === true, renderRelease);
+const markRoute = wireNavigation(workspaces);
 let active;
 
-function renderLinks() {
-  const count = home.querySelector('.section-title span');
-  if (count) count.textContent = workspaces.length;
-  for (const { id, icon, title } of workspaces) {
-    const link = document.createElement('a');
-    link.href = '#' + id;
-    link.innerHTML = '<span class="glyph"><svg><use href="#' + icon
-      + '"/></svg></span><span></span><svg><use href="#next"/></svg>';
-    link.children[1].textContent = title;
-    byId('workspaces').append(link);
-  }
+function renderRelease({ live, message, busy, capturing, update }) {
+  const banner = byId('release-banner');
+  banner.hidden = !update;
+  banner.querySelector('strong').textContent = update ? 'New version v' + live + ' is live' : '';
+  byId('live-version').textContent = live ? 'v' + live : 'Unavailable';
+  byId('release-message').textContent = capturing ? 'Finish camera capture before updating.' : message;
+  byId('check-version').disabled = busy;
+  byId('update-now').disabled = byId('reload-version').disabled = busy || capturing;
+}
+
+function wireRelease() {
+  const sheet = byId('release-sheet');
+  const observer = new ResizeObserver(([entry]) => {
+    document.documentElement.style.setProperty('--banner-height', entry.target.offsetHeight + 'px');
+  });
+  observer.observe(byId('release-banner'));
+  const version = 'v' + runningVersion;
+  byId('version-pill').querySelector('span').textContent = version;
+  byId('running-version').textContent = version;
+  byId('version-pill').onclick = () => {
+    release.refresh();
+    sheet.showModal();
+  };
+  byId('check-version').onclick = release.check;
+  byId('reload-version').onclick = release.reload;
+  byId('update-now').onclick = () => {
+    sheet.showModal();
+    release.reload();
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) release.refresh();
+    else release.check();
+  });
+  release.check();
+}
+
+function showSyncNote(note) {
+  byId('sync-note').textContent = 'Live v' + runningVersion + ' · ' + note;
 }
 
 function cropTotal(rows, status) {
@@ -110,10 +141,11 @@ function wirePreview() {
 }
 
 function renderSummary() {
+  release.refresh();
   previewPlan.hidden = !state.preview;
   if (!state.preview) previewPlan.open = false;
   for (const [id, value] of Object.entries(homeMetrics())) byId(id).textContent = value;
-  byId('sync-note').textContent = connectionNote();
+  showSyncNote(connectionNote());
   const hero = home.querySelector('.hero');
   if (!home.hidden && hero) {
     try {
@@ -139,11 +171,12 @@ function wireSync() {
   const showLogin = createLoginModal(byId('signin'), renderRoute);
   member.onclick = showLogin;
   byId('sync').onclick = async () => {
+    release.check();
     if (!state.username) return showLogin();
     try {
       await syncNow();
     } catch (error) {
-      byId('sync-note').textContent = syncMessage(error.message);
+      showSyncNote(syncMessage(error.message));
     }
   };
   let frame;
@@ -210,6 +243,8 @@ function renderRoute() {
   active?.abort();
   active = new AbortController();
   const route = resolveRoute(location.hash);
+  markRoute(route);
+  release.refresh();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   document.title = route ? route.title + ' · ' + APP_NAME : APP_NAME;
   home.hidden = Boolean(route);
@@ -230,9 +265,9 @@ async function registerWorker() {
     if (hadController && !state.cameraCaptureInFlight) location.reload();
   });
   try {
-    await navigator.serviceWorker.register('./sw.js', { scope: './' });
+    await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' });
   } catch (error) {
-    byId('sync-note').textContent = 'Offline storage unavailable (' + error.name + ').';
+    showSyncNote('Offline storage unavailable (' + error.name + ').');
   }
 }
 
@@ -247,7 +282,7 @@ function start() {
   }
   wireInstaller(byId('install'), byId('installer'));
   wireSync();
-  renderLinks();
+  wireRelease();
   window.addEventListener('hashchange', renderRoute);
   renderRoute();
   registerWorker();

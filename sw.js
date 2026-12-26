@@ -1,12 +1,15 @@
+const CACHE_VERSION = 'cfo-v12.26.26.01';
 const prefix = 'collyge-family-operations-';
-const cacheName = prefix + '1.0.0';
+const cacheName = prefix + CACHE_VERSION;
 const files = [
-  './', './index.html', './manifest.webmanifest', './version.json',
-  './src/ui/theme-red-black.css', './src/ui/app-shell.js', './src/ui/pwa-install-modal.js',
-  './src/ui/fast-keypad.js', './src/core/module-registry.js', './src/core/state.js', './src/core/env-config.js'
+  './index.html', './manifest.webmanifest', './version.json',
+  './src/ui/theme-red-black.css', './src/ui/workspace-components.css', './src/ui/app-shell.js',
+  './src/ui/mobile-nav.js', './src/ui/pwa-install-modal.js', './src/ui/fast-keypad.js', './src/ui/login-modal.js',
+  './src/core/version-check.js', './src/core/module-registry.js', './src/core/state.js', './src/core/env-config.js',
+  './src/core/family-auth.js', './src/core/cfo-data-client.js', './src/core/seed-blueprint-data.js',
+  './src/views/property-media-hub.js'
 ];
 const scope = self.registration.scope;
-const urls = new Set(files.map(file => new URL(file, scope).href));
 
 self.addEventListener('install', event => {
   event.waitUntil(precache());
@@ -29,25 +32,64 @@ async function activate() {
   await self.clients.claim();
 }
 
-self.addEventListener('fetch', event => {
-  const request = event.request;
+function shellKey(request) {
   if (request.method !== 'GET') return;
-  const key = request.mode === 'navigate' && request.url.split('?')[0] === scope ? scope : request.url;
-  if (urls.has(key)) event.respondWith(cacheFirst(request, key));
+  const url = new URL(request.url);
+  url.search = '';
+  url.hash = '';
+  if (!url.href.startsWith(scope)) return;
+  const path = url.href.slice(scope.length);
+  if (!path || path === 'index.html') return scope + 'index.html';
+  if (path === 'manifest.webmanifest' || path === 'version.json') return url.href;
+  if (/^src\/.+\.(css|js)$/.test(path)) return url.href;
+}
+
+self.addEventListener('fetch', event => {
+  const key = shellKey(event.request);
+  if (!key) return;
+  const network = fetch(event.request, { cache: 'no-store' })
+    .then(response => ({ response }), error => ({ error }));
+  event.waitUntil(network.then(({ response }) => storeResponse(key, response)));
+  event.respondWith(networkFirst(network, key));
 });
 
-async function cacheFirst(request, key) {
-  let timer;
+async function storeResponse(key, response) {
+  if (!response?.ok || response.redirected) return;
   try {
-    const deadline = new Promise(resolve => {
-      timer = setTimeout(resolve, 1200);
-    });
-    const hit = await Promise.race([caches.match(key, { cacheName }), deadline]);
-    if (hit) return hit;
+    const copy = response.clone();
+    const cache = await caches.open(cacheName);
+    await cache.put(key, copy);
   } catch (error) {
-    console.warn('Shell cache unavailable', error.name);
+    console.warn('Shell cache write failed', error.name);
+  }
+}
+
+async function fallback(key) {
+  try {
+    const cached = await caches.match(key, { cacheName });
+    if (!cached || key !== scope + 'version.json') return cached;
+    const headers = new Headers(cached.headers);
+    headers.set('X-CFO-Offline', '1');
+    return new Response(cached.body, { headers });
+  } catch (error) {
+    console.warn('Shell cache read failed', error.name);
+  }
+}
+
+async function networkFirst(network, key) {
+  let timer;
+  const deadline = new Promise(resolve => {
+    timer = setTimeout(resolve, 1200);
+  });
+  try {
+    const result = await Promise.race([network, deadline]);
+    if (result?.response?.ok) return result.response;
+    const cached = await fallback(key);
+    if (cached) return cached;
+    const { response, error } = result ?? await network;
+    if (error) throw error;
+    return response;
   } finally {
     clearTimeout(timer);
   }
-  return fetch(request);
 }
