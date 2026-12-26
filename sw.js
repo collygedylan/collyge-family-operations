@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'cfo-v12.26.26.06';
+const CACHE_VERSION = 'cfo-v12.26.26.07';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
@@ -7,6 +7,9 @@ const files = [
   './src/ui/mobile-nav.js', './src/ui/pwa-install-modal.js', './src/ui/fast-keypad.js', './src/ui/login-modal.js',
   './src/core/version-check.js', './src/core/module-registry.js', './src/core/state.js', './src/core/env-config.js',
   './src/core/family-auth.js', './src/core/cfo-data-client.js', './src/core/seed-blueprint-data.js',
+  './src/core/zone-code-registry.js', './src/core/seed-schedule-and-shop.js',
+  './src/views/map-zones-view.js', './src/views/map-zone-editor.js',
+  './src/views/property-plan-svg.js', './src/views/irrigation-diagram-svg.js',
   './src/views/property-media-hub.js', './src/core/agronomy-production-catalog.js',
   './src/core/agronomy-landscape-catalog.js', './src/engine/agronomy-lifecycle-engine.js',
   './src/views/crop-agronomy-view.js', './src/views/map-zone-drawer.js'

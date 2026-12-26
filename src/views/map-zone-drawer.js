@@ -1,7 +1,8 @@
 import { getSnapshot } from '../core/cfo-data-client.js';
 import { plantGuide, targetRange, timeline } from '../engine/agronomy-lifecycle-engine.js';
 import { nextValue } from '../ui/fast-keypad.js';
-import { areas, counts, setCount, stages } from './property-plan-svg.js';
+import { areaNotes, capacityNote, resolveZone } from '../core/zone-code-registry.js';
+import { counts, setCount, stages } from './property-plan-svg.js';
 
 const css = `
 .field-map .zone-sheet{padding-top:0;background:var(--bg-obsidian);overscroll-behavior:contain}
@@ -22,7 +23,7 @@ const css = `
 function drawer() {
   return `<style>${css}</style>
     <div class="zone-heading"><strong id="field-title"></strong><button class="cfo-btn-secondary" data-close>✕ Close</button></div>
-    <p data-info></p>
+    <p data-info></p><p data-capacity style="color:#ffb987"></p><button data-focus-block>Zoom to block</button>
     <div class="cfo-card" data-log>
       <label class="cfo-field">Crop block<select></select></label><p data-variety></p>
       <progress class="cfo-progress-bar" aria-label="Planted / Target"></progress>
@@ -42,13 +43,15 @@ function currentBlock(dialog, rows) {
   return rows.find(row => row.id === id);
 }
 
-function showGuide(node, id) {
-  if (node.dataset.block === id) return;
-  node.dataset.block = id;
-  const sections = plantGuide(id).map(plant => {
+function showGuide(node, id, area) {
+  const key = area.id + '/' + id;
+  if (node.dataset.block === key) return;
+  node.dataset.block = key;
+  const plants = plantGuide(id).filter(plant => !area.guides || area.guides.includes(plant.id));
+  const sections = plants.map(plant => {
     const section = document.createElement('section');
     const title = document.createElement('b');
-    title.textContent = `${plant.name} · ${plant.qty.toLocaleString('en-US')}`;
+    title.textContent = plant.name + (area.blockId ? '' : ' · ' + plant.qty.toLocaleString('en-US'));
     const text = document.createElement('p');
     text.textContent = `Target pH ${targetRange(plant)} · ${timeline(plant)}`;
     const link = document.createElement('a');
@@ -87,24 +90,33 @@ function resetInput(dialog, stage) {
   delete dialog.dataset.editing;
   dialog.dataset.stage = stage;
   dialog.querySelector('[role=status]').textContent = '';
-  showGuide(dialog.querySelector('[data-guide]'), dialog.querySelector('select').value);
+  const area = resolveZone(dialog.dataset.area).areas[0];
+  const id = dialog.querySelector('select').value;
+  const lot = area.lots.find(item => item.id === id);
+  dialog.dataset.focus = lot?.code ?? area.code;
+  showGuide(dialog.querySelector('[data-guide]'), id, area);
   patchDrawer(dialog, getSnapshot().Crop_Blocks);
 }
 
-function openArea(dialog, id) {
-  const { Zones, Crop_Blocks } = getSnapshot();
-  const zone = Zones.find(item => item.id === id);
-  const area = areas.find(item => item.id === id);
-  const rows = Crop_Blocks.filter(row => row.zone_id === id && id !== 'DAD_EXCLUSION');
-  dialog.querySelector('strong').textContent = zone?.name || area.label;
-  const description = zone?.description ?? '';
-  const text = description.split(' · ')[1] || description || 'Building · no planting';
-  const deck = area.slope === 'east' ? ' BigDog decks · 42″ / 60″ / 72″' : '';
-  dialog.querySelector('[data-info]').textContent = text + deck;
+function blockLabel(area, row) {
+  const lot = area.lots.find(item => item.id === row.id);
+  const prefix = lot ? lot.code + ' · ' + lot.quantity : 'Shared zone total · ' + row.quantity.toLocaleString('en-US');
+  return prefix + ' · ' + row.crop + ' · ' + row.variety;
+}
+
+function openArea(dialog, id, selected) {
+  const area = resolveZone(id).areas[0];
+  const rows = getSnapshot().Crop_Blocks.filter(row => area.quantity && row.zone_id === area.zoneId);
+  dialog.dataset.area = area.id;
+  dialog.querySelector('strong').textContent = area.label;
+  dialog.querySelector('[data-info]').textContent = areaNotes(area);
+  dialog.querySelector('[data-capacity]').textContent = capacityNote(area, getSnapshot());
+  dialog.dataset.focus = area.code;
   dialog.querySelector('[data-log]').hidden = !rows.length;
   const select = dialog.querySelector('select');
-  select.replaceChildren(...rows.map(row => new Option(row.crop + ' · ' + row.variety, row.id)));
-  resetInput(dialog, stages[0]);
+  select.replaceChildren(...rows.map(row => new Option(blockLabel(area, row), row.id)));
+  if (rows.some(row => row.id === selected)) select.value = selected;
+  if (rows.length) resetInput(dialog, stages[0]);
   dialog.showModal();
   dialog.scrollTop = 0;
 }
@@ -128,7 +140,11 @@ function commitCount(dialog, step) {
   }
 }
 
-function bindDrawer(dialog) {
+function bindDrawer(dialog, focus) {
+  dialog.querySelector('[data-focus-block]').onclick = () => {
+    dialog.close();
+    focus(dialog.dataset.focus);
+  };
   dialog.querySelector('select').onchange = () => resetInput(dialog, dialog.dataset.stage);
   dialog.onclick = event => {
     const data = event.target.closest('button')?.dataset;
@@ -150,11 +166,11 @@ export function mountView(container, ctx) {
   dialog.className = 'cfo-modal-dark zone-sheet';
   dialog.setAttribute('aria-labelledby', 'field-title');
   dialog.innerHTML = drawer();
-  bindDrawer(dialog);
+  bindDrawer(dialog, ctx.focus);
   container.append(dialog);
   return {
-    open(id) {
-      if (getSnapshot()) openArea(dialog, id);
+    open(id, selected) {
+      if (getSnapshot()) openArea(dialog, id, selected);
       else ctx.message.textContent = 'Open a family session to view zone details.';
     },
     refresh(rows) {

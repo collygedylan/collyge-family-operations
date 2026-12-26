@@ -1,14 +1,22 @@
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import { mountView as mountDrawer } from './map-zone-drawer.js';
-import { areas, center, mountView as mountPlan, patchPlan } from './property-plan-svg.js';
+import { areas, filters, matchesFilter, parcel, resolveZone } from '../core/zone-code-registry.js';
+import { badgeLayout, mountView as mountPlan, patchPlan } from './property-plan-svg.js';
 import { mountView as mountWater, patchWater } from './irrigation-diagram-svg.js';
 import { mountView as mountHub } from './property-media-hub.js';
 import { mountView as mountEditor } from './map-zone-editor.js';
 
 const tabs = ['🛰️ Live GPS Satellite', '🗺️ Full Property Blueprint', '💧 Well & 2" Layflat Diagram', '🖼️ Vision & Blueprints'];
+const mobile = () => window.matchMedia('(max-width: 640px), (pointer: coarse)').matches;
 const css = `
 .field-map .field-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
 .field-map nav{margin:14px 0}
+.field-map [data-filters]{display:flex;gap:6px;overflow:auto;padding:6px 0 10px;scrollbar-width:thin}
+.field-map [data-filters] button{flex:none;border-radius:24px;font-size:13px}
+.field-map .zone-badge{background:#101116ef;color:#fff;border-radius:6px;white-space:nowrap;
+  font:700 10.5px/19px ui-monospace,monospace;text-align:center;box-shadow:0 2px 5px #0007}
+.field-map .zone-badge span{display:block;border:1px solid;border-radius:inherit}
+.field-map [data-stop] small{display:block;font-size:12px;margin-top:3px}
 .field-map [data-map]{height:clamp(320px,60vh,710px);isolation:isolate;border-radius:14px;background:var(--slate)}
 .field-map [data-map] :is(.leaflet-tooltip,.leaflet-control-attribution,.leaflet-bar a){
   background:#121217eb;color:var(--text-primary);border-color:var(--edge);box-shadow:none}
@@ -18,18 +26,32 @@ const css = `
 .field-map [role=status]{position:static}
 .field-map [data-plan],.field-map [data-irrigation]{border-radius:14px;overflow:auto;background:var(--bg-carbon)}
 .field-map [data-stops]{margin-top:12px}
-@media(max-width:640px){.field-map [data-map]{height:50vh;min-height:300px;max-height:440px}}
+@media(max-width:640px){.field-map [data-map]{height:50vh;min-height:370px;max-height:440px}}
 .field-map [data-map].scroll-page{touch-action:pan-y}
 .field-map [data-stops] button{display:block;text-align:left;border-left:4px solid var(--zone);padding:10px}
 `;
 
+function zoneChoices(item) {
+  const lots = item.lots.map(lot => `<option value="${lot.code}">${lot.code} · ${lot.quantity} · ${lot.crop}</option>`);
+  const block = `<option value="${item.code}">${item.label} · ${item.name}</option>`;
+  return block + lots.join('');
+}
+
 function layout() {
   return `<style>${css}</style>
-    <b>472620 &amp; 472648 S 4725 Rd</b> <span class="cfo-pill">Westville</span>
+    <b>${parcel.address.replace('&', '&amp;')}</b> <a href="https://earth.google.com/web/@${parcel.earth.join(',')},0a,900d,35y,0h,0t,0r" target="_blank" rel="noopener noreferrer">Google Earth ↗</a>
     <nav class="cfo-tab-bar" aria-label="Property views">${tabs.map((name, i) => `<button data-tab="${i}">${name}</button>`).join('')}</nav>
     <div role="status" data-message></div>
     <div class="cfo-card" data-ground>
-      <small>Approximate layout · boundaries are unsurveyed. West ENE → WSW · East NNE → SSW</small>
+      <small>Planning boundaries · unsurveyed. Landscape, well and mist bench outlines are estimated.</small>
+      <div data-filters role="group" aria-label="Filter zones">${filters.map(([id, title]) =>
+        `<button data-filter="${id}">${title}</button>`).join('')}</div>
+      <div class="field-line"><button data-fit>🎯 Fit Whole Parcel</button>
+        <select aria-label="Zoom to zone or planting lot" data-jump style="min-width:0;max-width:100%;flex:1 1 180px">
+          <option value="">Zoom to zone or planting lot…</option>${areas.map(zoneChoices).join('')}
+        </select>
+      </div>
+      <b data-focus></b>
       <div data-live>
         <div class="field-line"><button data-track>📍 Track My Phone GPS</button><button data-gestures hidden></button>
           <span data-gps role="status"></span></div>
@@ -37,7 +59,7 @@ function layout() {
         <div data-map aria-label="Satellite imagery of the property"></div>
       </div>
       <div data-plan hidden></div>
-      <div class="cfo-badge-grid" data-stops>${areas.map(a => `<button data-stop="${a.id}" style="--zone:${a.color}">${a.label}</button>`).join('')}</div>
+      <div class="cfo-badge-grid" data-stops>${areas.map(a => `<button data-stop="${a.id}" style="--zone:${a.color}">${a.label}<small>${a.name}</small></button>`).join('')}</div>
     </div>
     <div data-irrigation hidden></div>
     <div data-hub hidden></div>`;
@@ -82,7 +104,7 @@ function leaflet() {
 
 function imagery(state, map, L) {
   const tiles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-    maxNativeZoom: 19, maxZoom: 21, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics, GIS User Community'
+    maxNativeZoom: 19, maxZoom: parcel.maxZoom, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics, GIS User Community'
   });
   let loaded = false;
   tiles.on('loading', () => { loaded = false; });
@@ -116,8 +138,7 @@ function bindGestures(root, map) {
   };
   toggle.hidden = false;
   toggle.onclick = () => setActive(canvas.classList.contains('scroll-page'));
-  const mobile = window.matchMedia('(max-width: 640px), (pointer: coarse)').matches;
-  setActive(!mobile);
+  setActive(!mobile());
   let previous;
   return editing => {
     if (editing) previous = map.dragging.enabled();
@@ -125,13 +146,41 @@ function bindGestures(root, map) {
   };
 }
 
+function drawBadges(state, layer, group, shape) {
+  const { map } = state;
+  const L = window.L;
+  const size = map.getSize();
+  const project = point => map.latLngToContainerPoint(point);
+  const obstacles = [{ x: 28, y: 55, half: 29, height: 67 }];
+  const labels = badgeLayout(group, shape.polygons, project, size.x, size.y - 20, obstacles);
+  for (const { item, origin, x, y, size: width, distance } of labels) {
+    const position = map.containerPointToLatLng([x, y]);
+    if (distance > 12) {
+      const start = map.containerPointToLatLng([origin.x, origin.y]);
+      L.polyline([start, position], { color: item.color, weight: 1.5, interactive: false }).addTo(layer);
+    }
+    const html = `<span style="border-color:${item.color}">${item.label}</span>`;
+    const icon = L.divIcon({ html, className: 'zone-badge', iconSize: [width, 21] });
+    L.marker(position, { icon, title: item.name }).addTo(layer).on('click', () => state.openArea(item.id));
+  }
+}
+
 function drawSatellite(state) {
   const L = window.L;
-  const map = L.map(state.root.querySelector('[data-map]'), { maxZoom: 21, scrollWheelZoom: false }).setView(center, 17);
+  const zoom = mobile() ? parcel.mobileZoom : parcel.desktopZoom;
+  const map = L.map(state.root.querySelector('[data-map]'), { maxZoom: parcel.maxZoom, scrollWheelZoom: false });
+  map.setView(parcel.center, zoom);
   state.map = map;
   const editGestures = bindGestures(state.root, map);
   state.editor = mountEditor(state.root.querySelector('[data-editor]'), {
-    map, L, editGestures, root: state.root, session: state.ctx.state, openArea: state.openArea
+    map, L, zoom, editGestures, root: state.root, session: state.ctx.state, openArea: state.openArea,
+    visible: state.visible, target: state.target, badges: (layer, group, shape) => drawBadges(state, layer, group, shape),
+    onEdit: editing => {
+      state.root.querySelector('[data-filters]').hidden = editing;
+      state.root.querySelector('[data-fit]').disabled = editing;
+      state.root.querySelector('[data-jump]').disabled = editing;
+      state.root.querySelector('[data-stops]').hidden = editing;
+    }
   });
   imagery(state, map, L);
 }
@@ -147,6 +196,8 @@ async function showMap(state) {
   if (state.map) {
     state.map.invalidateSize();
     state.editor.refresh(getSnapshot());
+    if (state.refit) state.editor.focus(state.visible);
+    state.refit = false;
     return;
   }
   if (!navigator.onLine) return fallback(state, 'Offline.');
@@ -165,9 +216,9 @@ async function showMap(state) {
   }
 }
 
-function renderPlan(container, rows, openArea) {
-  if (container.firstChild) patchPlan(container, rows);
-  else mountPlan(container, { rows, openArea });
+function renderPlan(container, rows, openArea, group = areas) {
+  if (container.firstChild) patchPlan(container, rows, group);
+  else mountPlan(container, { rows, openArea, group });
 }
 
 function switchTab(state, index) {
@@ -185,11 +236,11 @@ function switchTab(state, index) {
   state.hub.hidden = index !== 3;
   if (index === 0) showMap(state);
   const snapshot = getSnapshot();
-  if (!snapshot && (index === 1 || index === 2)) {
+  if (!snapshot && index === 2) {
     root.querySelector('[data-message]').textContent = 'Open a family session to load this diagram.';
     return;
   }
-  if (index === 1) renderPlan(plan, snapshot.Crop_Blocks, state.openArea);
+  if (index === 1) renderPlan(plan, snapshot?.Crop_Blocks ?? [], state.openArea, state.visible);
   if (index === 3) {
     state.refreshHub ??= mountHub(state.hub, {
       ...state.ctx, renderPlan: (container, rows) => renderPlan(container, rows, state.openArea)
@@ -214,7 +265,7 @@ function monitor(state, signal) {
     if (state.active === 0) state.editor?.refresh(snapshot);
     state.refreshHub?.(snapshot);
     state.drawer.refresh(snapshot.Crop_Blocks);
-    if (state.active === 1) patchPlan(state.plan, snapshot.Crop_Blocks);
+    if (state.active === 1) patchPlan(state.plan, snapshot.Crop_Blocks, state.visible);
     if (state.active === 2) patchWater(state.water, snapshot.Irrigation_Zones);
   });
   const observer = new MutationObserver(() => {
@@ -237,24 +288,71 @@ function monitor(state, signal) {
   return dispose;
 }
 
+function selectGroup(state, filter, target = null) {
+  state.target = target;
+  state.visible = target?.areas ?? areas.filter(item => matchesFilter(item, filter));
+  for (const pill of state.root.querySelectorAll('[data-filter]')) {
+    pill.setAttribute('aria-pressed', String(pill.dataset.filter === filter));
+  }
+  for (const stop of state.root.querySelectorAll('[data-stop]')) {
+    stop.hidden = !state.visible.some(item => item.id === stop.dataset.stop);
+  }
+  const label = target?.lot ? target.lot.code + ' · ' + target.lot.quantity : target?.areas.map(item => item.label).join(' / ');
+  state.root.querySelector('[data-focus]').textContent = target ? label : '';
+  const single = target?.areas.length === 1 ? target.areas[0].code : '';
+  state.root.querySelector('[data-jump]').value = target?.lot?.code ?? single;
+  if (state.active === 0) state.editor?.focus(state.visible);
+  if (state.active === 1) {
+    state.refit = true;
+    renderPlan(state.plan, getSnapshot()?.Crop_Blocks ?? [], state.openArea, state.visible);
+    state.plan.resetPlan();
+  }
+}
+
+function bindZones(state) {
+  const { root } = state;
+  root.querySelector('[data-filters]').onclick = event => {
+    const filter = event.target.closest('[data-filter]')?.dataset.filter;
+    if (filter) selectGroup(state, filter);
+  };
+  root.querySelector('[data-fit]').onclick = () => selectGroup(state, 'all');
+  root.querySelector('[data-jump]').onchange = event => {
+    const target = resolveZone(event.target.value);
+    selectGroup(state, target ? null : 'all', target);
+  };
+  root.querySelector('[data-stops]').onclick = event => {
+    const id = event.target.closest('[data-stop]')?.dataset.stop;
+    if (!id) return;
+    if (state.active === 0) state.editor?.focus(state.visible, resolveZone(id).areas);
+    state.openArea(id);
+  };
+}
+
 export function mountView(container, ctx) {
   const root = document.createElement('section');
   root.className = 'cfo-page field-map';
   root.innerHTML = layout();
   container.replaceChildren(root);
-  const drawer = mountDrawer(root, { message: root.querySelector('[data-message]') });
   const state = {
-    root, drawer, ctx, hub: root.querySelector('[data-hub]'),
+    root, ctx, hub: root.querySelector('[data-hub]'),
     plan: root.querySelector('[data-plan]'), water: root.querySelector('[data-irrigation]'),
-    openArea: drawer.open
+    openArea: id => state.drawer.open(id, state.target?.lot?.id)
   };
+  state.drawer = mountDrawer(root, {
+    message: root.querySelector('[data-message]'),
+    focus: code => {
+      if (state.active >= 2) switchTab(state, 1);
+      selectGroup(state, null, resolveZone(code));
+      root.querySelector('[data-ground]').scrollIntoView({ block: 'start' });
+    }
+  });
   root.querySelector('nav').onclick = event => {
     const tab = event.target.closest('[data-tab]');
     if (tab) switchTab(state, Number(tab.dataset.tab));
   };
-  root.querySelector('[data-stops]').onclick = event => {
-    if (event.target.dataset.stop) state.openArea(event.target.dataset.stop);
-  };
+  bindZones(state);
+  const target = resolveZone(ctx.route?.zoneCode);
+  selectGroup(state, target ? null : 'all', target);
   switchTab(state, 0);
   return monitor(state, ctx?.signal);
 }

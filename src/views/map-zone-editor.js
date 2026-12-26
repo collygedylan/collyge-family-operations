@@ -1,63 +1,7 @@
 import { getSnapshot, syncNow, upsertRow } from '../core/cfo-data-client.js';
-import { areas, center, latLng, satelliteMarkings } from './property-plan-svg.js';
-
-const key = 'custom_map_geometry_json';
-const rawGeometry = snapshot => snapshot?.App_Settings.find(row => row.key === key)?.value || '';
-
-function point(pair) {
-  return Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite)
-    && Math.abs(pair[0]) <= 85 && Math.abs(pair[1]) <= 180;
-}
-
-function turn(a, b, c) {
-  return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-}
-
-function crosses(a, b, c, d) {
-  return turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0;
-}
-
-function simpleRing(points) {
-  const n = points.length;
-  if (new Set(points.map(pair => pair.join(','))).size !== n) return false;
-  for (let i = 0; i < n; i++) {
-    const next = points[(i + 1) % n];
-    if (turn(points[i], next, points[(i + 2) % n]) === 0) return false;
-    for (let j = i + 2; j < n; j++) {
-      if (crosses(points[i], next, points[j], points[(j + 1) % n])) return false;
-    }
-  }
-  return true;
-}
-
-function validateGeometry(shape) {
-  if (!point(shape?.center)) throw Error('Invalid map center.');
-  for (const area of areas) {
-    const ring = shape.polygons?.[area.id];
-    if (!Array.isArray(ring) || ring.length !== area.corners.length || !ring.every(point) || !simpleRing(ring)) {
-      throw Error('Check corners for ' + area.label + '. Use separate points without crossing edges.');
-    }
-  }
-  return shape;
-}
-
-export function geometry(snapshot) {
-  const raw = rawGeometry(snapshot);
-  if (raw) return validateGeometry(JSON.parse(raw));
-  const polygons = Object.fromEntries(areas.map(area => [area.id, area.corners.map(latLng)]));
-  return validateGeometry({ center: [...center], polygons });
-}
-
-export function translateGeometry(shape, target) {
-  if (!point(target)) throw Error('Pan to a valid map center.');
-  const deltaLat = target[0] - shape.center[0];
-  const deltaLng = target[1] - shape.center[1];
-  const polygons = {};
-  for (const [id, ring] of Object.entries(shape.polygons)) {
-    polygons[id] = ring.map(([lat, lng]) => [lat + deltaLat, lng + deltaLng]);
-  }
-  return validateGeometry({ center: [...target], polygons });
-}
+import {
+  areas, geometry, geometryKey, parcel, pastedPoint, point, rawGeometry, translateGeometry, validateGeometry
+} from '../core/zone-code-registry.js';
 
 const css = `
 .field-map .editor{padding:12px;border:1px solid #79272d;background:#1e1118;border-radius:14px;margin:10px 0}
@@ -79,10 +23,14 @@ function toolbar() {
   return `<style>${css}</style>
     <button data-edit aria-pressed="false">✏️ Edit Boundaries</button>
     <section class="editor" hidden>
-      <p>Pan north to The Place. Center the crosshair, move all zones, then drag numbered corners.</p>
+      <p>Choose a zone and corner. Drag its pin or paste a coordinate to lock its position.</p>
       <div class="choices">
         <label class="cfo-field">Zone<select data-zone></select></label>
         <label class="cfo-field">Corner<select data-corner></select></label>
+      </div>
+      <div class="field-line">
+        <label class="cfo-field">Paste Lat,Lng<input data-position placeholder="Latitude, longitude" autocomplete="off"></label>
+        <button data-action="paste">📌 Lock pin</button><button data-action="unlock">Unlock pin</button>
       </div>
       <div class="field-line"><button data-action="move">📍 Move All Zones Here</button>
         <button data-action="drop">📍 Drop Corner at My GPS</button></div>
@@ -100,6 +48,9 @@ function message(state, text) {
 
 function focusCorner(state, index) {
   state.corner.value = index;
+  const pair = state.shape.polygons[state.zone.value][index];
+  state.root.querySelector('[data-action=unlock]').hidden = !state.locked.has(pair);
+  state.root.querySelector('[data-position]').value = pair.join(', ');
   state.pins.forEach((pin, i) => {
     pin.getElement()?.classList.toggle('active', i === index);
     pin.setZIndexOffset(i === index ? 1000 : 0);
@@ -113,7 +64,6 @@ function updatePoint(state, index, coords) {
   ring[index] = coords;
   state.polygons.get(id).setLatLngs(ring);
   state.dirty = true;
-  state.overlay.remove();
   state.root.querySelector('textarea').hidden = true;
   focusCorner(state, index);
   message(state, 'Unsaved corner ' + (index + 1) + ' · ' + coords.join(', '));
@@ -122,7 +72,7 @@ function updatePoint(state, index, coords) {
 function cornerPin(state, pair, index) {
   const { L, map } = state;
   const icon = L.divIcon({ className: 'corner', html: '<span>' + (index + 1) + '</span>', iconSize: [44, 44] });
-  const marker = L.marker(pair, { icon, draggable: true, title: 'Corner ' + (index + 1) }).addTo(map);
+  const marker = L.marker(pair, { icon, draggable: !state.locked.has(pair), title: 'Corner ' + (index + 1) }).addTo(map);
   marker.on('click', () => focusCorner(state, index));
   marker.on('dragend', () => {
     const { lat, lng } = marker.getLatLng();
@@ -141,7 +91,7 @@ function showPins(state, index = 0) {
   state.pins = [];
   const selected = state.zone.value;
   for (const [id, polygon] of state.polygons) {
-    polygon.setStyle({ weight: state.editing && selected === id ? 5 : 3 });
+    polygon.setStyle({ weight: state.editing && selected === id ? 4 : 2 });
   }
   if (!state.editing) return;
   const ring = state.shape.polygons[selected];
@@ -150,19 +100,36 @@ function showPins(state, index = 0) {
   focusCorner(state, index);
 }
 
-function draw(state) {
-  for (const [id, polygon] of state.polygons) polygon.setLatLngs(state.shape.polygons[id]);
-  if (state.raw || state.dirty || state.editing) state.overlay.remove();
-  else state.overlay.addTo(state.map);
-  state.root.querySelector('textarea').hidden = true;
-  showPins(state);
+function paint(state) {
+  const visible = state.editing ? areas : state.visible;
+  for (const item of areas) {
+    const polygon = state.polygons.get(item.id);
+    if (visible.includes(item)) polygon.addTo(state.map);
+    else polygon.remove();
+  }
+  state.labels.clearLayers();
+  if (!state.editing) state.badges(state.labels, visible, state.shape);
 }
 
-function fit(state) {
-  const { map, shape, L } = state;
-  const bounds = L.latLngBounds(Object.values(shape.polygons).flat());
-  const zoom = Math.min(18, map.getBoundsZoom(bounds, false, L.point(28, 28)));
-  map.setView(shape.center, zoom, { animate: false });
+function draw(state) {
+  for (const [id, polygon] of state.polygons) polygon.setLatLngs(state.shape.polygons[id]);
+  state.root.querySelector('textarea').hidden = true;
+  showPins(state);
+  paint(state);
+}
+
+function fit(state, group) {
+  const corners = group.flatMap(item => state.shape.polygons[item.id]);
+  state.map.fitBounds(state.L.latLngBounds(corners), { padding: [24, 26], maxZoom: parcel.maxZoom, animate: false });
+}
+
+function focus(state, visible, target = visible) {
+  if (state.busy || state.editing) return;
+  state.zone.value = target[0].id;
+  state.visible = visible;
+  state.stopTracking();
+  fit(state, target);
+  paint(state);
 }
 
 function restore(state, snapshot) {
@@ -170,10 +137,12 @@ function restore(state, snapshot) {
   state.raw = rawGeometry(snapshot);
   state.dirty = false;
   draw(state);
-  fit(state);
+  fit(state, state.visible);
 }
 
 function move(state) {
+  const pinned = Object.values(state.shape.polygons).flat().some(pair => state.locked.has(pair));
+  if (pinned) throw Error('Unlock pasted pins before moving all zones.');
   const { lat, lng } = state.map.getCenter();
   state.shape = translateGeometry(state.shape, [lat, lng]);
   state.dirty = true;
@@ -231,9 +200,26 @@ function position() {
   });
 }
 
+function unlock(state) {
+  const index = Number(state.corner.value);
+  state.locked.delete(state.shape.polygons[state.zone.value][index]);
+  focusCorner(state, index);
+  message(state, 'Pin unlocked for dragging.');
+}
+
+function paste(state) {
+  const pair = pastedPoint(state.root.querySelector('[data-position]').value);
+  const index = Number(state.corner.value);
+  state.locked.add(pair);
+  updatePoint(state, index, pair);
+  state.pins[index].setLatLng(pair);
+  state.map.panInside(pair);
+}
+
 async function drop(state) {
   const index = Number(state.corner.value);
   const draft = state.shape;
+  if (state.locked.has(draft.polygons[state.zone.value][index])) throw Error('Unlock this pin before using GPS.');
   const { coords } = await position();
   if (state.shape !== draft) throw Error('Boundaries changed during the GPS fix. Select the corner again.');
   if (state.disposed || !state.editing || state.root.closest('[hidden]')) return;
@@ -249,7 +235,7 @@ export function saveGeometry(shape, previous) {
   if (!snapshot) throw Error('Open a family session to save.');
   if (rawGeometry(snapshot) !== previous) throw Error('Saved boundaries changed. Copy your draft, then discard and reload.');
   const value = JSON.stringify(validateGeometry(shape));
-  upsertRow('App_Settings', { key, value });
+  upsertRow('App_Settings', { key: geometryKey, value });
   return value;
 }
 
@@ -288,9 +274,10 @@ async function copy(state) {
 
 function lock(state, busy) {
   state.busy = busy;
-  for (const control of state.root.querySelectorAll('select, button')) control.disabled = busy;
-  for (const pin of state.pins) {
-    if (busy) pin.dragging.disable();
+  for (const control of state.root.querySelectorAll('select, button, input')) control.disabled = busy;
+  const ring = state.shape.polygons[state.zone.value];
+  for (const [i, pin] of state.pins.entries()) {
+    if (busy || state.locked.has(ring[i])) pin.dragging.disable();
     else pin.dragging.enable();
   }
 }
@@ -302,6 +289,7 @@ function toggle(state) {
   state.map.getContainer().classList.toggle('calibrating', state.editing);
   if (state.editing) state.stopTracking();
   state.editGestures(state.editing);
+  state.onEdit(state.editing);
   draw(state);
   const draft = state.editing ? 'Unsaved boundaries.' : 'Unsaved boundaries. Reopen the editor to save or discard.';
   message(state, state.dirty ? draft : '');
@@ -316,7 +304,7 @@ async function dispatch(state, action) {
   if (state.busy || state.disposed) return;
   lock(state, true);
   try {
-    await { move, drop, save, copy, discard, toggle }[action](state);
+    await { move, paste, unlock, drop, save, copy, discard, toggle }[action](state);
   } catch (error) {
     message(state, error.message);
   } finally {
@@ -326,17 +314,17 @@ async function dispatch(state, action) {
 
 function addZone(state, area) {
   const { L, map } = state;
-  const polygon = L.polygon(state.shape.polygons[area.id], { color: area.color, weight: 3, fillOpacity: .34 });
+  const polygon = L.polygon(state.shape.polygons[area.id], {
+    color: area.color, weight: 2, fillOpacity: 0.18, dashArray: area.id === 'EX-DAD' ? '7 5' : null
+  });
   state.polygons.set(area.id, polygon);
-  state.zone.add(new Option(area.label, area.id));
+  state.zone.add(new Option(area.label + " · " + area.name, area.id));
   polygon.addTo(map).on('click', () => {
     if (!state.editing) return state.openArea(area.id);
     if (state.busy) return;
     state.zone.value = area.id;
     showPins(state);
   });
-  const title = area.slope ? area.label.split(' · ')[0] : area.label;
-  polygon.bindTooltip(title, { direction: 'center', permanent: Boolean(area.slope || area.id === 'DAD_EXCLUSION') });
 }
 
 function refresh(state, snapshot) {
@@ -353,13 +341,13 @@ function refresh(state, snapshot) {
 
 export function mountView(container, ctx) {
   container.innerHTML = toolbar();
-  const { svg, bounds } = satelliteMarkings();
   const snapshot = getSnapshot();
   const state = {
     editGestures: ctx.editGestures,
     stopTracking: locator(ctx.root, ctx.map, ctx.L),
     map: ctx.map, L: ctx.L, openArea: ctx.openArea, session: ctx.session, root: container, polygons: new Map(), pins: [], editing: false, dirty: false,
-    overlay: ctx.L.svgOverlay(svg, bounds, { interactive: false }), raw: rawGeometry(snapshot),
+    labels: ctx.L.layerGroup().addTo(ctx.map), visible: ctx.visible, raw: rawGeometry(snapshot),
+    locked: new WeakSet(), badges: ctx.badges, onEdit: ctx.onEdit,
     zone: container.querySelector('[data-zone]'), corner: container.querySelector('[data-corner]')
   };
   try {
@@ -370,21 +358,30 @@ export function mountView(container, ctx) {
     container.querySelector('[data-edit]').disabled = true;
   }
   for (const area of areas) addZone(state, area);
-  if (state.raw) fit(state);
-  else ctx.map.fitBounds(bounds, { padding: [14, 14], maxZoom: 18 });
+  state.zone.value = ctx.visible[0].id;
+  const redraw = () => paint(state);
+  ctx.map.on('moveend resize', redraw);
+  if (ctx.target) fit(state, ctx.target.areas);
+  else if (state.visible.length !== areas.length) fit(state, state.visible);
+  else ctx.map.setView(state.shape.center, ctx.zoom, { animate: false });
   draw(state);
   container.querySelector('[data-edit]').onclick = () => dispatch(state, 'toggle');
   for (const button of container.querySelectorAll('[data-action]')) {
     button.onclick = () => dispatch(state, button.dataset.action);
   }
-  state.zone.onchange = () => showPins(state);
+  state.zone.onchange = () => {
+    showPins(state);
+    fit(state, areas.filter(item => item.id === state.zone.value));
+  };
   state.corner.onchange = () => focusCorner(state, Number(state.corner.value));
   return {
     refresh: data => refresh(state, data),
+    focus: (visible, target) => focus(state, visible, target),
     keepDraft: () => state.dirty || state.busy,
     stopTracking: state.stopTracking,
     dispose() {
       state.disposed = true;
+      ctx.map.off('moveend resize', redraw);
       state.stopTracking();
       ctx.root.querySelector('[data-track]').onclick = null;
       container.replaceChildren();

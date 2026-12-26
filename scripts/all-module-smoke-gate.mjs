@@ -23,9 +23,10 @@ import { householdRequest } from '../src/services/household-banking-client.js';
 import { blueprint, countPlants } from '../src/core/seed-blueprint-data.js';
 import * as client from '../src/core/cfo-data-client.js';
 import { mediaSources } from '../src/views/property-media-hub.js';
-import { geometry, translateGeometry, saveGeometry } from '../src/views/map-zone-editor.js';
+import { areas, geometry, translateGeometry, plantTotals } from '../src/core/zone-code-registry.js';
+import { saveGeometry } from '../src/views/map-zone-editor.js';
 import { appendService, serviceLogs, serviceSummary } from '../src/views/ops-equipment-view.js';
-import { areas, counts, progress, setCount, stages } from '../src/views/property-plan-svg.js';
+import { counts, progress, setCount, stages } from '../src/views/property-plan-svg.js';
 import { toggleWater, waterState } from '../src/views/irrigation-diagram-svg.js';
 import { mountView } from '../src/views/map-zones-view.js';
 import { patchDrawer } from '../src/views/map-zone-drawer.js';
@@ -63,8 +64,7 @@ async function checkShell() {
   }
   const [manual, storefront, tree] = ['#manual/A-01', '#shop', '#agronomy/TREES_N'].map(hash => resolveRoute(hash));
   assert(manual?.public && manual.sku === 'A-01' && storefront?.public, 'Invalid public routes');
-  checkLoader(manual, 'manual-reader');
-  checkLoader(storefront, 'storefront');
+  for (const [route, view] of [[manual, 'manual-reader'], [storefront, 'storefront']]) checkLoader(route, view);
   assert.equal(await loadView(storefront), await loadView(resolveRoute('#storefront')), 'Public shop route');
   assert(!resolveRoute('#manual/../private') && !resolveRoute('#home') && !resolveRoute('#household-banking', 'bpston_collyge'), 'Unexpected route');
   assert.match(agro.countdown(agro.plantGuide(tree.plantId)[0], '2025-03-31', '2025-04-01'), /2030-12-01/);
@@ -89,6 +89,7 @@ function checkSurfaces() {
   assert(['.page{background:#fff}', 'body { background: #ffffff }', '<section style="background:#fff">', '.cfo-guide{background:#fffdf6}'].every(legacy));
   assert(['14532d', '166534', '198754', '0f5132'].every(hex => legacy('button[type=submit]{background:#' + hex + '}') && legacy('<button style="background:#' + hex + '">')));
   assert(!legacy('.page{background:#121217;color:#fff}.badge{background:#166534}.qr{background:#fff}'));
+  for (const file of filesUnder('src')) assert(!read(file).includes('36.0141'), file + ' stale south pasture');
   for (const file of filesUnder('src/views')) assert(!legacy(read(file)), file + ' legacy workspace colors');
 }
 function withGlobals(test, ...keys) {
@@ -146,7 +147,7 @@ function checkFamilyPlan() {
     assert.deepEqual([p.phMin - .1, p.phMin, p.phMax, p.phMax + .1].map(x => agro.phStatus(p, x).inRange), [false, true, true, false]);
   }
   assert(Object.keys(rest).length === 8 && rest.Zones.length === 8, 'Missing blueprint tables or areas');
-  assert.partialDeepStrictEqual(countPlants(blocks), { production: 6103, ornamental: 190 });
+  assert.deepEqual([countPlants(blocks), plantTotals], [{ production: 6103, ornamental: 190 }, { trees: 4000, landscape: 190, all: 6293 }]);
   const totals = rest.Zones.map(z => blocks.reduce((n, row) => row.zone_id === z.id ? n + row.quantity : n, 0));
   assert.deepEqual(totals, [1250, 1508, 60, 180, 0, 355, 2750, 190], 'Zone counts');
   assert(blocks.every(row => row.zone_id !== 'DAD_EXCLUSION'), 'Exclusion zone planted');
@@ -223,15 +224,15 @@ async function checkQueue(server) {
   return duration;
 }
 async function checkMapZones(tables) {
-  assert(await loadView(resolveRoute('#map-zones')) === mountView, 'Map route unavailable');
-  assert(new Set(areas.map(a => a.id)).size === 10 && tables.Zones.every(z => areas.some(a => a.id === z.id)), 'Missing map footprint');
+  for (const hash of ['#map-zones', '#map-zones/27.BR-BLU', '#map-zones/ZONE_3A']) assert.equal(await loadView(resolveRoute(hash)), mountView);
+  assert(new Set(areas.map(a => a.id)).size === 20 && tables.Zones.every(z => areas.some(a => a.zoneId === z.id)), 'Missing map footprint');
   expectError(() => setCount('DAD_EXCLUSION', 'Planted', 1), 'Invalid block or stage');
   expectError(() => setCount('TREES_N', 'Planted', 1251), 'Enter 0 to 1250');
   const start = performance.now();
   stages.forEach((stage, i) => setCount('TREES_N', stage, i === 4 ? 625 : i + 1));
   assert((performance.now() - start) / stages.length < 8, 'Slow field counter');
-  const base = geometry(tables), moved = translateGeometry(base, [36, -94]);
-  const shift = ([x, y]) => [x + (36 - base.center[0]), y + (-94 - base.center[1])];
+  const base = geometry({ App_Settings: [{ key: 'custom_map_geometry_json', value: '{"center":[36.0141,-94]}' }] }), moved = translateGeometry(base, [36.03, -94]);
+  const shift = ([x, y]) => [x + (36.03 - base.center[0]), y + (-94 - base.center[1])];
   for (const [id, ring] of Object.entries(base.polygons)) assert.deepEqual(moved.polygons[id], ring.map(shift));
   assert.throws(() => translateGeometry(base, [91, 0]), /valid map center/);
   saveGeometry(moved, '');
@@ -242,21 +243,20 @@ async function checkMapZones(tables) {
   const patchStart = performance.now();
   patchDrawer(dialog, client.getSnapshot().Crop_Blocks);
   assert(performance.now() - patchStart < 16, 'Slow drawer patch');
-  assert(buttons.map(item => item.badge.textContent).join() === '1,2,3,4,625', 'Wrong drawer badges');
-  assert.deepEqual(fields.progress, { value: 625, max: 1250 }, 'Drawer planted / target');
+  assert.deepEqual([buttons.map(item => item.badge.textContent), fields.progress], [[1, 2, 3, 4, 625], { value: 625, max: 1250 }], 'Field badges and target');
   assert.deepEqual(['ZONE_1A', 'DAD_EXCLUSION'].map(id => progress(client.getSnapshot().Crop_Blocks, id)), [50, null]);
   toggleWater('IRR_01', 'running');
   expectError(() => toggleWater('IRR_02', 'running'), 'Mark North trees 1 idle first.');
   for (const mode of ['running', 'unclipped']) toggleWater('IRR_01', mode);
   expectError(() => toggleWater('IRR_01', 'running'), 'Mark idle before unclipping. Reconnect before running.');
   await client.syncNow();
-  assert.deepEqual(geometry(tables), { ...moved, center: [36, -94] });
+  assert.deepEqual([base.center, geometry(tables)], [[36.02255, -94.60875], { ...moved, center: [36.03, -94] }]);
   assert(counts(tables.Crop_Blocks.find(row => row.id === 'TREES_N')).join() === '1,2,3,4,625', 'Crop sync');
   assert(tables.Irrigation_Zones.some(z => z.id === 'IRR_01' && waterState(z).unclipped && z.notes.includes('CSV1A')), 'Camlock sync');
 }
 async function checkSchedule(tables) {
   const jobs = schedule(client.getSnapshot()), plan = conveyor(jobs);
-  assert.deepEqual([new Set(jobs.map(job => job.row.id)).size, jobs.filter(job => job.propagation).length], [jobs.length, 10]);
+  assert.deepEqual([new Set(jobs.map(job => job.row.id)).size, jobs.filter(job => job.propagation).length, protocol.length], [jobs.length, 10, 5]);
   const jobsFor = (m, text) => jobs.filter(job => job.month === m && job.title.includes(text)).length;
   assert.deepEqual([jobsFor('November', '35–40 PSI'), jobsFor('June', 'Shear'), jobsFor('October', 'citrus')], [5, 10, 5]);
   assert(jobs.some(job => job.year === 2027 && job.zone === 'ZONE_3B' && job.title.includes('1.36 ac')));
@@ -265,10 +265,10 @@ async function checkSchedule(tables) {
   for (const { year } of plan) {
     const tasks = tables.Schedule_Tasks.filter(task => task.title.startsWith(String(year)));
     for (const n of [250, 550]) assert(tasks.some(task => task.title.includes(n + ' Christmas')), 'Tree plan ' + n);
-    assert.equal(filterTasks(jobs, { year }).reduce((n, job) => n + job.trees, 0), 800);
+    const wave = areas.filter(a => a.code.startsWith(String(year).slice(-2) + '.CT-'));
+    assert.deepEqual([wave.reduce((n, a) => n + a.quantity, 0), filterTasks(jobs, { year }).reduce((n, job) => n + job.trees, 0)], [800, 800]);
   }
   const [tree] = filterTasks(jobs, { year: 2027, season: 'Spring', zone: 'ZONE_1A', status: 'Open' });
-  assert.equal(protocol.length, 5);
   updateTask(tree.row.id, 'check', 2);
   updateTask(tree.row.id, 'done');
   expectError(() => updateTask(tree.row.id, 'check', 2), 'Reopen this job first.');

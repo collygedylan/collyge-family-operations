@@ -1,4 +1,5 @@
 import { isHouseholdFinanceAuthorized } from './family-auth.js';
+import { resolveZone } from './zone-code-registry.js';
 
 const storefront = () => import('../views/storefront-view.js');
 const banking = Object.freeze({
@@ -33,6 +34,8 @@ export function visibleWorkspaces(username) {
 export function resolveRoute(hash, username) {
   const id = hash.replace(/^#/, '');
   if (id === 'shop') return { id, title: 'Shop', public: true, load: storefront };
+  const block = /^map-zones\/([\w.-]{1,64})$/.exec(id);
+  if (block && resolveZone(block[1])) return { ...workspaces.find(item => item.id === 'map-zones'), zoneCode: block[1] };
   const plant = /^agronomy\/([A-Z0-9_]{1,48})$/.exec(id);
   if (plant) return { ...workspaces.find(item => item.id === 'agronomy'), plantId: plant[1] };
   const manual = /^manual\/([\w-]{1,128})$/.exec(id);

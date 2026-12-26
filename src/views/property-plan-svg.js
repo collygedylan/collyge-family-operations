@@ -1,33 +1,5 @@
 import { getSnapshot, upsertRow } from '../core/cfo-data-client.js';
-
-export const center = [36.0141, -94.6068];
-const height = 1150;
-const width = 12.18 * 43560 / height;
-const feetPerDegree = 364000;
-const longitudeScale = feetPerDegree * Math.cos(center[0] * Math.PI / 180);
-
-// Approximate footprints in feet from the northwest corner, shared by both maps.
-function footprint(id, label, color, x, y, w, h, slope = '') {
-  const corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
-  return { id, label, color, x, y, w, h, slope, corners };
-}
-
-export const areas = [
-  footprint('ZONE_1A', '1A · North trees', '#177657', 12, 18, 200, 174, 'west'),
-  footprint('ZONE_1B', '1B · Berries & figs', '#7444a2', 12, 207, 200, 294, 'west'),
-  footprint('GH_30X84', 'Greenhouse', '#007f8a', 114, 522, 30, 84),
-  footprint('ZONE_2', '2 · Romeo / Juliet', '#b33665', 247, 125, 164, 93, 'east'),
-  footprint('DAD_EXCLUSION', 'Dad · 0 plants', '#b42328', 10, 708, 195, 430),
-  footprint('ZONE_3A', '3A · Orchard', '#a25908', 234, 318, 184, 343, 'east'),
-  footprint('ZONE_3B', '3B · South trees', '#24639d', 220, 686, 212, 454, 'east'),
-  footprint('WOOD_SHOP', '32×30 Wood Shop', '#475569', 169, 522, 32, 30),
-  footprint('STAND', '52×58 Roadside Stand', '#885239', 350, 30, 52, 58),
-  footprint('LANDSCAPE_HEADER', '64×32 Wood-Wall Sunken Pool Hangout', '#006fa4', 36, 645, 64, 32)
-];
-
-export function latLng([x, y]) {
-  return [center[0] + (height / 2 - y) / feetPerDegree, center[1] + (x - width / 2) / longitudeScale];
-}
+import { areas, geometry, parcel, rawGeometry } from '../core/zone-code-registry.js';
 
 export const stages = ['Staked', 'Augered', 'Mulched', 'Irrigated', 'Planted'];
 const suffix = / \[Field: Staked (\d+), Augered (\d+), Mulched (\d+), Irrigated (\d+), Planted (\d+)\]$/;
@@ -59,88 +31,128 @@ export function progress(rows, id) {
   return total ? Math.min(100, Math.floor(100 * planted / total)) : null;
 }
 
-function patterns(prefix) {
-  return `<defs>
-    <pattern id="${prefix}exclude" width="18" height="18" patternUnits="userSpaceOnUse">
-      <path d="M0 0L18 18M0 18L18 0" stroke="#b42328" opacity=".56" stroke-width="2"/>
-    </pattern>
-    ${['west', 'east'].map((side, i) => `<pattern id="${prefix}${side}" width="12" height="12"
-      patternTransform="rotate(${i ? -67.5 : -22.5})" patternUnits="userSpaceOnUse">
-      <path d="M0 6H12" stroke="#163829" opacity=".3" stroke-width="2"/></pattern>`).join('')}
-  </defs>`;
+// Pick a point inside the polygon even for narrow, curved beds.
+function anchor(points) {
+  const heights = points.map(p => p.y);
+  const y = (Math.min(...heights) + Math.max(...heights)) / 2;
+  const intersections = [];
+  for (const [i, a] of points.entries()) {
+    const b = points[(i + 1) % points.length];
+    if ((a.y > y) === (b.y > y)) continue;
+    intersections.push(a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y));
+  }
+  intersections.sort((a, b) => a - b);
+  return { x: (intersections[0] + intersections[1]) / 2 || points[0].x, y };
 }
 
-function markings({ id, x, y, w, h, slope, color }, prefix) {
-  if (id === 'DAD_EXCLUSION') return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${prefix}exclude)"/>`;
-  if (!slope) return '';
-  const west = slope === 'west';
-  const loop = id === 'ZONE_2' ? '<rect x="253" y="131" width="152" height="81" rx="38" fill="none" stroke="#963052" stroke-width="3"/>' : '';
-  return `${loop}<g transform="translate(${x + w / 2} ${y + h * .77})">
-    <g transform="rotate(${west ? 157.5 : 112.5})">
-      <path d="M-20 -3H5V-10L23 0L5 10V3H-20Z" fill="${color}" stroke="white" stroke-width="1.5"/>
+function labelSpot(origin, used, width, height, size) {
+  const half = size / 2;
+  const base = Math.max(half + 2, Math.min(width - half - 2, origin.x));
+  const slots = [base, half + 2, width - half - 2, width / 2, base - size - 4, base + size + 4];
+  let best;
+  for (const x of slots) {
+    if (x < half || x > width - half) continue;
+    for (let y = 13; y <= height - 13; y += 5) {
+      const distance = Math.hypot(x - origin.x, y - origin.y);
+      if (best && distance >= best.distance) continue;
+      if (overlap(used, x, y, half)) continue;
+      best = { x, y, half, distance };
+    }
+  }
+  return best;
+}
+
+function overlap(used, x, y, half) {
+  return used.some(p => Math.abs(p.x - x) < p.half + half + 3 && Math.abs(p.y - y) < (p.height || 24));
+}
+
+export function badgeLayout(group, polygons, project, width, height, obstacles = []) {
+  const labels = [];
+  const used = [...obstacles];
+  for (const item of group) {
+    const origin = anchor(polygons[item.id].map(project));
+    if (origin.x < 0 || origin.y < 0 || origin.x > width || origin.y > height) continue;
+    const size = Math.ceil(item.label.length * 6.25) + 12;
+    const spot = labelSpot(origin, used, width, height, size);
+    if (!spot) continue;
+    used.push(spot);
+    labels.push({ item, origin, size, ...spot });
+  }
+  return labels;
+}
+
+function projection(points, width, height) {
+  const factor = Math.cos(parcel.center[0] * Math.PI / 180);
+  const lat = points.map(pair => pair[0]);
+  const lng = points.map(pair => pair[1]);
+  const midLat = (Math.max(...lat) + Math.min(...lat)) / 2;
+  const midLng = (Math.max(...lng) + Math.min(...lng)) / 2;
+  const scale = Math.min((width - 58) / (Math.max(...lng) - Math.min(...lng)) / factor,
+    (height - 88) / (Math.max(...lat) - Math.min(...lat)));
+  const project = ([y, x]) => ({ x: width / 2 + (x - midLng) * factor * scale, y: height / 2 + (midLat - y) * scale });
+  return { project, scale };
+}
+
+function footprint(item, points) {
+  const path = points.map(({ x, y }) => x + ',' + y).join(' ');
+  const dash = item.code === 'EX-DAD' ? 'stroke-dasharray="7 5"' : '';
+  return `<polygon points="${path}" data-area="${item.id}" stroke="${item.color}" stroke-width="2" ${dash}
+    vector-effect="non-scaling-stroke" fill="${item.color}" fill-opacity="0.18"><title>${item.label}</title></polygon>`;
+}
+
+function caption({ item, origin, x, y, size, half }) {
+  const bar = item.quantity ? `<rect data-bar="${item.zoneId}" x="-${half}" y="8" width="0" height="2" fill="${item.color}"/>` : '';
+  return `<g data-area="${item.id}" role="button" tabindex="0" aria-label="${item.label}" style="cursor:pointer">
+    <path d="M${origin.x} ${origin.y} L${x} ${y}" stroke="${item.color}" pointer-events="none"/>
+    <g transform="translate(${x} ${y})">
+      <rect x="-${half}" y="-10" width="${size}" height="20" rx="5" fill="#111118" stroke="${item.color}"/>
+      <text y="3.5" font-size="10.5" font-weight="700" text-anchor="middle" fill="#f8fafc">${item.label}</text>${bar}
     </g></g>`;
 }
 
-export function satelliteMarkings() {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+function site(width, height, scale) {
+  const feet = [100, 50, 20, 10, 5, 1].find(value => scale * value / 364000 <= 74);
+  const length = scale * (feet || 0) / 364000;
+  return `<g fill="#cbd5e1" font-weight="bold" font-size="11">
+    <path d="M${width - 22} 9l-7 21 7-5 7 5Z"/><text x="${width - 26}" y="43">N</text>
+    <path d="M14 ${height - 17}v6h${length}v-6" fill="none" stroke="#cbd5e1" stroke-width="2"/>
+    <text x="14" y="${height - 23}">${feet ? feet + ' ft' : ''}</text></g>`;
+}
+
+function drawPlan(container, group, shape) {
+  const svg = container.querySelector('svg');
+  const width = Math.max(320, container.clientWidth || 650);
+  const height = Math.max(385, Math.round(width * .78));
+  const { polygons } = shape;
+  const { project, scale } = projection(group.flatMap(item => polygons[item.id]), width, height);
+  const outlines = group.map(item => footprint(item, polygons[item.id].map(project)));
+  const obstacles = [{ x: width - 22, y: 22, half: 20, height: 36 }, { x: 44, y: height - 19, half: 36, height: 30 }];
+  const badges = badgeLayout(group, polygons, project, width, height, obstacles);
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  svg.setAttribute('preserveAspectRatio', 'none');
-  svg.style.pointerEvents = 'none';
-  svg.innerHTML = patterns('sat-') + areas.map(area => markings(area, 'sat-')).join('');
-  return { svg, bounds: [latLng([0, 0]), latLng([width, height])] };
+  svg.innerHTML = site(width, height, scale) + outlines.join('') + badges.map(caption).join('');
 }
 
-function caption(area) {
-  const { id, label, x, y, w, h, color } = area;
-  const labels = {
-    GH_30X84: [60, 544, '30×84 GH'], WOOD_SHOP: [182, 570, 'Shop'],
-    STAND: [375, 101, 'Stand'], LANDSCAPE_HEADER: [154, 653, '64×32 Pool']
-  };
-  const [cx, cy, name] = labels[id] ?? [x + w / 2, y + h * .42, label];
-  const plantable = !['DAD_EXCLUSION', 'WOOD_SHOP', 'STAND'].includes(id);
-  const size = labels[id] ? 100 : w - 14;
-  return `<g transform="translate(${cx} ${cy})" text-anchor="middle" fill="#fff">
-    <rect x="${-size / 2}" y="-16" width="${size}" height="${plantable ? 44 : 30}" rx="6" fill="${color}"/>
-    <text y="4" font-size="15" font-weight="700">${name}</text>
-    ${plantable ? `<rect x="-43" y="13" width="48" height="6" rx="3" opacity=".35"/>
-      <rect data-bar="${id}" x="-43" y="13" width="0" height="6" rx="3"/>
-      <text data-pct="${id}" x="26" y="20" font-size="12"></text>` : ''}
-  </g>`;
-}
-
-function parcel(area) {
-  const { id, x, y, w, h, color, slope, label } = area;
-  const box = `x="${x}" y="${y}" width="${w}" height="${h}"`;
-  return `<g data-area="${id}" role="button" tabindex="0" aria-label="${label}" style="cursor:pointer">
-    <rect ${box} stroke="${color}" stroke-width="2" fill="${color}" fill-opacity="${slope ? .2 : .42}"/>
-    ${slope ? `<rect ${box} fill="url(#plan-${slope})"/>` : ''}
-    ${markings(area, 'plan-')}${caption(area)}
-  </g>`;
-}
-
-function site() {
-  return `<rect width="${width}" height="1150" fill="#f5f2e3" stroke="#8c937e" stroke-width="2"/>
-    <path d="M477 0V1150" stroke="#d4c5ad" stroke-width="28"/>
-    <text transform="translate(471 513) rotate(90)" font-size="19" letter-spacing="3">S 4725 RD</text>
-    <path d="M449 0V1150" stroke="#57946b" stroke-width="12" stroke-dasharray="4 2"/>
-    <path d="M478 269H318Q223 269 223 371V559Q223 621 151 621H59" fill="none" stroke="#59626a" stroke-width="15"/>
-    <path d="M449 246V293" stroke="#073753" stroke-width="15"/>
-    <path d="M449 0V1150" stroke="#1498cb" stroke-width="4"/>
-    <text x="290" y="252" font-size="15">Asphalt · sleeve →</text>
-    <rect x="24" y="589" width="59" height="39" fill="#e1d9c9" stroke="#625041" stroke-width="2"/>
-    <text x="31" y="614" font-size="15">House</text>
-    <path d="M241 52L253 18L265 52L253 44Z" fill="#1a4538"/>
-    <text x="246" y="71" font-weight="700">N</text>
-    <path d="M235 86V94H335V86" fill="none" stroke="#1a4538" stroke-width="3"/>
-    <text x="260" y="111" font-size="14">100 ft</text>`;
-}
-
-export function patchPlan(container, rows) {
+export function patchPlan(container, rows, group = areas) {
+  const snapshot = getSnapshot();
+  const key = JSON.stringify([rawGeometry(snapshot), group.map(item => item.id)]);
+  if (container.planKey !== key) {
+    const warning = container.querySelector('[data-warning]');
+    let shape;
+    try {
+      shape = geometry(snapshot);
+      warning.textContent = '';
+    } catch (error) {
+      shape = geometry(null);
+      warning.textContent = 'Using registry outlines. ' + error.message;
+    }
+    drawPlan(container, group, shape);
+    container.planKey = key;
+    container.resetPlan();
+  }
   for (const bar of container.querySelectorAll('[data-bar]')) {
-    const id = bar.dataset.bar;
-    const pct = progress(rows, id);
-    bar.setAttribute('width', 48 * (pct ?? 0) / 100);
-    container.querySelector(`[data-pct="${id}"]`).textContent = pct === null ? '—' : pct + '%';
+    const pct = progress(rows, bar.dataset.bar);
+    const width = -2 * Number(bar.getAttribute('x'));
+    bar.setAttribute('width', width * (pct ?? 0) / 100);
   }
 }
 
@@ -194,16 +206,18 @@ function zoomPlan(frame, paper) {
 
 export function mountView(container, ctx) {
   container.innerHTML = `<div class="field-line">
-      <b>12.18 ac · % planted</b>
+      <b>S 4725 Rd · North up</b>
       <button data-zoom=".75" aria-label="Zoom out">−</button><button data-zoom="1.4" aria-label="Zoom in">+</button>
     </div>
-    <div style="max-width:540px;margin:auto;overflow:auto;height:62vh;touch-action:none;border-radius:14px">
-      <svg viewBox="-5 -5 500 1160" style="width:100%;display:block;user-select:none" fill="#173f32"
-        aria-label="Approximate property blueprint, north up">${patterns('plan-')}${site()}${areas.map(parcel).join('')}</svg>
+    <p data-warning></p>
+    <div style="overflow:auto;max-height:72vh;touch-action:none;border-radius:14px;background:#11151c">
+      <svg style="width:100%;display:block;user-select:none;cursor:pointer;font-family:ui-monospace,monospace"
+        aria-label="Property blueprint, north up"></svg>
     </div>
-    <small>Pinch to zoom · drag to pan · blue line marks the layflat inside the flowerbed.</small>`;
+    <small>Pinch to zoom · drag to pan · bars show the share planted in each Sheets zone.</small>`;
   const svg = container.querySelector('svg');
   const zoom = zoomPlan(svg.parentElement, svg);
+  container.resetPlan = () => zoom(0);
   container.onclick = event => {
     const factor = event.target.dataset.zoom;
     if (factor) zoom(Number(factor));
@@ -211,9 +225,9 @@ export function mountView(container, ctx) {
     if (area) ctx.openArea(area.dataset.area);
   };
   svg.onkeydown = event => {
-    if (!['Enter', ' '].includes(event.key)) return;
+    if (!['Enter', ' '].includes(event.key) || !event.target.dataset.area) return;
     event.preventDefault();
     ctx.openArea(event.target.dataset.area);
   };
-  patchPlan(container, ctx.rows);
+  patchPlan(container, ctx.rows, ctx.group);
 }
