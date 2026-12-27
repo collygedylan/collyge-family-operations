@@ -103,7 +103,42 @@ function selectMenu(event) {
   }, select.selectedIndex, select.getAttribute('aria-label') || 'Choose an option');
 }
 
+const pasteTargets = [
+  'form[data-command="plan"] textarea[name="text"]',
+  'form[data-command="csv"] textarea[name="text"]',
+  '.brain-ui [data-ask] input[name="question"]'
+].join(',');
+
+function plainPaste(event) {
+  const field = event.target;
+  const data = event.clipboardData;
+  if (!event.cancelable || event.defaultPrevented || !data?.types.includes('text/html')) return;
+  if (event.currentTarget === field.ownerDocument && !field.matches?.(pasteTargets)) return;
+  const multiline = field.tagName === 'TEXTAREA';
+  if (!multiline && !(field.tagName === 'INPUT' && ['text', 'search', 'url', 'tel'].includes(field.type))) return;
+  if (field.readOnly || field.disabled || field.matches?.(':disabled')) return;
+  event.preventDefault();
+  let text = data.getData('text/plain');
+  if (!text) return;
+  const { selectionStart: start, selectionEnd: end, maxLength } = field;
+  text = multiline ? text.replace(/\r\n?/g, '\n') : text.replace(/[\r\n]+/g, ' ');
+  if (maxLength >= 0) {
+    const room = maxLength - field.value.length + end - start;
+    if (room <= 0) return;
+    text = text.slice(0, room).replace(/[\uD800-\uDBFF]$/, '');
+  }
+  if (!text) return;
+  field.setRangeText(text, start, end, 'end');
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+export function installPlainTextPasteGuard(target) {
+  target.addEventListener('paste', plainPaste);
+  return () => target.removeEventListener('paste', plainPaste);
+}
+
 export function wireCustomControls() {
+  installPlainTextPasteGuard(document);
   for (const type of ['mousedown', 'click', 'keydown']) document.addEventListener(type, selectMenu, true);
   const forget = document.querySelector('#credentials [data-forget]');
   const signOut = forget.onclick;

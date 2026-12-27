@@ -391,7 +391,7 @@ for (let i = 0; i < 10000; i++) {
 const average = (performance.now() - start) / 10000;
 assert(average < 8, 'Slow keypad input');
 const summary = `${checkViews()} modules | ${workspaces.length} workspaces | keypad logic mean ${average.toFixed(5)} ms`;
-await checkWorker();
+for (const verify of [checkWorker, (await import('./copy-release-status.mjs')).checkClipboard]) await verify();
 await withGlobals(checkUpdates, ['location', 'caches', 'fetch']);
 for (const p of agro.plants) assert.equal(resolveZone(resolveRoute('#map-zones/' + p.blockCode)?.zoneCode)?.areas[0], p.area, 'Missing registry code ' + p.blockCode);
 const elapsed = performance.now() - started;
