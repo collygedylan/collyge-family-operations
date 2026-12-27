@@ -23,16 +23,16 @@ const launch = [
   ['Cover the greenhouse and set berries', [
     'Re-skin the Gothic greenhouse with 6-mil poly. Commission the mist bench and check drainage.',
     'Compare kit receipts with costs before releasing the first nursery order.'
-  ], 'Target 500 starters. Tag 100 blueberries, 300 blackberries and 100 raspberries as planted.',
-    'Mark eligible mother plants. Reserve 275 of the blackberry spaces for purchased-only stock and 25 for eligible cultivars.',
+  ], 'Plant and tag delivered blueberries, blackberries and raspberries. Record actual counts toward the 875 starters.',
+    'Mark eligible mother plants. Separate purchase-only blackberries from cultivars approved for propagation.',
     ['Build the 4-ft blueberry berms and lay twin drip lines over 5″ pine bark.', 'Set trellis end braces. String blackberry wires at 24″, 42″ and 60″ and fit removable raspberry T-bars.']],
   ['Finish trellises and tag vines', 'Reconcile the nursery invoice and price the next Wood Shop batch from actual labor.',
-    ['Target 330 more starters. Tag 40 bunch grapes, 20 muscadines, 60 elderberries and 170 Juliet cherries.',
-      'Pot and tag 40 citrus under cover. Enter actual pickups and planting sessions separately.'],
+    ['Plant and tag delivered bunch grapes, muscadines, elderberries and Juliet cherries by row.',
+      'Pot and tag delivered citrus under cover. Enter actual pickups and planting sessions separately.'],
     'Label grape mother vines. Keep purchased muscadines separate from the winter cutting list.',
     ['Install 42″ and 66″ grape wires and a single 66″ muscadine wire.', 'Flush laterals. Check both drippers at each vine and the citrus pot stakes.']],
   ['Complete the starter planting', 'Fund entrance beds from available cash. Book the blower truck by bed length.',
-    ['Set 15 Celeste, 15 Chicago Hardy and 15 Brown Turkey figs. Reconcile the 875 starter target against actual counts.',
+    ['Plant and tag the 45 figs by cultivar. Reconcile the 875 starter target against actual counts.',
       'Stage landscape separately. Tag the 1,350 LF roadside bed, 260 LF house bed and 130 LF hub bed by tier.'],
     'Count surviving mother plants. Recalculate cutting and liner targets before taking material.',
     'Apply 4.5″ fig rings and test micro-sprayers. Blow 3″ dark bark on 27.LS-RD, 27.LS-HSE and 27.LS-HUB, then pin the drip lines.'],
@@ -44,7 +44,7 @@ const launch = [
   ['Count roots and repeat cuttings', 'Compare spring sales, nursery bills and propagation costs. Confirm the summer build budget.',
     'Reconcile missing or unreadable berry tags. Count field losses before ordering replacements.',
     ['Repeat blueberry, citrus and eligible blackberry cuttings only for remaining gaps. Count rooted trays separately.',
-      'Reserve eligible landscape divisions and cuttings for 106 shop and fence spaces. Label by destination.'],
+      'Reserve eligible landscape divisions and cuttings for the shop and fence beds. Label by destination.'],
     'Check berm moisture and cane ties. Repair pinched drip lines and keep the conifer lanes mowable.'],
   ['Tip-layer Jewel', 'Collect bids for the gate, 860 LF frontage run, solar opener and driveway lighting.',
     'Map gaps by row and tag the parent canes used for layering.',
@@ -75,22 +75,22 @@ const launch = [
 const expansion = [
   ['Fund the southeast expansion', 'Close winter kit orders. Confirm the southeast fence quote and supplier dates for 355 orchard trees.',
     'Mark the 28.OR orchard blocks and check 16-ft alleys against the exclusion boundary.',
-    'Sort the 904 propagated starts target into 798 production and 106 landscape spaces. Count live roots before reserving purchased fill-ins.',
+    'Count viable liners against the 904 propagated starts target. Check vacancies by cultivar before reserving patented fill-ins.',
     'Request utility marks before digging. Test orchard soil pH and check the sprayer supply.'],
   ['Finish the fence and start the orchard', ['Complete the southeast 660 LF fence extension.', 'Reserve 60 gal of matte-black stain. Check surface readiness and schedule application.'],
     ['Plant 140 apples and 70 pears in the southeast orchard. Tag cultivar and planting date.',
-      'Set 720 propagated starts in open spaces. Target 300 blueberries, 220 eligible blackberries and 200 raspberries.',
-      'Buy and tag the 50 remaining patented or purchase-only blackberries after counting occupied spaces.'],
+      'Plant out hardened blueberry, blackberry and raspberry starts only in confirmed openings. Track progress toward 904.',
+      'Buy and tag patented fill-ins only for remaining purchase-only spaces.'],
     'Release hardened liners by tray and cultivar. Keep failed liners out of the planted count.',
     'Apply 3.5″ hardwood orchard rings. Check blueberry berms, cane strips and trellis anchors before filling gaps.'],
   ['Complete 355 orchard spaces', 'Apply matte-black stain when the fence is ready. Reconcile actual gallons and labor.',
     ['Set 110 peaches and 35 mixed stone fruit to finish the orchard. Check all 355 tree tags.',
-      'Plant 58 propagated grapes and pot 20 propagated citrus. Fill 20 muscadine and 10 cherry spaces with purchased stock.'],
-    'Reconcile the 798 production starts and 80 purchased fill-ins. Recalculate replacements from actual survival.',
+      'Plant out rooted grape starts and pot propagated citrus where space allows. Check muscadine, elderberry and cherry gaps against purchase orders.'],
+    'Reconcile planted starts separately from purchased fill-ins. Hold excess liners in the nursery until a matching space opens.',
     'Check orchard micro-sprayers and bare graft gaps. Tie the new vines and restore mulch and drip coverage.'],
   ['Plant the shop and fence borders', 'Confirm roof scopes and sequence the white and black roof work around farm traffic.',
-    'Tag 27.LS-SHOP and 27.LS-FNC. Target 106 propagated landscape starts plus 136 purchased plants across the two beds.',
-    'Close the 904-start plan. Record rooted divisions separately from fixed purchases and flag remaining shortages.',
+    'Tag 27.LS-SHOP and 27.LS-FNC. Plant the shop and fence beds from confirmed landscape orders.',
+    'Reconcile the 904-start target against actual plant-outs. Record held liners, losses and purchases separately.',
     'Blow 3″ dark shredded bark across the 120 LF shop and 410 LF fence beds. Check surface drip.'],
   ['Open berry sales', 'Start the first commercial berry sales as fruit ripens. Log pounds, receipts and picking time.',
     'Mark picking lanes and audit cultivar tags against the harvest list.',
@@ -185,43 +185,33 @@ const rotation = [
 ];
 
 
-// Planned quantities only. An omitted count uses the complete block.
-// Within the grape block, spacing distinguishes bunch grapes from muscadines.
+// Each block enters the five-year budget once at full capacity, independent of starter quantities.
 const coverage = {
-  '2027-02': [['27.BR-BLU', 100], ['27.BR-BLK', 300], ['27.BR-RSP', 100]],
-  '2027-03': [['27.BR-GRP', 40, 8], ['27.BR-GRP', 20, 16], ['27.BR-ELD'], ['27.CH-Z2', 170], ['27.CIT-GH', 40]],
-  '2027-04': [['27.BR-FIG'], ['27.LS-RD'], ['27.LS-HSE'], ['27.LS-HUB']],
-  '2027-05': [['27.LS-DRV'], ['27.LS-GH']],
-  '2027-11': [['27.CT-NW1']],
-  '2028-02': [['28.OR-APL'], ['28.OR-PER'], ['27.BR-BLU', 300], ['27.BR-BLK', 270], ['27.BR-RSP', 200]],
-  '2028-03': [['28.OR-PCH'], ['28.OR-STN'], ['27.BR-GRP', 58, 8], ['27.BR-GRP', 20, 16], ['27.CH-Z2', 10], ['27.CIT-GH', 20]],
-  '2028-04': [['27.LS-SHOP'], ['27.LS-FNC']],
-  '2028-11': [['28.CT-NW2'], ['28.CT-SE1']],
-  '2029-04': [['27.LS-POOL']],
-  '2029-11': [['29.CT-SE2']],
-  '2030-11': [['30.CT-SE3']],
-  '2031-11': [['31.CT-SE4']]
+  '2027-02': ['27.BR-BLU', '27.BR-BLK', '27.BR-RSP'],
+  '2027-03': ['27.BR-GRP', '27.BR-ELD', '27.CH-Z2', '27.CIT-GH'],
+  '2027-04': ['27.BR-FIG', '27.LS-RD', '27.LS-HSE', '27.LS-HUB'],
+  '2027-05': ['27.LS-DRV', '27.LS-GH'],
+  '2027-11': ['27.CT-NW1'],
+  '2028-02': ['28.OR-APL', '28.OR-PER'],
+  '2028-03': ['28.OR-PCH', '28.OR-STN'],
+  '2028-04': ['27.LS-SHOP', '27.LS-FNC'],
+  '2028-11': ['28.CT-NW2', '28.CT-SE1'],
+  '2029-04': ['27.LS-POOL'],
+  '2029-11': ['29.CT-SE2'],
+  '2030-11': ['30.CT-SE3'],
+  '2031-11': ['31.CT-SE4']
 };
 
 function plannedMulch() {
-  const rows = listCanonicalFarmRows();
-  const { byBlock } = summarizeMulchByBlockAndPhase(rows);
+  const { byBlock } = summarizeMulchByBlockAndPhase(listCanonicalFarmRows());
   const orders = {};
-  for (const [month, batches] of Object.entries(coverage)) {
-    const order = {};
-    for (const [code, count, spacing] of batches) {
-      const match = rows.find(row => row.blockCode === code && (!spacing || row.inRowSpacingFt === spacing));
-      const block = byBlock[code];
-      if (block.ringCuFt !== block.stripCuFt) {
-        order['3.5′ rings'] = (order['3.5′ rings'] ?? 0) + block.ringCuFt;
-        order['3′ strips'] = (order['3′ strips'] ?? 0) + block.stripCuFt;
-        continue;
-      }
-      const wood = match.mulchWoodType;
-      const amount = count ? count * match.mulchVol.perPlantCuFt : block.maxGoalCuFt;
-      order[wood] = (order[wood] ?? 0) + amount;
-    }
-    orders[month] = order;
+  for (const [month, codes] of Object.entries(coverage)) {
+    const sum = field => codes.reduce((total, code) => total + byBlock[code][field], 0);
+    const options = sum('ringCuFt') !== sum('stripCuFt');
+    const items = options
+      ? [['3.5′ rings', sum('ringCuFt')], ['3′ strips', sum('stripCuFt')]]
+      : codes.map(code => [code, byBlock[code].maxGoalCuFt]);
+    orders[month] = { items, options, total: sum('maxGoalCuFt') };
   }
   return orders;
 }
@@ -235,7 +225,9 @@ function makeMonth(year, index, entry, orders) {
   });
   const staging = index === 9;
   const mulch = orders[staging ? year + '-11' : id];
-  return { id, name: months[index], title, groups, mulch, staging };
+  const prior = { '2028-02': '2027-02', '2028-03': '2027-03' }[id];
+  const fillCapacity = orders[prior]?.total;
+  return { id, name: months[index], title, groups, mulch, staging, fillCapacity };
 }
 
 function buildRoadmap() {

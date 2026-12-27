@@ -267,14 +267,13 @@ function volume(cubicFeet) {
   return format(cubicFeet) + ' cu ft / ' + format(cubicFeet / 27) + ' cu yd';
 }
 
-function mulchStrip({ mulch, staging }) {
+function mulchStrip({ mulch, staging, fillCapacity }) {
   if (!mulch) return '';
-  const entries = Object.entries(mulch);
-  const options = '3.5′ rings' in mulch;
-  const total = Object.values(mulch).reduce((sum, value) => sum + value, 0);
-  const caption = staging ? 'Stage November mulch once' : 'Mulch needed';
+  const { items, options, total } = mulch;
+  const caption = staging ? 'Stage November mulch once' : 'Mulch needed at full capacity';
+  const reference = fillCapacity ? `<div>Fill-in blocks already budgeted in 2027<b>${volume(fillCapacity)}</b></div>` : '';
   return `<div class="sf-mulch"><strong>🪵 ${caption} · ${options ? 'choose one' : volume(total)}</strong>
-    ${entries.map(([wood, amount]) => `<div>${wood}<b>${volume(amount)}</b></div>`).join('')}</div>`;
+    ${items.map(([label, amount]) => `<div>${label}<b>${volume(amount)}</b></div>`).join('')}${reference}</div>`;
 }
 
 function planGroup({ label, tasks }) {
@@ -325,7 +324,7 @@ function scheduleLayout() {
       <div class="sf-lead cfo-card">
         <div class="sf-rail">${years.map(y => `<button type="button" data-plan-year="${y}">${y}</button>`).join('')}</div>
         <strong data-progress aria-live="polite"></strong><progress aria-label="Yearly task progress"></progress>
-        <div data-note>Planning split for mulch · 875 starters, then 798 propagated production plants, 106 landscape starts and 80 purchased production fill-ins. Checkmarks leave field counts unchanged.</div>
+        <div data-note>Mulch covers each full block once. The 875 starters and 904 propagated starts have no assumed crop split. Checkmarks leave field counts unchanged.</div>
         <p role="status"></p>
       </div>
       <div data-months></div>
