@@ -6,7 +6,6 @@ import * as store from '../src/engine/store-shipping-engine.js';
 import * as tax from '../src/engine/finance-tax-engine.js';
 import { crc32 } from 'node:zlib';
 import * as shop from '../src/engine/woodshop-bom-engine.js';
-import { manualMatrix } from '../src/ui/qr-svg-generator.js';
 import { manualPdf, mountView as reader } from '../src/views/manual-reader-view.js';
 import * as inventory from '../src/engine/inventory-par-engine.js';
 import { conveyor, filterTasks, schedule, updateTask } from '../src/engine/planting-schedule-engine.js';
@@ -31,8 +30,9 @@ import { toggleWater, waterState } from '../src/views/irrigation-diagram-svg.js'
 import { mountView } from '../src/views/map-zones-view.js';
 import { patchDrawer } from '../src/views/map-zone-drawer.js';
 import { assignOwners, farmKey, listCanonicalFarmRows, resolveCanonicalFarmRow } from '../src/engine/canonical-farm-row.js';
-import { publishFarmRowEvaluation } from '../src/engine/publish-farm-evaluation.js';
+import { logPlantPickup, logPlantsPlanted } from '../src/engine/dynamic-cutting-engine.js';
 import { driveRows } from '../src/views/drive-av-view.js';
+import { publishFarmRowEvaluation } from '../src/engine/publish-farm-evaluation.js';
 import { nextField } from '../src/views/item-detail-keypad-sheet.js';
 import * as que from '../src/engine/que-lifecycle-engine.js';
 import * as tags from '../src/core/plant-tag-registry.js';
@@ -88,15 +88,12 @@ class TestStorage extends Map {
   getItem(key) { return this.get(key) ?? null; }
   removeItem(key) { this.delete(key); }
 }
-function testReceipt({ tables, rejectBatch }, { action, tab, rows, row: single, fileName, username }) {
+function testReceipt({ tables, rejectBatch }, { action, tab, rows, row: single, username }) {
   if (action === 'bootstrap') return { username, tables: structuredClone(tables) };
   if (action === 'seed_if_empty' && !tab) return Object.assign(tables, { Family_Users: accounts, App_Settings: blueprint().App_Settings });
   const localField = { Crop_Blocks: 'quantity', Containers_Supplies: 'par' }[tab];
   if (action === 'seed_if_empty') assert(!tables[tab].length && (!localField || rows.every(row => !(localField in row))), 'Invalid seed for ' + tab);
-  if (action === 'upload_photo') {
-    assert.equal(tab, ({ product: 'Woodshop_SKUs', 'FARM_SCHEDULE_F_2026-07-01_receipt': 'Finance_Ledger' })[fileName.slice(0, -4)] ?? fileName.slice(0, -4));
-    return { fileId: 'photo' };
-  }
+  if (action === 'upload_photo') return { fileId: 'photo' };
   if (rejectBatch && action === 'batch_upsert') return { written: 0 };
   for (const row of rows ?? [single]) {
     const current = tables[tab].find(item => tab === 'App_Settings' ? item.key === row.key : item.id === row.id);
@@ -109,13 +106,12 @@ function testReceipt({ tables, rejectBatch }, { action, tab, rows, row: single, 
 const fakeTransport = (server, login) => async (url, options) => {
   const target = new URL(url);
   assert(target.origin + target.pathname === login.url, 'Unexpected URL');
-  if (!options.method) {
-    assert(!options.body && !target.search.includes(login.passcode), 'Public credential leak');
-    return { ok: true, json: async () => ({ ok: true, query: target.searchParams.get('action') }) };
-  }
+  assert(!target.search.includes(login.passcode) && (options.method || !options.body), 'Public credential leak');
+  if (!options.method) return Response.json({ ok: true, query: target.searchParams.get('action') });
   const body = JSON.parse(options.body);
   assert.deepEqual([options.method, options.redirect, Object.entries(options.headers)], ['POST', 'follow', [['Content-Type', 'text/plain;charset=utf-8']]]);
   assert(body.username === normalizeUsername(login.username) && body.passcode === login.passcode, 'Incorrect login');
+  if (body.action === 'upload_photo') assert.equal(body.tab, ({ product: 'Woodshop_SKUs', 'FARM_SCHEDULE_F_2026-07-01_receipt': 'Finance_Ledger' })[body.fileName.slice(0, -4)] ?? body.fileName.slice(0, -4));
   server.actions.push(body.action);
   return Response.json({ ok: true, ...testReceipt(server, body) });
 };
@@ -196,6 +192,10 @@ async function checkInventory(tables) {
   for (const change of [['POT_1', 'on_hand_qty', 8], ['POT_1', 'min_par_qty', 5], ['POT_1', 'unit_cost_usd', '2.50'],
     ['POT_3', 'on_hand_qty', 4], [null, 'operating_balance_usd', 102], [null, 'minimum_cash_floor_usd', 100]]) inventory.saveField(...change);
   for (const [stage, qty] of [[2, 3], [3, 2]]) inventory.moveLiners('BLUE', stage, qty);
+  logPlantPickup('BLUE_DUKE', 20, { source: 'NURSERY' }, client);
+  const { progressPlan, mulchVol } = logPlantsPlanted('BLUE_DUKE', 5, {}, client);
+  assert.partialDeepStrictEqual({ ...progressPlan, cf: mulchVol.pickedUpCuFt.toFixed(1) }, { stagedRatio: '5/20', waitingToPlant: 15, goalPlantedPct: 5, cuttingsToHarvest: 88, linersToStick: 84, cf: '133.3' });
+  assert.partialDeepStrictEqual(logPlantsPlanted('BLUE_DUKE', 95, {}, client), { pickedUpQty: 100, plantedQty: 100, progressPlan: { isComplete100: true, cuttingsToHarvest: 0 } });
   const key = { itemCode: 'CT_NW1_MURRAY', blockCode: 'CT-NW1' };
   tables.Crop_Blocks.push({ ...key, id: 'sub1' }, { ...key, blockCode: '27.CT-NW1', id: 'sub2' });
   await client.syncNow();
@@ -229,7 +229,7 @@ async function checkWoodshop(tables) {
     const route = resolveRoute('#manual/' + sku);
     assert(route.public && route.sku === sku && await loadView(route) === reader, 'Public manual-reader route');
     assert(manualPdf(sku).startsWith('%PDF-1.4') && shop.designs[sku].steps.length >= 4);
-    assert.equal(crc32(Buffer.from(manualMatrix(sku).flat())), [2415323688, 1120902284, 3554007983, 2591246030, 2237089702][i], 'Version 5-L QR ' + sku);
+    assert.equal(crc32(Buffer.from((await import('../src/ui/qr-svg-generator.js')).manualMatrix(sku).flat())), [2415323688, 1120902284, 3554007983, 2591246030, 2237089702][i], 'Version 5-L QR ' + sku);
   }
   const input = { price: 100, lumber: 20, hardware: 5, carton: 2, minutes: 30, parcel: [24, 12, 6, 10] };
   assert.deepEqual(shop.unitMargin(input), { cogs: 2700, fee: 320, net: 6980, perHour: 13960, percent: 69.8 });
@@ -336,6 +336,8 @@ const beds = rows.filter(r => r.plantingType === 'LANDSCAPE');
 assert.deepEqual([rows.length, new Set(rows.map(farmKey)).size, rows.filter(r => r.plantingType === 'WOODSHOP').length, new Set(beds.map(r => r.name)).size], [139, 139, 5, 55]);
 assert.deepEqual([...new Map(beds.map(r => [r.blockCode, r.bedLengthFt])).values()].sort((a, b) => a - b), [120, 130, 200, 260, 270, 410, 860, 1350]);
 assert(rows.every(r => r.pickedUpQty === 0 && r.plantedQty === 0 && r.maxGoalQty === r.targetQty && typeof r.canPropagate === 'boolean'), 'Fresh goals and actual counts');
+const { byPhase } = (await import('../src/core/mulch-calculator-engine.js')).summarizeMulchByBlockAndPhase(rows);
+assert.deepEqual(['ringCuFt', 'stripCuFt'].map(k => Math.round(byPhase['PRODUCTION:0'][k] + byPhase['PRODUCTION:1'][k])), [9897, 11573]);
 const chores = ['MOWING', 'WEEDING', 'FERTILIZER'].map(type => ({ type, scope: 'BLOCK', targetKey: '28.OR-APL', minutes: 140, amountUsd: 140 }));
 const ledger = (await import('../src/engine/plant-profitability-engine.js')).profitability(rows.map(r => ({ ...r, plantedQty: r.targetQty })), [], chores);
 assert.partialDeepStrictEqual(ledger.find(r => r.itemCode === 'APPLE_GALA'), { mowingMin: 20, weedingMin: 20, totalMaterialCost: 20, costPerPlant: 1.6, profitPerLaborHour: -48 });
@@ -354,12 +356,10 @@ assert(water.length === 12 && water.every((row, i) => row.schedule.startsWith('S
 assert(stock.length === 8 && stock.every(r => r.quantity == null && r.par === (r.id === 'POT_20' ? 60 : null)), 'Initial stock / par');
 assert.deepEqual([Object.keys(rest).length, rest.Zones.length, rest.Woodshop_SKUs.length, rest.Finance_Ledger.length], [8, 8, 5, 0], 'Blueprint tables');
 const localMs = await withGlobals(checkClient, ['localStorage', 'fetch']);
-assert.equal(workspaces.length, contracts.length, 'Shared workspace count');
-await Promise.all(contracts.map(async ([id, file, title], index) => {
-  const route = resolveRoute('#' + id);
-  assert(route === workspaces[index] && route.id === id && route.title === title && !route.public, 'Invalid workspace ' + id);
-  checkLoader(route, file);
-  assert(await loadView(route), 'Missing workspace ' + id);
+assert.deepEqual(workspaces.map(r => [r.id, r.title, Boolean(r.public)]), contracts.map(([id, , title]) => [id, title, false]));
+await Promise.all(workspaces.map(async (route, i) => {
+  checkLoader(route, contracts[i][1]);
+  assert(resolveRoute('#' + route.id) === route && await loadView(route), 'Invalid workspace ' + route.id);
 }));
 const [manual, storefront, tree] = ['#manual/A-01', '#shop', '#agronomy/TREES_N'].map(hash => resolveRoute(hash));
 assert(manual?.public && manual.sku === 'A-01' && storefront?.public, 'Invalid public routes');

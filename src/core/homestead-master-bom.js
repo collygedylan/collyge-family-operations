@@ -8,6 +8,8 @@ export const systems = {
   SOLAR_LIGHTING: ['Solar & Lights', '11 panels · 5 micro-stations', '2,000 W lighting array plus the 50 W gate panel. Six 12.8V batteries store 7.68 kWh nominal.'],
   YARD_IRRIGATION: ['Yard Irrigation', '46 core heads · 58 with Dad’s', 'Well House · 10–12 GPM. Run sequential zones with four rotors each. Quantities include the optional 472648 extension.'],
   WHITE_BLACK_EXTERIORS: ['White/Black Roofs', 'Six buildings & greenhouse', 'Quote each exterior package against field measurements. Greenhouse film is separate.'],
+  TRELLIS_SYSTEM: ['Trellis system', 'Stage 1 · Brambles and vines', 'Use the crop card for wire heights, cross-arms and training layout.'],
+  FIELD_POLY_AND_MULCH_GEAR: ['Field poly & mulch gear', 'Stages 1–2 · Production and beds', 'Conifer tubing is per 800-tree wave. Price field gear and landscape service separately.'],
   TAG_PRINTING: ['Plant tag printing', 'Stage 0–1 · Home nursery', 'Choose thermal transfer with full resin or laser-rated polyester. Test one strip at actual size before printing a batch.'],
   HOLIDAYS: ['All-8-Holidays', 'Eight holiday sets', '1,520 LF frontage · 196 posts · 49 stations at every fourth post · 24 ft gate · 430 LF drive.']
 };
@@ -91,6 +93,24 @@ export const items = Object.freeze([
   ]),
   ...section('TAG_PRINTING', 1, [
     ['tag-plates', '2″ × 4″ stamped aluminum row-head plates', 150, 'plates', 'With stainless steel wire']
+  ]),
+  ...section('TRELLIS_SYSTEM', 1, [
+    ['trellis-wire', '12.5-ga high-tensile wire', 3, 'rolls', '4,000 ft per roll · 12,000 ft total'],
+    ['trellis-steel', '7-ft steel T-posts', 204, 'posts', 'Line supports'],
+    ['trellis-brace', 'PT end and H-brace posts', 116, 'posts', '4″–5″ diameter × 8 ft'],
+    ['trellis-strainers', 'Wire strainers', 68, 'strainers', 'High-tensile wire tensioning'],
+    ['trellis-arms', 'Raspberry T-bar cross-arms', 45, 'arms', '24″ cross-arms for removable catch wires']
+  ]),
+  ...section('FIELD_POLY_AND_MULCH_GEAR', 1, [
+    ['field-poly', 'Non-conifer ½″ poly and inline drip', 15750, 'LF', 'Use solid poly or 17 mm PC inline drip per card'],
+    ['wave-poly', 'Conifer ½″ solid poly', 4800, 'LF/wave', '800 trees × 6 ft per wave'],
+    ['field-filter', '120-mesh filters and 25/30 PSI regulators', 1, 'package', 'Confirm quantities and pressure by active irrigation zone'],
+    ['field-sprayers', 'Low-angle micro-sprayer stakes', 400, 'stakes', '10–12 GPH for figs and orchard trees'],
+    ['row-mulcher', 'Tow-behind side-discharge row mulcher', 1, 'machine', 'One-person operation · Millcreek 3104/3204 class']
+  ]),
+  ...section('FIELD_POLY_AND_MULCH_GEAR', 2, [
+    ['bed-drip', 'Landscape drip', 5400, 'LF', '17 mm PC inline drip on top of mulch'],
+    ['bed-blower', 'Landscape mulch blower truck service', 161, 'cu yd', 'Dark shredded bark · 3″ across all eight beds']
   ]),
   ...holidayDecor
 ]);

@@ -1,3 +1,5 @@
+import { computePlantProgressAndCuttings, lotProgress, readPlantProgress } from './dynamic-cutting-engine.js';
+import { computeCardMulchVolume } from '../core/mulch-calculator-engine.js';
 import { accounts, requireCapability, requireManager } from '../core/family-auth.js';
 import { areas } from '../core/zone-code-registry.js';
 import { blockCodeOf, ownerResolver, readFarmSetting } from '../core/block-owner-resolver.js';
@@ -115,7 +117,7 @@ function lotEvaluation(evals, lotCode, count) {
   return evaluation;
 }
 
-function groupRows(group, tables) {
+function groupRows(group, tables, progress) {
   const { plant, crops, sku, lots } = group;
   const sharedId = plant?.area.blockId ?? (plant?.counterId !== plant?.id ? plant.counterId : null);
   const counter = sharedId && tables.Crop_Blocks?.find(row => row.id === sharedId && !individual(identity(row)));
@@ -144,6 +146,10 @@ function groupRows(group, tables) {
     row.targetQty = Math.max(0, remaining ?? 0);
     remaining = 0;
   }
+  const saved = plant?.blockCode === group.blockCode && progress[group.itemCode];
+  if (saved) {
+    for (const row of rows) row.progress = rows.length === 1 ? saved : lotProgress(saved, row.key.lotCode);
+  }
   return rows;
 }
 
@@ -154,9 +160,10 @@ function quantities(row, orders) {
   const field = live.status?.includes('[Field:') ? counts(live).at(-1) : undefined;
   const planted = sku ? live.on_hand_finished_qty ?? live.plantedQty ?? onHand
     : field ?? evaluation.plantedQty ?? live.plantedQty ?? live.planted_qty ?? recorded?.plantedQty ?? recorded?.qty ?? 0;
-  const plantedQty = Number(planted);
+  const plantedQty = Math.max(Number(planted), row.progress?.plantedQty ?? 0);
   const pickup = logs.find(log => log.type === 'pickup');
-  const pickedUpQty = Number(evaluation.pickedUpQty ?? live.pickedUpQty ?? live.picked_up_qty ?? pickup?.pickedUpQty ?? pickup?.qty ?? 0);
+  const priorPickup = Number(evaluation.pickedUpQty ?? live.pickedUpQty ?? live.picked_up_qty ?? pickup?.pickedUpQty ?? pickup?.qty ?? 0);
+  const pickedUpQty = sku ? priorPickup : Math.max(priorPickup, row.progress?.pickedUpQty ?? 0, plantedQty);
   const stand = evaluation.standQty ?? live.standQty ?? live.standReservedQty ?? harvestCounts(live)[2];
   const standReservedQty = Number(stand) + orders;
   const reservedQty = Number(evaluation.reservedQty ?? live.reservedQty ?? live.reserved_qty ?? standReservedQty);
@@ -221,7 +228,8 @@ function planning({ plant, sku, live }) {
   const plantingType = plant?.plantingType ?? (sku ? 'WOODSHOP' : 'PRODUCTION');
   const source = plant ?? live;
   return {
-    ...fieldSpecs(source), plantingType, category: plantingType, cropGroup: source.cropGroup ?? (sku ? 'Wood Shop' : live.crop),
+    ...fieldSpecs(source), bedGoalQty: plant?.mulchMode === 'bed' ? plant.area.quantity : 0,
+    plantingType, category: plantingType, cropGroup: source.cropGroup ?? (sku ? 'Wood Shop' : live.crop),
     phaseStage: source.phaseStage ?? 0, phaseLabel: source.phaseLabel ?? (sku ? 'Wood Shop' : ''),
     plantingMonth: source.plantingMonth ?? 'N/A', harvestWindow: source.harvestWindow ?? 'N/A',
     harvestMonths: source.harvestMonths ?? [], staggerWave: source.staggerWave ?? null,
@@ -233,17 +241,19 @@ function planning({ plant, sku, live }) {
 function hydrate(row, context) {
   const { key, plant, live, evaluation, shared, sources, targetQty } = row;
   const metrics = quantities(row, context.orders.get(farmKey(key)) ?? 0);
+  const plan = { ...planning(row), ...metrics, maxGoalQty: targetQty };
   const photos = evidence(row, metrics.readyMatchQty, context.now);
   const evalOwner = context.owner(key.itemCode, key.blockCode);
   const completedLock = effectiveLock(evaluation.completedLock ?? live.completedLock, metrics.readyMatchQty, photos);
   return {
-    ...metrics, ...soil(row), targetQty, maxGoalQty: targetQty, name: plant?.name ?? live.name ?? live.crop ?? key.itemCode,
-    ...planning(row),
+    ...plan, ...soil(row), targetQty, name: plant?.name ?? live.name ?? live.crop ?? key.itemCode,
+    progressPlan: computePlantProgressAndCuttings(plan), mulchVol: computeCardMulchVolume(plan),
     spec: evaluation.spec ?? live.spec ?? '', avNote: evaluation.avNote ?? live.avNote ?? '',
     photos, freshnessExpired: !photos.some(p => !p.freshnessExpired), evalOwner, ownerUsername: evalOwner.ownerUsername,
     completedLock, status: completedLock.locked ? '✅ COMPLETED' : 'OPEN',
     cropIds: [...new Set(sources.map(crop => crop.id).filter(Boolean))],
-    sharedId: shared?.id, plantedOn: row.logs.find(log => log.type === 'plant')?.date ?? live.planted_on ?? null
+    sharedId: shared?.id,
+    plantedOn: row.logs.find(log => log.type === 'plant')?.date ?? live.planted_on ?? row.progress?.plantLogs[0]?.date ?? null
   };
 }
 
@@ -283,7 +293,8 @@ function reconcileCounters(rows, tables) {
 
 export function listCanonicalFarmRows(state, filter = {}) {
   const tables = state?.tables ?? state ?? {};
-  const rows = collect(tables).flatMap(group => groupRows(group, tables));
+  const progress = readPlantProgress(tables);
+  const rows = collect(tables).flatMap(group => groupRows(group, tables, progress));
   const orders = orderCounts(tables, rows.map(row => row.key));
   const context = { owner: ownerResolver(tables), now: Date.now(), orders };
   const all = rows.map(row => hydrate(row, context));

@@ -1,5 +1,7 @@
+import { logPlantPickup, logPlantsPlanted } from '../engine/dynamic-cutting-engine.js';
+import { state } from './state.js';
 import { containers, harvestEstimate, readPlantTags, tagStatuses, tagTier } from './plant-tag-registry.js';
-import { today } from '../engine/agronomy-lifecycle-engine.js';
+import { plantGuide, today } from '../engine/agronomy-lifecycle-engine.js';
 
 export const rejectedWoods = [
   'Black Walnut — juglone toxicity',
@@ -8,35 +10,78 @@ export const rejectedWoods = [
   'Fresh Green Cedar on Young Liners'
 ];
 
-function profile(wood, depthIn, guide, spacingFt, mode = 'strip', gapIn = 0) {
-  return { wood, depthIn, guide, spacingFt, mode, gapIn };
+const isTree = row => row.staggerWave === 'CONIFER' || /^(2[7-9]|3[01])\.CT-/.test(row.blockCode);
+const ringDiameter = row => row.mulchMode === 'pot' ? 20 / 12 : row.mulchRingDiamFt;
+const discArea = width => Math.PI * (width / 2) ** 2;
+
+export function mulchProfile(blockCode, row = plantGuide(blockCode)[0]) {
+  if (!row?.mulchDepthIn) return null;
+  const mode = ['ring', 'pot'].includes(row.mulchMode) ? 'ring' : 'strip';
+  let guide = 'Keep mulch clear of stems and crowns. Pin inline drip on top.';
+  if (isTree(row)) guide = 'Compare a 3′ strip with individual 3.5′ rings.';
+  if (blockCode === '27.BR-BLU') guide = 'Acidic mulch pH 4.0–4.5. NEVER use hardwood mulch on blueberries.';
+  if (mode === 'ring' && !isTree(row)) guide = 'Keep mulch clear of the trunk flare and graft.';
+  return { wood: row.mulchWoodType, depthIn: row.mulchDepthIn, guide, spacingFt: row.inRowSpacingFt,
+    mode, gapIn: row.trunkGapIn, widthFt: row.mulchStripWidthFt || 3, diameterFt: ringDiameter(row) || 3.5 };
 }
 
-export function mulchProfile(blockCode) {
-  if (blockCode === '27.BR-BLU') {
-    return profile('100% Pine Bark Fines + Mini-Nuggets', 4,
-      '4″–6″ deep · Acidic mulch pH 4.0–4.5. NEVER use hardwood mulch on blueberries.', 5);
+function plantArea(row) {
+  if (row.mulchMode === 'bed') {
+    // Each bed is shared. Use its full catalog population even when viewing a single cultivar.
+    const total = row.bedGoalQty ?? plantGuide(row.blockCode).reduce((n, card) => n + card.maxGoalQty, 0);
+    return row.bedLengthFt * row.bedWidthFt / (total || row.maxGoalQty || 1);
   }
-  if (blockCode.startsWith('28.OR-') || blockCode === '27.CH-Z2') {
-    return profile('Coarse Arborist Hardwood Wood Chips', 3,
-      'Oak, Hickory, Maple or Ash · 3″–4″ deep. Leave a bare 3″–4″ ring off the trunk flare and graft.',
-      blockCode === '27.CH-Z2' ? 6 : 15, 'ring', 3);
+  if (['ring', 'pot'].includes(row.mulchMode) || isTree(row)) return discArea(ringDiameter(row));
+  return row.mulchStripWidthFt * row.inRowSpacingFt;
+}
+
+function volumePairs(feet) {
+  const result = {};
+  for (const [key, volume] of Object.entries(feet)) {
+    result[key + 'CuFt'] = volume;
+    result[key + 'CuYd'] = volume / 27;
   }
-  const spacing = { '27.BR-BLK': 4, '27.BR-RSP': 3, '27.BR-GRP': 8, '27.BR-ELD': 6, '27.BR-FIG': 10 };
-  if (Object.hasOwn(spacing, blockCode)) {
-    return profile('Coarse Arborist Hardwood Chips or Aged Pine Bark', blockCode === '27.BR-FIG' ? 4 : 3,
-      'Mulch first, then pin drip tubing on top.', spacing[blockCode]);
+  return result;
+}
+
+const perPlant = row => row.mulchDepthIn ? plantArea(row) * row.mulchDepthIn / 12 : 0;
+
+function cardFeet(row, ring) {
+  const strip = isTree(row) ? row.mulchStripWidthFt * row.inRowSpacingFt * row.mulchDepthIn / 12 : ring;
+  const picked = row.pickedUpQty ?? 0;
+  const waiting = Math.max(0, picked - (row.plantedQty ?? 0));
+  const goal = row.maxGoalQty ?? 0;
+  return {
+    pickedUp: picked * ring, waiting: waiting * ring, maxGoal: goal * ring,
+    ring: goal * ring, strip: goal * strip, pickedUpRing: picked * ring, pickedUpStrip: picked * strip,
+    waitingRing: waiting * ring, waitingStrip: waiting * strip
+  };
+}
+
+export function computeCardMulchVolume(row) {
+  const perPlantCuFt = perPlant(row);
+  return { perPlantCuFt, ...volumePairs(cardFeet(row, perPlantCuFt)) };
+}
+
+function accumulate(groups, key, feet) {
+  const totals = groups[key] ??= {};
+  for (const [name, amount] of Object.entries(feet)) totals[name] = (totals[name] ?? 0) + amount;
+}
+
+function volumes(groups) {
+  return Object.fromEntries(Object.entries(groups).map(([key, feet]) => [key, volumePairs(feet)]));
+}
+
+export function summarizeMulchByBlockAndPhase(rows) {
+  const blocks = Object.create(null);
+  const phases = Object.create(null);
+  for (const row of rows) {
+    if (row.plantingType === 'WOODSHOP') continue;
+    const feet = cardFeet(row, perPlant(row));
+    accumulate(blocks, row.blockCode, feet);
+    accumulate(phases, row.plantingType + ':' + row.phaseStage, feet);
   }
-  if (/^(2[7-9]|3[01])\.CT-/.test(blockCode)) {
-    return profile('Pine Bark or Mixed Arborist Chips', 3, 'Compare a 3′ strip with individual 3.5′ rings.', 6);
-  }
-  if (blockCode.startsWith('27.LS-')) {
-    return profile('Double-Shredded Dark Pine/Hardwood Bark', 3, 'Keep mulch off stems and crowns.', 3, 'ring');
-  }
-  if (blockCode === '27.CIT-GH') {
-    return profile('Container citrus · no field mulch specified', 0, 'Keep the graft and trunk clear in handled pots.', 0);
-  }
-  return null;
+  return { byBlock: volumes(blocks), byPhase: volumes(phases) };
 }
 
 function measure(value, label, zero = false) {
@@ -68,7 +113,7 @@ export function calculateMulch({ count, mode, spacingFt, widthFt = 3, diameterFt
   } else if (mode === 'ring') {
     const diameter = measure(diameterFt, 'ring diameter');
     if (gap * 2 >= diameter) throw Error('Bare gap must fit inside the ring.');
-    area = Math.PI * (diameter / 2) ** 2;
+    area = discArea(diameter);
   } else throw Error('Choose strip or ring.');
   return mulchEstimate(plants * (area - Math.PI * gap ** 2), depthIn, pricePerYard);
 }
@@ -85,7 +130,7 @@ const panelCss = `
 .plant-panel .pair { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .plant-panel :is(input,select,label,button) { min-width:0; width:100%; }
 .plant-panel :is(output,p,li) { font-size:13px; line-height:1.5; }
-.plant-panel output { display:block; color:#ffdda4; }
+.plant-panel output { white-space:pre-line; display:block; color:#ffdda4; }
 .plant-panel .record { margin-top:8px; border-top:1px solid #50323a; padding-top:9px; }
 .plant-panel .record summary { font-size:13px; overflow-wrap:anywhere; }
 .plant-panel .record p { white-space:pre-wrap; overflow-wrap:anywhere; }
@@ -216,15 +261,17 @@ function renderTags(panel, message = '') {
   if (message) host.parentElement.scrollIntoView({ block: 'start' });
 }
 
-function updateMulch(form) {
+function updateMulch(form, bedArea) {
   const input = Object.fromEntries(new FormData(form));
   const output = form.querySelector('output');
-  form.querySelector('[data-strip]').hidden = input.mode !== 'strip';
-  form.querySelector('[data-ring]').hidden = input.mode !== 'ring';
+  if (!bedArea) {
+    form.querySelector('[data-strip]').hidden = input.mode !== 'strip';
+    form.querySelector('[data-ring]').hidden = input.mode !== 'ring';
+  }
   try {
-    const result = calculateMulch(input);
+    const result = bedArea ? mulchEstimate(bedArea, input.depthIn, input.pricePerYard) : calculateMulch(input);
     const cost = result.bulkCost.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
-    output.textContent = result.cubicYards.toFixed(1) + ' cu yd · ' + result.tandemLoads + ' tandem (15 yd³) or '
+    output.textContent = (result.cubicYards * 27).toFixed(1) + ' cu ft / ' + result.cubicYards.toFixed(1) + ' cu yd · ' + result.tandemLoads + ' tandem (15 yd³) or '
       + result.semiLoads + ' walking-floor semi (80 yd³) · ' + cost;
   } catch (error) {
     output.textContent = error.message;
@@ -233,16 +280,19 @@ function updateMulch(form) {
 
 function mulchForm(profile, row) {
   const form = document.createElement('form');
-  form.innerHTML = `<div class="pair">${field('Plant count', 'count', Number(row.targetQty), '1')}${field('Depth (in)', 'depthIn', profile.depthIn)}
+  const bedArea = row.bedLengthFt * row.bedWidthFt;
+  const dimensions = bedArea ? `<p>Full shared bed · ${row.bedLengthFt} × ${row.bedWidthFt} ft</p>` :
+    `<div class="pair">${field('Plant count', 'count', Number(row.targetQty), '1')}
     <label>Coverage<select name="mode"><option value="strip">Continuous strip</option><option value="ring">Individual rings</option></select></label>
     ${field('Bare gap (in)', 'gapIn', profile.gapIn)}</div>
-    <div data-strip><div class="pair">${field('Strip width (ft)', 'widthFt', 3)}${field('In-row spacing (ft)', 'spacingFt', profile.spacingFt)}</div></div>
-    <div data-ring>${field('Ring diameter (ft)', 'diameterFt', 3.5)}</div>
+    <div data-strip><div class="pair">${field('Strip width (ft)', 'widthFt', profile.widthFt)}${field('In-row spacing (ft)', 'spacingFt', profile.spacingFt)}</div></div>
+    <div data-ring>${field('Ring diameter (ft)', 'diameterFt', profile.diameterFt, 'any')}</div>`;
+  form.innerHTML = `${dimensions}${field('Depth (in)', 'depthIn', profile.depthIn)}
     ${field('Bulk price per cu yd ($)', 'pricePerYard', 0)}<output aria-live="polite"></output>`;
-  form.elements.mode.value = profile.mode;
-  form.oninput = () => updateMulch(form);
+  if (!bedArea) form.elements.mode.value = profile.mode;
+  form.oninput = () => updateMulch(form, bedArea);
   form.onsubmit = event => event.preventDefault();
-  updateMulch(form);
+  updateMulch(form, bedArea);
   return form;
 }
 
@@ -255,16 +305,76 @@ export function focusPlantTag(dialog, tagId) {
   target.scrollIntoView({ block: 'center' });
 }
 
+function nextStep(plan) {
+  if (plan.isComplete100) return '✅ 100% MAX PRODUCTION COMPLETE';
+  if (!plan.remainingForMax) return 'All plants on site · Finish planting';
+  if (plan.buyBalance) return `Buy ${plan.buyBalance} more to reach the goal.`;
+  return `Harvest ${plan.cuttingsToHarvest} cuttings · Stick ${plan.linersToStick} liners · ${plan.cuttingsPerMother} cuttings per mother`;
+}
+
+function mulchText(vol, name) {
+  return vol[name + 'CuFt'].toFixed(1) + ' cu ft / ' + vol[name + 'CuYd'].toFixed(2) + ' cu yd';
+}
+
+function renderProgress(output, row) {
+  const { progressPlan: plan, mulchVol: vol } = row;
+  const lines = [
+    `${row.plantedQty} / ${row.pickedUpQty} Planted (${plan.stagedPct}%) · ${plan.waitingToPlant} waiting in pots`,
+    `${plan.goalRatio} Max Production Goal · ${plan.goalPlantedPct}%`, nextStep(plan),
+    `Gross mulch${isTree(row) ? ' · Rings' : ''} · ${vol.perPlantCuFt.toFixed(2)} cu ft per plant`,
+    'Picked up · ' + mulchText(vol, 'pickedUp'), 'Waiting · ' + mulchText(vol, 'waiting'),
+    'Full goal · ' + mulchText(vol, 'maxGoal')
+  ];
+  if (row.mulchMode === 'bed') lines.push('Share of bed by cultivar goal.');
+  if (isTree(row)) lines.push('Strips · Picked up · ' + mulchText(vol, 'pickedUpStrip'),
+    'Waiting · ' + mulchText(vol, 'waitingStrip'), 'Full goal · ' + mulchText(vol, 'strip'));
+  output.textContent = lines.join('\n');
+}
+
+function progressForm(host, row, editable) {
+  const output = host.querySelector('output');
+  renderProgress(output, row);
+  if (!editable || row.completedLock.locked) return;
+  const owner = state.username;
+  const form = document.createElement('form');
+  form.innerHTML = `<div class="pair">${field('Plants to add', 'delta', '', '1')}
+    <label>Date<input type="date" name="date" value="${today()}" required></label></div>
+    ${choices('Pickup source', 'source', ['NURSERY', 'PROPAGATED'])}
+    <label>Notes<input name="notes" maxlength="180"></label>
+    <div class="pair"><button type="submit" value="pickup">+ Picked up</button>
+    <button type="submit" value="plant">+ Planted</button></div><div role="alert"></div>`;
+  form.onsubmit = event => {
+    event.preventDefault();
+    const message = form.querySelector('[role=alert]');
+    try {
+      if (owner !== state.username) throw Error('Session changed. Reopen the plant card.');
+      const { delta, ...meta } = Object.fromEntries(new FormData(form));
+      const record = event.submitter?.value === 'plant' ? logPlantsPlanted : logPlantPickup;
+      const updated = record(row.itemCode, delta, { ...meta, lotCode: row.lotCode });
+      renderProgress(output, updated);
+      form.elements.delta.value = '';
+      form.elements.notes.value = '';
+      message.textContent = 'Recorded. Sync before switching devices.';
+    } catch (error) {
+      message.textContent = error.message;
+    }
+  };
+  host.append(form);
+}
+
 export function mountPlantPanel(root, row, editable, save) {
-  const profile = mulchProfile(row.blockCode);
+  const profile = mulchProfile(row.blockCode, row);
   root.hidden = !profile;
   if (!profile) return;
   root.innerHTML = `<style>${panelCss}</style>
+    <details name="plant-tools" data-progress><summary>Picked up, planted &amp; max goal</summary><output aria-live="polite"></output></details>
     <details name="plant-tools"><summary>🏷️ Plant Tag Intake &amp; Individual Plants</summary><div data-tags></div></details>
-    <details name="plant-tools"><summary>Mulch calculator</summary><p><b>${profile.wood}</b></p><p>${profile.guide}</p>
+    <details name="plant-tools"><summary>Mulch calculator</summary><p><b data-wood></b></p><p>${profile.guide}</p>
       <div data-estimate></div><p><b>Rejected woods · Do not use</b></p>
       <ul>${rejectedWoods.map(item => '<li>' + item + '</li>').join('')}</ul></details>`;
-  if (profile.depthIn) root.querySelector('[data-estimate]').append(mulchForm(profile, row));
+  progressForm(root.querySelector('[data-progress]'), row, editable);
+  root.querySelector('[data-wood]').textContent = profile.wood;
+  root.querySelector('[data-estimate]').append(mulchForm(profile, row));
   const host = root.querySelector('[data-tags]');
   host.parentElement.hidden = row.plantingType !== 'PRODUCTION';
   if (host.parentElement.hidden) return;
