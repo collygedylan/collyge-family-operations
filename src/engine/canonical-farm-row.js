@@ -105,6 +105,16 @@ function collect(tables) {
   return [...groups.values()];
 }
 
+function lotEvaluation(evals, lotCode, count) {
+  const lot = evals.get(lotCode);
+  const evaluation = { ...evals.get(''), ...lot };
+  if (count === 1) return evaluation;
+  for (const field of ['plantedQty', 'pickedUpQty']) {
+    if (lot?.[field] == null) delete evaluation[field];
+  }
+  return evaluation;
+}
+
 function groupRows(group, tables) {
   const { plant, crops, sku, lots } = group;
   const sharedId = plant?.area.blockId ?? (plant?.counterId !== plant?.id ? plant.counterId : null);
@@ -115,17 +125,16 @@ function groupRows(group, tables) {
     const belongs = row => identity(row).lotCode === lotCode || (keys.length === 1 && !identity(row).lotCode);
     const sources = crops.filter(belongs);
     const logs = group.logs.filter(belongs).sort((a, b) => String(b.date).localeCompare(String(a.date)));
-    const evaluation = { ...group.evals.get(''), ...group.evals.get(lotCode) };
-    if (keys.length > 1 && group.evals.get(lotCode)?.plantedQty == null) delete evaluation.plantedQty;
+    const evaluation = lotEvaluation(group.evals, lotCode, keys.length);
     const live = Object.assign({}, sku, ...sources);
     const key = { itemCode: group.itemCode, blockCode: group.blockCode, lotCode };
     return { key, plant, sku, logs, sources, shared, live, evaluation };
   });
   // A catalog plan belongs to the pair once. Explicit lot targets take their share first.
-  const planned = plant?.qty ?? sku?.targetQty ?? sku?.target_qty;
+  const planned = plant?.maxGoalQty ?? sku?.maxGoalQty ?? sku?.targetQty ?? sku?.target_qty;
   let remaining = planned;
   for (const row of rows) {
-    const qty = row.live.targetQty ?? row.live.target_qty ?? row.evaluation.targetQty ?? row.live.quantity;
+    const qty = row.live.maxGoalQty ?? row.live.targetQty ?? row.live.target_qty ?? row.evaluation.targetQty ?? row.live.quantity;
     row.targetQty = qty == null ? null : Math.min(Number(qty), remaining ?? Infinity);
     if (remaining != null) remaining -= row.targetQty ?? 0;
   }
@@ -146,6 +155,8 @@ function quantities(row, orders) {
   const planted = sku ? live.on_hand_finished_qty ?? live.plantedQty ?? onHand
     : field ?? evaluation.plantedQty ?? live.plantedQty ?? live.planted_qty ?? recorded?.plantedQty ?? recorded?.qty ?? 0;
   const plantedQty = Number(planted);
+  const pickup = logs.find(log => log.type === 'pickup');
+  const pickedUpQty = Number(evaluation.pickedUpQty ?? live.pickedUpQty ?? live.picked_up_qty ?? pickup?.pickedUpQty ?? pickup?.qty ?? 0);
   const stand = evaluation.standQty ?? live.standQty ?? live.standReservedQty ?? harvestCounts(live)[2];
   const standReservedQty = Number(stand) + orders;
   const reservedQty = Number(evaluation.reservedQty ?? live.reservedQty ?? live.reserved_qty ?? standReservedQty);
@@ -153,7 +164,7 @@ function quantities(row, orders) {
   const estimated = Math.round((matchPct / 100) * plantedQty);
   const packed = evaluation.plantedQty === plantedQty ? evaluation.readyAfterPacking : null;
   const readyMatchQty = packed ?? estimated;
-  return { ...key, plantedQty, standReservedQty, reservedQty, availableQty: plantedQty - reservedQty, matchPct, readyMatchQty };
+  return { ...key, pickedUpQty, plantedQty, standReservedQty, reservedQty, availableQty: plantedQty - reservedQty, matchPct, readyMatchQty };
 }
 
 function soil(row) {
@@ -192,11 +203,25 @@ function effectiveLock(lock, ready, photos) {
   return { ...lock, locked: false };
 }
 
+function fieldSpecs(source) {
+  return {
+    wholesaleContSize: source.wholesaleContSize ?? '', wholesaleItemSpec: source.wholesaleItemSpec ?? '',
+    spacing: source.spacing ?? '', rowWidthFt: source.rowWidthFt ?? 0, inRowSpacingFt: source.inRowSpacingFt ?? 0,
+    bedLengthFt: source.bedLengthFt ?? 0, bedWidthFt: source.bedWidthFt ?? 0, tierPlacement: source.tierPlacement ?? '',
+    mulchWoodType: source.mulchWoodType ?? '', mulchDepthIn: source.mulchDepthIn ?? 0, mulchMode: source.mulchMode ?? '',
+    mulchStripWidthFt: source.mulchStripWidthFt ?? 0, mulchRingDiamFt: source.mulchRingDiamFt ?? 0,
+    trunkGapIn: source.trunkGapIn ?? 0, mulchMachineMethod: source.mulchMachineMethod ?? '',
+    polyLateralSize: source.polyLateralSize ?? '', emitterSpec: source.emitterSpec ?? '',
+    trellisRequired: source.trellisRequired ?? false, trellisSpec: source.trellisSpec ?? '',
+    hedgeSpec: source.hedgeSpec ?? '', canPropagate: source.canPropagate ?? false
+  };
+}
+
 function planning({ plant, sku, live }) {
   const plantingType = plant?.plantingType ?? (sku ? 'WOODSHOP' : 'PRODUCTION');
   const source = plant ?? live;
   return {
-    plantingType, category: plantingType, cropGroup: source.cropGroup ?? (sku ? 'Wood Shop' : live.crop),
+    ...fieldSpecs(source), plantingType, category: plantingType, cropGroup: source.cropGroup ?? (sku ? 'Wood Shop' : live.crop),
     phaseStage: source.phaseStage ?? 0, phaseLabel: source.phaseLabel ?? (sku ? 'Wood Shop' : ''),
     plantingMonth: source.plantingMonth ?? 'N/A', harvestWindow: source.harvestWindow ?? 'N/A',
     harvestMonths: source.harvestMonths ?? [], staggerWave: source.staggerWave ?? null,
@@ -212,7 +237,7 @@ function hydrate(row, context) {
   const evalOwner = context.owner(key.itemCode, key.blockCode);
   const completedLock = effectiveLock(evaluation.completedLock ?? live.completedLock, metrics.readyMatchQty, photos);
   return {
-    ...metrics, ...soil(row), targetQty, name: plant?.name ?? live.name ?? live.crop ?? key.itemCode,
+    ...metrics, ...soil(row), targetQty, maxGoalQty: targetQty, name: plant?.name ?? live.name ?? live.crop ?? key.itemCode,
     ...planning(row),
     spec: evaluation.spec ?? live.spec ?? '', avNote: evaluation.avNote ?? live.avNote ?? '',
     photos, freshnessExpired: !photos.some(p => !p.freshnessExpired), evalOwner, ownerUsername: evalOwner.ownerUsername,

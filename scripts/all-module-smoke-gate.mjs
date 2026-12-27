@@ -4,16 +4,13 @@ import { fillEstimate, phases } from '../src/core/pool-hangout-plan.js';
 import * as agro from '../src/engine/agronomy-lifecycle-engine.js';
 import * as store from '../src/engine/store-shipping-engine.js';
 import * as tax from '../src/engine/finance-tax-engine.js';
-import { uploadReceipt } from '../src/services/receipt-photo-service.js';
 import { crc32 } from 'node:zlib';
 import * as shop from '../src/engine/woodshop-bom-engine.js';
 import { manualMatrix } from '../src/ui/qr-svg-generator.js';
 import { manualPdf, mountView as reader } from '../src/views/manual-reader-view.js';
 import * as inventory from '../src/engine/inventory-par-engine.js';
 import { conveyor, filterTasks, schedule, updateTask } from '../src/engine/planting-schedule-engine.js';
-import { protocol } from '../src/views/auger-field-card.js';
 import { createVersionCheck, runningVersion } from '../src/core/version-check.js';
-import { quickTabs } from '../src/ui/mobile-nav.js';
 import { checkLoader, checkViews, checkMarkup, checkRelease, checkWorker, filesUnder, read } from './fast-regression-lock.mjs';
 import { loadView, resolveRoute, visibleWorkspaces, workspaces } from '../src/core/module-registry.js';
 import { bindKeys, nextValue } from '../src/ui/fast-keypad.js';
@@ -59,7 +56,7 @@ const contracts = [['drive-mode', 'drive-av', 'Drive Mode & AV'], ['que', 'que-w
 const withGlobals = (test, keys, before = Object.getOwnPropertyDescriptors(globalThis)) =>
   test().finally(() => keys.forEach(k => before[k] ? Object.defineProperty(globalThis, k, before[k]) : delete globalThis[k]));
 async function checkUpdates() {
-  assert.deepEqual([runningVersion, ...quickTabs().map(tab => tab.id)], [checkRelease(), 'home', 'drive-mode', 'que', 'map-zones']);
+  assert.deepEqual([runningVersion, ...(await import('../src/ui/mobile-nav.js')).quickTabs().map(tab => tab.id)], [checkRelease(), 'home', 'drive-mode', 'que', 'map-zones']);
   const actions = [], owned = 'collyge-family-operations-1.0.0';
   let capturing = true, status;
   const release = createVersionCheck(() => capturing, value => { status = value; });
@@ -144,7 +141,7 @@ async function checkQueue(server, start = performance.now()) {
 }
 async function checkMapZones(tables) {
   for (const hash of ['#map-zones', '#map-zones/27.BR-BLU', '#map-zones/ZONE_3A', '#map-zones/27.BR-BLU?lat=36.03&lng=-94']) assert.equal(await loadView(resolveRoute(hash)), mountView);
-  assert(new Set(areas.map(a => a.id)).size === 20 && tables.Zones.every(z => areas.some(a => a.zoneId === z.id)), 'Missing map footprint');
+  assert(new Set(areas.map(a => a.id)).size === 24 && tables.Zones.every(z => areas.some(a => a.zoneId === z.id)), 'Missing map footprint');
   for (const [id, n, error] of [['DAD_EXCLUSION', 1, 'Invalid block or stage'], ['TREES_N', 1251, 'Enter 0 to 1250']]) assert.throws(() => setCount(id, 'Planted', n), { message: error });
   timed(8, () => stages.forEach((stage, i) => setCount('TREES_N', stage, i === 4 ? 625 : i + 1)), stages.length);
   const base = geometry({ App_Settings: [{ key: 'custom_map_geometry_json', value: '{"center":[36.0141,-94]}' }] }), moved = translateGeometry(base, [36.03, -94]);
@@ -168,8 +165,8 @@ async function checkMapZones(tables) {
 }
 async function checkSchedule(tables) {
   const jobs = schedule(client.getSnapshot());
-  assert.deepEqual([new Set(jobs.map(job => job.row.id)).size, jobs.filter(job => job.propagation).length, protocol.length], [jobs.length, 10, 5]);
-  assert.deepEqual([...new Set(filterTasks(jobs, { fast: true }).map(j => j.blockCode))].sort(), ['27.CIT-GH', '27.CT-NW1', '27.LS-DRV', '27.LS-HSE', '27.LS-POOL', '27.LS-RD', '27.PH-POOL']);
+  assert.deepEqual([new Set(jobs.map(job => job.row.id)).size, jobs.filter(job => job.propagation).length, (await import('../src/views/auger-field-card.js')).protocol.length], [jobs.length, 10, 5]);
+  assert.deepEqual([...new Set(filterTasks(jobs, { fast: true }).map(j => j.blockCode))].sort(), ['27.CIT-GH', '27.CT-NW1', '27.LS-DRV', '27.LS-FNC', '27.LS-GH', '27.LS-HSE', '27.LS-HUB', '27.LS-POOL', '27.LS-RD', '27.LS-SHOP', '27.PH-POOL']);
   for (const [month, text, n] of [['November', '35–40 PSI', 5], ['June', 'Shear', 19], ['October', 'citrus', 5]]) assert.equal(jobs.filter(j => j.month === month && j.title.includes(text)).length, n);
   assert(jobs.some(job => job.year === 2027 && job.zone === 'ZONE_3B' && job.title.includes('1.36 ac')));
   assert.deepEqual(jobs.filter(job => job.harvestJob).map(job => job.month + job.year), ['December2031']);
@@ -255,7 +252,7 @@ async function checkWoodshop(tables) {
 }
 async function checkTax(tables) {
   const input = { date: '2026-07-01', line: '28', amount: 1 };
-  const receipt = await uploadReceipt({ jpeg: new Blob([Uint8Array.of(255, 216, 255)]) }, tax.farm, input.date);
+  const receipt = await (await import('../src/services/receipt-photo-service.js')).uploadReceipt({ jpeg: new Blob([Uint8Array.of(255, 216, 255)]) }, tax.farm, input.date);
   for (const [bucket, detail, photo, project] of [[tax.farm, 'Materials', receipt], [tax.shop, 'Materials', null], [tax.personal, 'House paint', null, tax.projects[0]]]) tax.saveExpense(tax.prepareExpense({ ...input, detail, project, bucket }), photo);
   await client.syncNow();
   assert.throws(() => tax.prepareExpense({ ...input, bucket: tax.farm, detail: 'Waterfall' }), /personal/);
@@ -276,7 +273,7 @@ async function checkClient() {
   client.upsertRow('Zones', { id: 'preview', name: 'Local only' });
   assert(server.actions.length === 0, 'Preview contacted Sheets');
   await client.signIn(login);
-  assert(server.tables.Zones.length === 8 && server.tables.Schedule_Tasks.length && countPlants(client.getSnapshot().Crop_Blocks).production === 6103, 'Seed sync');
+  assert(server.tables.Zones.length === 8 && server.tables.Schedule_Tasks.length && countPlants(client.getSnapshot().Crop_Blocks).production === 6108, 'Seed sync');
   await client.signIn(login);
   await assert.rejects(householdRequest('household_status', { username: 'dylan_collyge' }), { message: 'unauthorized' });
   const duration = await checkQueue(server);
@@ -334,8 +331,11 @@ assert.throws(() => normalizeUsername('unknown'), { message: 'invalid_member' })
 for (const url of ['https://example.invalid/exec', validateEndpoint() + '?redirect=true']) assert.throws(() => validateEndpoint(url), { message: 'invalid_endpoint' });
 const { Crop_Blocks: blocks, Containers_Supplies: stock, Irrigation_Zones: water, ...rest } = blueprint();
 const rows = listCanonicalFarmRows({ ...rest, Crop_Blocks: blocks });
-assert.deepEqual(['PRODUCTION', 'LANDSCAPE'].map(type => [agro.plants.filter(p => p.plantingType === type).length, agro.quantity(type)]), [[91, 6103], [18, 190]]);
-assert.deepEqual([rows.length, new Set(rows.map(farmKey)).size, rows.filter(r => r.plantingType === 'WOODSHOP').length], [114, 114, 5]);
+assert.deepEqual(['PRODUCTION', 'LANDSCAPE'].map(type => [agro.plants.filter(p => p.plantingType === type).length, agro.quantity(type)]), [[79, 6108], [55, 2198]]);
+const beds = rows.filter(r => r.plantingType === 'LANDSCAPE');
+assert.deepEqual([rows.length, new Set(rows.map(farmKey)).size, rows.filter(r => r.plantingType === 'WOODSHOP').length, new Set(beds.map(r => r.name)).size], [139, 139, 5, 55]);
+assert.deepEqual([...new Map(beds.map(r => [r.blockCode, r.bedLengthFt])).values()].sort((a, b) => a - b), [120, 130, 200, 260, 270, 410, 860, 1350]);
+assert(rows.every(r => r.pickedUpQty === 0 && r.plantedQty === 0 && r.maxGoalQty === r.targetQty && typeof r.canPropagate === 'boolean'), 'Fresh goals and actual counts');
 const chores = ['MOWING', 'WEEDING', 'FERTILIZER'].map(type => ({ type, scope: 'BLOCK', targetKey: '28.OR-APL', minutes: 140, amountUsd: 140 }));
 const ledger = (await import('../src/engine/plant-profitability-engine.js')).profitability(rows.map(r => ({ ...r, plantedQty: r.targetQty })), [], chores);
 assert.partialDeepStrictEqual(ledger.find(r => r.itemCode === 'APPLE_GALA'), { mowingMin: 20, weedingMin: 20, totalMaterialCost: 20, costPerPlant: 1.6, profitPerLaborHour: -48 });
@@ -343,13 +343,13 @@ assert.doesNotMatch(JSON.stringify([agro.plants, rows]), /persimmon/i);
 for (const a of areas) assert.equal(agro.plants.filter(p => p.area === a).reduce((n, p) => n + p.qty, 0), a.quantity, a.code);
 assert(blocks.every(b => b.zone_id !== 'DAD_EXCLUSION' && agro.plantGuide(b.id).reduce((n, p) => n + p.qty, 0) === b.quantity), 'Block exclusion and allocation');
 for (const p of agro.plants) {
-  assert(rows.some(r => r.itemCode === p.id && r.blockCode === p.blockCode && r.targetQty === p.qty && r.name === p.name && r.plantingType === p.category && r.phaseStage === p.phaseStage), p.id);
+  assert(rows.some(r => r.itemCode === p.id && r.blockCode === p.blockCode && r.maxGoalQty === p.maxGoalQty && p.maxGoalQty === p.qty && r.name === p.name && r.plantingType === p.category && r.phaseStage === p.phaseStage && r.wholesaleContSize && r.inRowSpacingFt > 0 && r.mulchDepthIn > 0 && r.emitterSpec), p.id);
   assert(p.whereToPlant && p.spacing && p.rowLayout && p.mowerDeck && p.phMin < p.phMax && p.processSteps.length === 6 && p.processSteps.every(s => s.stage && s.task), p.id);
   assert(Array.isArray(p.weeklyFertilityPlan) && p.weeklyFertilityPlan.length === 6 && agro.programFor(p, 'active')?.npk, p.id);
   assert.deepEqual([p.phMin - .1, p.phMin, p.phMax, p.phMax + .1].map(x => agro.phStatus(p, x).inRange), [false, true, true, false]);
 }
-assert.deepEqual([countPlants(blocks), plantTotals, rows.filter(r => r.staggerWave === 'CONIFER').reduce((n, r) => n + r.targetQty, 0)], [{ production: 6103, ornamental: 190 }, { trees: 4000, landscape: 190, all: 6293 }, 4000]);
-assert.deepEqual(rest.Zones.map(z => blocks.reduce((n, row) => row.zone_id === z.id ? n + row.quantity : n, 0)), [1250, 1508, 60, 180, 0, 355, 2750, 190], 'Zone counts');
+assert.deepEqual([countPlants(blocks), plantTotals, resolveZone('27.BR-FIG').lot.quantity, rows.filter(r => r.staggerWave === 'CONIFER').reduce((n, r) => n + r.targetQty, 0)], [{ production: 6108, ornamental: 2198 }, { trees: 4000, landscape: 2198, all: 8306 }, 45, 4000]);
+assert.deepEqual(rest.Zones.map(z => blocks.reduce((n, row) => row.zone_id === z.id ? n + row.quantity : n, 0)), [1250, 1513, 60, 180, 0, 355, 2750, 2198], 'Zone counts');
 assert(water.length === 12 && water.every((row, i) => row.schedule.startsWith('Sequential ' + (i + 1) + ' of 12')), 'Irrigation sequence');
 assert(stock.length === 8 && stock.every(r => r.quantity == null && r.par === (r.id === 'POT_20' ? 60 : null)), 'Initial stock / par');
 assert.deepEqual([Object.keys(rest).length, rest.Zones.length, rest.Woodshop_SKUs.length, rest.Finance_Ledger.length], [8, 8, 5, 0], 'Blueprint tables');

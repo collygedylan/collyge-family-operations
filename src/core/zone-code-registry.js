@@ -9,8 +9,7 @@ export const parcel = Object.freeze({
 });
 
 const catalog = [...productionCatalog, ...landscapeCatalog];
-const alleyFeet = 8;
-const treeFeet = 6;
+const { rowWidthFt: alleyFeet, inRowSpacingFt: treeFeet } = productionCatalog.find(plant => plant.cropGroup === 'Conifer');
 const trees = { family: 'trees', spacing: `${alleyFeet}′ alleys × ${treeFeet}′ in-row`, mowerDeck: '60″ years 1–2 → 42″ years 3–5' };
 const north = { ...trees, zoneId: 'ZONE_1A', blockId: 'TREES_N', color: '#50e2ac', slope: 'ENE → WSW' };
 const south = { ...trees, zoneId: 'ZONE_3B', blockId: 'TREES_S', color: '#69baff', slope: 'NNE → SSW' };
@@ -20,9 +19,10 @@ const structure = { family: 'buildings', color: '#f1c38c', spacing: 'No planting
 
 function lot(id, code) {
   const members = productionCatalog.filter(plant => plant.counterId === id);
-  const { blockCode, spacing, name } = members[0];
-  const crop = id === 'MIXED' ? 'Plums & Nectarines' : members.length === 1 ? name : members[0].cropGroup;
-  const quantity = members.reduce((total, plant) => total + plant.qty, 0);
+  const { blockCode, name } = members[0];
+  const spacing = [...new Set(members.map(plant => plant.spacing))].join(' / ');
+  const crop = id === 'MIXED' ? 'Plums, Pluots & Nectarines' : members.length === 1 ? name : members[0].cropGroup;
+  const quantity = members.reduce((total, plant) => total + plant.maxGoalQty, 0);
   return { id, code: code ?? blockCode, quantity, spacing, crop, variety: members.map(plant => plant.name).join(', ') };
 }
 
@@ -31,11 +31,9 @@ const berryLots = [
   lot('GRAPE'), lot('ELDER'), lot('FIG')
 ];
 const citrusLots = [
-  lot('LEMON', '27.CIT-LEM'), lot('LIME', '27.CIT-LIM'), lot('SATSUMA', '27.CIT-SAT'), lot('ORANGE', '27.CIT-ORG')
+  lot('LEMON', '27.CIT-LEM'), lot('LIME', '27.CIT-LIM'), lot('CALAMONDIN', '27.CIT-CAL')
 ];
-const cherries = [
-  lot('ROMEO', '27.CH-ROM'), lot('JULIET', '27.CH-JUL'), lot('CARMINE', '27.CH-CAR'), lot('CRIMSON', '27.CH-CRI')
-];
+const cherries = [lot('JULIET', '27.CH-JUL')];
 const orchard = [
   lot('APPLE'), lot('PEAR'), lot('PEACH'), lot('MIXED')
 ];
@@ -43,10 +41,20 @@ const orchard = [
 const sum = rows => rows.reduce((total, row) => total + row.quantity, 0);
 const format = number => number.toLocaleString('en-US');
 
-function area(code, name, details, polygon) {
+// Bind mapped locations and row directions while registering the guides, before lifecycle cards are built.
+function registerGuides(members, start, layout) {
+  if (!members.length) return undefined;
+  for (const plant of members) {
+    if (start) plant.whereToPlant = start(plant);
+    if (layout) plant.rowLayout = layout(plant);
+  }
+  return Object.freeze(members.map(plant => plant.id));
+}
+
+function area(code, name, { start, layout, ...details }, polygon) {
   const members = catalog.filter(plant => plant.blockCode === code || details.lots?.some(lot => lot.id === plant.counterId));
-  const guides = members.length ? Object.freeze(members.map(plant => plant.id)) : undefined;
-  const quantity = details.lots ? sum(details.lots) : members.reduce((total, plant) => total + plant.qty, 0);
+  const guides = registerGuides(members, start, layout);
+  const quantity = details.lots ? sum(details.lots) : members.reduce((total, plant) => total + plant.maxGoalQty, 0);
   const spacing = details.family === 'landscape' ? [...new Set(members.map(plant => plant.spacing))].join(' / ') : details.spacing;
   const year = /^\d{2}\./.test(code) ? 2000 + Number(code.slice(0, 2)) : null;
   const label = code === 'EX-DAD' ? 'EX-DAD 472648' : code + (quantity ? ' · ' + format(quantity) : '');
@@ -58,7 +66,7 @@ function area(code, name, details, polygon) {
 // Supplied coordinates are latitude, longitude. Estimated beds and equipment remain editable.
 export const areas = Object.freeze([
   area('27.CT-NW1', 'Fast Wave 1 · West pasture', {
-    ...north, notes: productionCatalog.filter(plant => plant.blockCode === '27.CT-NW1').map(plant => plant.qty + ' ' + plant.name).join(' + ')
+    ...north, notes: productionCatalog.filter(plant => plant.blockCode === '27.CT-NW1').map(plant => plant.maxGoalQty + ' ' + plant.name).join(' + ')
   }, [
     [36.023142, -94.610602], [36.023164, -94.610074],
     [36.022925, -94.609855], [36.022839, -94.609925],
@@ -70,14 +78,16 @@ export const areas = Object.freeze([
   ]),
   area('27.BR-1B', 'Tilled berries, vines & figs', {
     family: 'fruit', zoneId: 'ZONE_1B', lots: berryLots, color: '#cf98ff', slope: 'ENE → WSW',
-    spacing: '10.5′ alleys', mowerDeck: '72″ / 60″', notes: 'Blueberries on 12″ pine-bark, peat and sulfur berms. No strawberries or wood row frames.'
+    layout: plant => `Run WSW–ENE along the tilled rows with ${plant.rowWidthFt}′ alleys.`,
+    spacing: '10′ alleys · 12′ for figs', mowerDeck: '72″ / 60″', notes: 'Blueberries on 4′ berms with 5″ pine bark mulch. No strawberries or wood row frames.'
   }, [
     [36.022920, -94.610601], [36.022839, -94.609925],
     [36.022531, -94.609809], [36.022289, -94.610600],
     [36.022661, -94.610606]
   ]),
   area('27.CIT-GH', '30 × 84 greenhouse & citrus pad', {
-    family: 'fruit', zoneId: 'GH_30X84', lots: citrusLots, color: '#58deef', spacing: '20-gal handled pots · 5′ centers',
+    family: 'fruit', zoneId: 'GH_30X84', lots: citrusLots, color: '#58deef', spacing: '6′ rows × 4′ pot centers',
+    start: plant => plant.whereToPlant ?? 'Start at the NE corner of the greenhouse pad in the east pot lane.',
     mowerDeck: 'Hand access only', notes: 'Citrus indoors Nov–Mar above 38°F.'
   }, [
     [36.022839, -94.609925], [36.022670, -94.609580],
@@ -85,7 +95,9 @@ export const areas = Object.freeze([
   ]),
   area('27.CH-Z2', 'Driveway loop · Bush cherries', {
     family: 'fruit', zoneId: 'ZONE_2', lots: cherries, color: '#ff8cb7', slope: 'NNE → SSW',
-    spacing: '12′ alleys × 6′ in-row', mowerDeck: '60″ open · 42″ near canopy', notes: 'Five rows of four bush cherry cultivars around the wood shop.'
+    start: () => 'Start at the NW corner inside the curved drive.',
+    layout: plant => `Run five NNE–SSW rows of ${plant.maxGoalQty / 5} around the wood shop.`,
+    spacing: '10′ alleys × 6′ in-row', mowerDeck: '60″ open · 42″ near canopy', notes: 'Five rows of 36 · 6–7′ hedge around the wood shop.'
   }, [
     [36.022288, -94.610124], [36.022107, -94.609372],
     [36.021768, -94.609507], [36.021768, -94.609956],
@@ -135,14 +147,14 @@ export const areas = Object.freeze([
     [36.021188, -94.606800], [36.020811, -94.606608],
     [36.020957, -94.606975], [36.021155, -94.607060]
   ]),
-  area('27.LS-RD', 'S 4725 Rd · 1,150 LF native strip & 2″ layflat', {
+  area('27.LS-RD', 'S 4725 Rd · 1,350 LF roadside bed', {
     ...landscape
   }, [
     [36.02359, -94.61036], [36.02361, -94.61031], [36.02252, -94.60937], [36.02227, -94.60904],
     [36.02215, -94.60834], [36.02199, -94.60792], [36.02195, -94.60794], [36.02210, -94.60835],
     [36.02222, -94.60907], [36.02249, -94.60942]
   ]),
-  area('27.LS-DRV', 'Curved gravel drive rims & well border', {
+  area('27.LS-DRV', 'Curved gravel drive rims', {
     ...landscape
   }, [
     [36.02242, -94.60983], [36.02234, -94.61019], [36.022006, -94.610464], [36.021909, -94.610342],
@@ -152,6 +164,18 @@ export const areas = Object.freeze([
     ...landscape
   }, [[36.021899, -94.610413], [36.021854, -94.610201], [36.021818, -94.610209], [36.021858, -94.610380],
     [36.021661, -94.610408], [36.021674, -94.610455]]),
+  area('27.LS-HUB', 'Well hub border', { ...landscape }, [
+    [36.022901, -94.609874], [36.022853, -94.609785], [36.022841, -94.609795], [36.022889, -94.609884]
+  ]),
+  area('27.LS-GH', 'Greenhouse border', { ...landscape }, [
+    [36.022676, -94.609565], [36.022501, -94.609670], [36.022495, -94.609654], [36.022670, -94.609549]
+  ]),
+  area('27.LS-SHOP', 'Wood shop border', { ...landscape }, [
+    [36.021757, -94.610142], [36.021742, -94.609956], [36.021728, -94.609958], [36.021743, -94.610144]
+  ]),
+  area('27.LS-FNC', 'Fence line', { ...landscape }, [
+    [36.02314, -94.610596], [36.02202, -94.610590], [36.02202, -94.610576], [36.02314, -94.610582]
+  ]),
   area('27.LS-POOL', '64 × 32 terrace & waterfall rim', {
     ...landscape
   }, [[36.021620, -94.610202], [36.021612, -94.610154], [36.021377, -94.610248],
@@ -293,13 +317,27 @@ export function validateGeometry(shape) {
   return shape;
 }
 
+// Saved maps from the four-bed layout lack these estimated outlines.
+function withNewBeds(shape) {
+  const additions = ['27.LS-HUB', '27.LS-GH', '27.LS-SHOP', '27.LS-FNC'];
+  if (!shape.polygons || additions.some(code => Object.hasOwn(shape.polygons, code))) return shape;
+  const polygons = { ...shape.polygons };
+  const defaults = translateGeometry({ center: parcel.center, polygons: defaultPolygons() }, shape.center);
+  for (const code of additions) polygons[code] = defaults.polygons[code];
+  return { ...shape, polygons };
+}
+
+function defaultPolygons() {
+  return Object.fromEntries(areas.map(item => [item.id, item.polygon.map(pair => [...pair])]));
+}
+
 export function geometry(snapshot) {
   const raw = rawGeometry(snapshot);
   if (raw) {
     const shape = JSON.parse(raw);
-    if (!(shape?.center?.[0] < minLatitude)) return validateGeometry(shape);
+    if (!(shape?.center?.[0] < minLatitude)) return validateGeometry(withNewBeds(shape));
   }
-  const polygons = Object.fromEntries(areas.map(item => [item.id, item.polygon.map(pair => [...pair])]));
+  const polygons = defaultPolygons();
   return validateGeometry({ center: [...parcel.center], polygons });
 }
 
