@@ -1,3 +1,4 @@
+import { monthlyRoadmap, roadmapDone, setRoadmapTask } from '../core/monthly-ops-roadmap.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import {
   annualTarget, priorWork, conveyor, filterTasks, harvest, schedule, seasons, updateTask, years
@@ -6,6 +7,29 @@ import { bindPlanting, groupedCards, plantingControls, syncPlanting } from './dr
 import { mountView as mountCard, patchCard, protocol } from './auger-field-card.js';
 
 const styles = `
+.cfo-schedule [hidden]{display:none!important}
+.cfo-schedule .sf-tabs,.sf-plan-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sf-tabs button,.sf-plan .sf-rail button{border:1px solid var(--edge);background:var(--slate);color:inherit;min-height:44px;border-radius:12px;font-weight:700}
+.sf-tabs button[aria-pressed=true],.sf-plan button[aria-pressed=true]{background:#88152d;color:white;border-color:#e55a70}
+.sf-plan{overflow-wrap:anywhere}
+.sf-plan .sf-rail button{display:block;border-radius:25px;min-width:0}
+.sf-plan progress{width:100%;height:10px;accent-color:#34d399}
+.sf-plan .sf-lead{padding:16px;display:grid;gap:10px;margin:12px 0}
+.sf-plan [data-note]{line-height:1.5}
+.sf-plan details{background:var(--bg-obsidian);border:1px solid var(--edge);border-radius:14px;margin-bottom:10px}
+.sf-plan summary{cursor:pointer;padding:14px;line-height:1.5;font-weight:700}
+.sf-plan summary span{display:block;font-weight:500;color:#b3bed1}
+.sf-plan summary b{float:right;color:#75e7be;font-variant-numeric:tabular-nums}
+.sf-plan-grid{padding:0 12px 12px}
+.sf-plan-grid section{border-radius:10px;background:var(--slate);padding:12px;min-width:0}
+.sf-plan-grid h3{font-size:15px;margin:0 0 6px;color:#ffb8c5}
+.sf-plan-grid label{display:flex;gap:10px;align-items:start;cursor:pointer;line-height:1.5;padding:10px 0;font-weight:500}
+.sf-plan-grid label+label{border-top:1px solid var(--edge)}
+.sf-plan-grid input[type=checkbox]{flex:0 0 20px;width:20px;height:20px;margin:1px 0;accent-color:#34d399}
+.sf-plan-grid label:has(:checked){color:#75e7be}
+.sf-mulch{margin:0 12px 12px;background:#132b25;border-radius:10px;padding:12px;line-height:1.6;color:#ccf8e8}
+.sf-mulch div{display:flex;justify-content:space-between;gap:2px 12px;flex-wrap:wrap}
+@media(max-width:720px){.cfo-schedule .sf-tabs,.sf-plan-grid{grid-template-columns:1fr;gap:6px}}
 .cfo-schedule .plant-controls{margin-bottom:12px}
 .cfo-schedule .sf-cards>h2{grid-column:1/-1;font-size:18px;break-after:avoid}
 .cfo-schedule .sf-paper,.cfo-schedule p:empty,.cfo-schedule ul:empty{display:none}
@@ -14,15 +38,13 @@ const styles = `
 .cfo-schedule .sf-rail{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
 .cfo-schedule .sf-rail button{display:grid;gap:3px;padding:8px 0;font-size:13px}
 .cfo-schedule .sf-rail span{font-size:12px}
-.cfo-schedule .sf-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
-  gap:8px;padding:12px;margin-top:12px}
+.cfo-schedule .sf-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:12px;margin-top:12px}
 .cfo-schedule .sf-tools{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin:12px 0}
 .cfo-schedule .sf-feedback{grid-column:1/-1}
 .cfo-schedule article.cfo-card{padding:0;gap:0;overflow:hidden;border-color:#792630}
 .cfo-schedule [data-month]{border:1px solid #ad3545;background:#09090b;color:#ffb8b8;padding:5px 10px;border-radius:20px}
 .cfo-schedule .sf-protocol{padding:0 12px;background:var(--bg-obsidian);border-radius:10px}
-.cfo-schedule .sf-top{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 12px;
-  background:var(--slate);font-size:13px;font-weight:650;border-left:4px solid var(--crimson-primary)}
+.cfo-schedule .sf-top{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 12px;background:var(--slate);font-size:13px;font-weight:650;border-left:4px solid var(--crimson-primary)}
 .cfo-schedule .sf-top b{margin-left:auto;text-transform:uppercase}
 .cfo-schedule .sf-body{padding:14px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .cfo-schedule [data-guide],.cfo-schedule [data-note]{font-size:14px;color:#b3bed1}
@@ -240,22 +262,123 @@ function bindActions(root, planting) {
   };
 }
 
+function volume(cubicFeet) {
+  const format = value => value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return format(cubicFeet) + ' cu ft / ' + format(cubicFeet / 27) + ' cu yd';
+}
+
+function mulchStrip({ mulch, staging }) {
+  if (!mulch) return '';
+  const entries = Object.entries(mulch);
+  const options = '3.5′ rings' in mulch;
+  const total = Object.values(mulch).reduce((sum, value) => sum + value, 0);
+  const caption = staging ? 'Stage November mulch once' : 'Mulch needed';
+  return `<div class="sf-mulch"><strong>🪵 ${caption} · ${options ? 'choose one' : volume(total)}</strong>
+    ${entries.map(([wood, amount]) => `<div>${wood}<b>${volume(amount)}</b></div>`).join('')}</div>`;
+}
+
+function planGroup({ label, tasks }) {
+  return `<section><h3>${label}</h3>${tasks.map(task =>
+    `<label><input type="checkbox" data-road-task="${task.id}"><span>${task.text}</span></label>`).join('')}</section>`;
+}
+
+function showYear(plan, year) {
+  for (const button of plan.querySelectorAll('[data-plan-year]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.planYear === String(year)));
+  }
+  plan.querySelector('[data-months]').innerHTML = monthlyRoadmap[year].map((month, i) => `
+    <details data-plan-month="${month.id}" ${i === 0 ? 'open' : ''}>
+      <summary><b></b>${month.name} ${year}<span>${month.title}</span></summary>
+      ${mulchStrip(month)}<div class="sf-plan-grid">${month.groups.map(planGroup).join('')}</div>
+    </details>`).join('');
+  refreshPlan(plan);
+}
+
+function refreshPlan(plan) {
+  const inputs = plan.querySelectorAll('[data-road-task]');
+  const status = plan.querySelector('[role=status]');
+  try {
+    const done = roadmapDone(getSnapshot());
+    for (const input of inputs) {
+      input.disabled = false;
+      input.checked = done[input.dataset.roadTask] === true;
+    }
+    status.textContent = '';
+  } catch {
+    for (const input of inputs) input.disabled = true;
+    status.textContent = 'Cannot read monthly progress. Check the saved plan in App Settings.';
+  }
+  for (const month of plan.querySelectorAll('details')) {
+    month.querySelector('summary b').textContent = month.querySelectorAll(':checked').length + ' / ' + month.querySelectorAll('input').length;
+  }
+  const count = plan.querySelectorAll(':checked').length;
+  Object.assign(plan.querySelector('progress'), { max: inputs.length, value: count });
+  plan.querySelector('[data-progress]').textContent = count + ' / ' + inputs.length + ' monthly tasks complete';
+}
+
+function scheduleLayout() {
+  return `<div class="sf-tabs">
+      <button type="button" data-tab="plan" aria-pressed="true">📅 Month-by-Month Plan (2027–2031)</button>
+      <button type="button" data-tab="jobs" aria-pressed="false">🌱 Planting Jobs & Staking Sheet</button>
+    </div>
+    <section class="sf-plan">
+      <div class="sf-lead cfo-card">
+        <div class="sf-rail">${years.map(y => `<button type="button" data-plan-year="${y}">${y}</button>`).join('')}</div>
+        <strong data-progress aria-live="polite"></strong><progress aria-label="Yearly task progress"></progress>
+        <div data-note>Planning split for mulch · 875 starters, then 798 propagated production plants, 106 landscape starts and 80 purchased production fill-ins. Checkmarks leave field counts unchanged.</div>
+        <p role="status"></p>
+      </div>
+      <div data-months></div>
+    </section><section data-jobs hidden>${layout()}</section>`;
+}
+
+function bindPlan(root, jobs, planting) {
+  const plan = root.querySelector('.sf-plan');
+  showYear(plan, 2027);
+  root.querySelector('.sf-tabs').onclick = event => {
+    const target = event.target.closest('button');
+    if (!target) return;
+    for (const button of target.parentNode.children) button.setAttribute('aria-pressed', String(button === target));
+    plan.hidden = target.dataset.tab === 'jobs';
+    jobs.hidden = !plan.hidden;
+    if (plan.hidden) refresh(jobs, planting);
+    else refreshPlan(plan);
+  };
+  plan.onclick = event => {
+    const year = event.target.dataset.planYear;
+    if (year) showYear(plan, year);
+  };
+  plan.onchange = async event => {
+    const input = event.target;
+    if (!input.matches('[data-road-task]')) return;
+    try {
+      await setRoadmapTask(input.dataset.roadTask, input.checked);
+      refreshPlan(plan);
+    } catch (error) {
+      refreshPlan(plan);
+      plan.querySelector('[role=status]').textContent = error.message;
+    }
+  };
+  return () => plan.hidden ? refresh(jobs, planting) : refreshPlan(plan);
+}
+
 export function mountView(container, ctx) {
   const root = document.createElement('section');
   root.className = 'cfo-page cfo-schedule';
-  root.innerHTML = layout();
+  root.innerHTML = scheduleLayout();
   container.replaceChildren(root);
   const snapshot = getSnapshot();
   if (!snapshot) {
     root.textContent = 'Open a family session to see the field schedule.';
     return;
   }
-  populate(root, schedule(snapshot));
+  const jobs = root.querySelector('[data-jobs]');
+  populate(jobs, schedule(snapshot));
   const planting = { plantingType: 'PRODUCTION' };
-  bindActions(root, planting);
-  refresh(root, planting);
+  bindActions(jobs, planting);
+  const update = bindPlan(root, jobs, planting);
   const unsubscribe = subscribe(() => {
-    if (getSnapshot()) refresh(root, planting);
+    if (getSnapshot()) update();
     else dispose();
   });
   const observer = new MutationObserver(() => {
