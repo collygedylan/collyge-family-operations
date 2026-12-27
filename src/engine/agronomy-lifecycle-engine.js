@@ -29,6 +29,7 @@ export function placement(plant, snapshot) {
   return [plant.whereToPlant, plant.rowLayout, capacityNote(plant.area, snapshot)].filter(Boolean).join(' ');
 }
 const byId = new Map(plants.map(plant => [plant.id, plant]));
+export const plantById = id => byId.get(id);
 const key = 'agronomy_logs_json';
 const dayMs = 86400000;
 const local = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Chicago' });
@@ -39,7 +40,7 @@ export function quantity(category) {
 }
 
 export function plantGuide(blockId) {
-  return plants.filter(plant => plant.id === blockId || plant.area.blockId === blockId || plant.blockCode === blockId);
+  return plants.filter(plant => [plant.id, plant.counterId, plant.area.blockId, plant.blockCode].includes(blockId));
 }
 
 export function targetRange(plant) {
@@ -115,8 +116,8 @@ function season(plant, month) {
   if (plant.zoneId === 'GH_30X84' && (month <= 3 || month >= 11)) return 'winter';
   if (month <= 2 || month >= 11) return 'winter';
   if (month <= 4) return 'spring';
-  if (plant.harvestMonths && month > Math.max(...plant.harvestMonths)) return 'recovery';
-  if (month >= 9 && !plant.harvestMonths) return 'recovery';
+  if (plant.harvestMonths?.length && month > Math.max(...plant.harvestMonths)) return 'recovery';
+  if (month >= 9 && !plant.harvestMonths?.length) return 'recovery';
   if (month === 5 && !plant.harvestMonths?.includes(month)) return 'active';
   return 'fill';
 }
@@ -175,7 +176,7 @@ function textField(value, label, limit) {
 }
 
 function entry(input, user) {
-  const plant = byId.get(input.id);
+  const plant = plantById(input.id);
   if (!plant) throw Error('Choose a catalog plant.');
   const date = iso(dateValue(input.date));
   if (date > today() || date < '1900-01-01') throw Error('Choose a date between 1900 and today.');
@@ -196,14 +197,21 @@ function entry(input, user) {
 }
 
 // Preserve retired grouping IDs in Sheets without attributing a zone-wide log to a new lot.
-const retired = new Set(['TREES_N', 'TREES_S', 'TROPICAL', 'POLLINATOR']);
+const retired = new Set(['TREES_N', 'TREES_S', 'ORNAMENTAL', 'TROPICAL', 'POLLINATOR']);
+for (const plant of plants) {
+  if (!byId.has(plant.counterId)) retired.add(plant.counterId);
+}
+
+export function retiredPlantId(id) {
+  return retired.has(id);
+}
 
 export function readLogs(snapshot) {
   const raw = snapshot.App_Settings.find(setting => setting.key === key)?.value;
   if (raw == null || raw === '') return [];
   const rows = JSON.parse(raw);
   if (!Array.isArray(rows)) throw Error('Invalid agronomy log. Check Sheets before recording.');
-  return rows.map(row => retired.has(row.id) ? row : entry(row, row.user));
+  return rows.map(row => retiredPlantId(row.id) ? row : entry(row, row.user));
 }
 
 export function historyFor(rows, id) {

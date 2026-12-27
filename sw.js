@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'cfo-v12.26.26.17';
+const CACHE_VERSION = 'cfo-v12.26.26.18';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
@@ -27,6 +27,7 @@ const files = [
   './src/core/zone-code-registry.js', './src/core/seed-schedule-and-shop.js',
   './src/views/map-zones-view.js', './src/views/map-zone-editor.js',
   './src/views/property-plan-svg.js', './src/views/irrigation-diagram-svg.js',
+  './src/core/production-cultivar-specs.js',
   './src/views/property-media-hub.js', './src/core/agronomy-production-catalog.js',
   './src/core/agronomy-landscape-catalog.js', './src/engine/agronomy-lifecycle-engine.js',
   './src/engine/planting-schedule-engine.js', './src/views/schedule-view.js', './src/views/auger-field-card.js',

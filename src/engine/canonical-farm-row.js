@@ -2,7 +2,7 @@ import { accounts, requireCapability, requireManager } from '../core/family-auth
 import { areas } from '../core/zone-code-registry.js';
 import { blockCodeOf, ownerResolver, readFarmSetting } from '../core/block-owner-resolver.js';
 import { shop } from '../core/seed-schedule-and-shop.js';
-import { plants } from './agronomy-lifecycle-engine.js';
+import { plantById, plantGuide, plants, retiredPlantId } from './agronomy-lifecycle-engine.js';
 import { harvestCounts } from './inventory-par-engine.js';
 import { openOrders } from './store-shipping-engine.js';
 import { designs, shopData } from './woodshop-bom-engine.js';
@@ -10,22 +10,17 @@ import { counts } from '../views/property-plan-svg.js';
 
 export const evaluationKey = 'canonical_evals_json';
 const upper = value => String(value ?? '').trim().toUpperCase();
-const byItem = new Map(plants.map(p => [p.id, p]));
-const byBlock = new Map(plants.map(p => [p.blockCode, plants.filter(q => q.blockCode === p.blockCode)]));
+const plantBlocks = new Set(plants.map(plant => plant.blockCode));
 const skuIds = new Set(shop.map(row => row.id));
 const day = 86400000;
 
 function identity(input) {
   const [item, block, lot] = typeof input === 'string' ? input.split(/[:|/]+/) : [];
-  let itemCode = upper(item ?? input.itemCode ?? input.item_code ?? input.id);
+  const itemCode = upper(item ?? input.itemCode ?? input.item_code ?? input.id);
   let blockCode = blockCodeOf(block ?? input.blockCode ?? input.block_code);
   const lotCode = blockCodeOf(lot ?? input.lotCode ?? input.lot_code);
-  if (!blockCode && byBlock.has(blockCodeOf(itemCode))) blockCode = blockCodeOf(itemCode);
-  const single = byBlock.get(blockCode);
-  if (single?.length === 1 && (!itemCode || blockCodeOf(itemCode) === blockCode || single[0].area.blockId === itemCode)) {
-    itemCode = single[0].id;
-  }
-  const plant = byItem.get(itemCode);
+  const plant = plantById(itemCode);
+  if (!blockCode && !plant && plantBlocks.has(blockCodeOf(itemCode))) blockCode = blockCodeOf(itemCode);
   if (plant && (!blockCode || blockCode === plant.zoneId || blockCode === plant.area.code)) blockCode = plant.blockCode;
   if (!blockCode && skuIds.has(itemCode)) blockCode = 'BLD-SHP';
   return { itemCode, blockCode, lotCode };
@@ -58,6 +53,10 @@ export function evaluations(tables) {
   const result = new Map();
   for (const record of evaluationRows(tables)) {
     const key = identity(record);
+    if (!key.blockCode && retiredPlantId(key.itemCode)) {
+      const codes = new Set(plantGuide(key.itemCode).map(card => card.blockCode));
+      if (codes.size === 1) key.blockCode = [...codes][0];
+    }
     if (!key.itemCode || !key.blockCode) throw Error('Invalid evaluation key.');
     const id = farmKey(key);
     const previous = result.get(id);
@@ -76,6 +75,12 @@ function ensure(groups, key) {
   return group;
 }
 
+// Shared counters and historical evaluations must never become extra cultivar rows.
+function individual(key) {
+  if (!key.itemCode || !key.blockCode || retiredPlantId(key.itemCode)) return false;
+  return Boolean(plantById(key.itemCode)) || !plantBlocks.has(blockCodeOf(key.itemCode));
+}
+
 function collect(tables) {
   const groups = new Map();
   for (const plant of plants) ensure(groups, identity(plant)).plant = plant;
@@ -85,23 +90,25 @@ function collect(tables) {
   }
   for (const crop of tables.Crop_Blocks ?? []) {
     const key = identity(crop);
-    if (!key.blockCode || !key.itemCode || crop.zone_id === 'DAD_EXCLUSION') continue;
+    if (!individual(key) || crop.zone_id === 'DAD_EXCLUSION') continue;
     ensure(groups, key).crops.push(crop);
   }
-  for (const row of evaluations(tables).values()) ensure(groups, row).evals.set(row.lotCode, row);
+  for (const row of evaluations(tables).values()) {
+    if (individual(row)) ensure(groups, row).evals.set(row.lotCode, row);
+  }
   const logs = readFarmSetting(tables, 'agronomy_logs_json', []);
   if (!Array.isArray(logs)) throw Error('Invalid agronomy logs.');
   for (const log of logs) {
     const key = identity(log);
-    if (key.itemCode && key.blockCode) ensure(groups, key).logs.push(log);
+    if (individual(key)) ensure(groups, key).logs.push(log);
   }
   return [...groups.values()];
 }
 
 function groupRows(group, tables) {
   const { plant, crops, sku, lots } = group;
-  const sharedId = plant?.area.blockId;
-  const counter = sharedId && tables.Crop_Blocks?.find(row => row.id === sharedId && !identity(row).blockCode);
+  const sharedId = plant?.area.blockId ?? (plant?.counterId !== plant?.id ? plant.counterId : null);
+  const counter = sharedId && tables.Crop_Blocks?.find(row => row.id === sharedId && !individual(identity(row)));
   const keys = lots.size ? [...lots] : [''];
   const shared = counter ?? (keys.length > 1 ? crops.find(crop => crop.id && !identity(crop).lotCode) : undefined);
   const rows = keys.map(lotCode => {
@@ -185,6 +192,19 @@ function effectiveLock(lock, ready, photos) {
   return { ...lock, locked: false };
 }
 
+function planning({ plant, sku, live }) {
+  const plantingType = plant?.plantingType ?? (sku ? 'WOODSHOP' : 'PRODUCTION');
+  const source = plant ?? live;
+  return {
+    plantingType, category: plantingType, cropGroup: source.cropGroup ?? (sku ? 'Wood Shop' : live.crop),
+    phaseStage: source.phaseStage ?? 0, phaseLabel: source.phaseLabel ?? (sku ? 'Wood Shop' : ''),
+    plantingMonth: source.plantingMonth ?? 'N/A', harvestWindow: source.harvestWindow ?? 'N/A',
+    harvestMonths: source.harvestMonths ?? [], staggerWave: source.staggerWave ?? null,
+    coldStorageWeeks: source.coldStorageWeeks === undefined ? 0 : source.coldStorageWeeks,
+    laborMode: source.laborMode ?? (sku ? 'ASSEMBLY' : null)
+  };
+}
+
 function hydrate(row, context) {
   const { key, plant, live, evaluation, shared, sources, targetQty } = row;
   const metrics = quantities(row, context.orders.get(farmKey(key)) ?? 0);
@@ -193,7 +213,7 @@ function hydrate(row, context) {
   const completedLock = effectiveLock(evaluation.completedLock ?? live.completedLock, metrics.readyMatchQty, photos);
   return {
     ...metrics, ...soil(row), targetQty, name: plant?.name ?? live.name ?? live.crop ?? key.itemCode,
-    category: plant?.category ?? (row.sku ? 'WOODSHOP' : 'PRODUCTION'),
+    ...planning(row),
     spec: evaluation.spec ?? live.spec ?? '', avNote: evaluation.avNote ?? live.avNote ?? '',
     photos, freshnessExpired: !photos.some(p => !p.freshnessExpired), evalOwner, ownerUsername: evalOwner.ownerUsername,
     completedLock, status: completedLock.locked ? '✅ COMPLETED' : 'OPEN',

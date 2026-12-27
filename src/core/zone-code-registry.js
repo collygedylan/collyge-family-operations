@@ -8,7 +8,7 @@ export const parcel = Object.freeze({
   mobileZoom: 16, desktopZoom: 17, maxZoom: 20
 });
 
-const catalog = new Map(productionCatalog.map(item => [item.id, item]));
+const catalog = [...productionCatalog, ...landscapeCatalog];
 const alleyFeet = 8;
 const treeFeet = 6;
 const trees = { family: 'trees', spacing: `${alleyFeet}′ alleys × ${treeFeet}′ in-row`, mowerDeck: '60″ years 1–2 → 42″ years 3–5' };
@@ -19,8 +19,11 @@ const landscape = { family: 'landscape', zoneId: 'LANDSCAPE_HEADER', blockId: 'O
 const structure = { family: 'buildings', color: '#f1c38c', spacing: 'No planting', mowerDeck: 'None' };
 
 function lot(id, code) {
-  const crop = catalog.get(id);
-  return { id, code: code ?? crop.blockCode, quantity: crop.qty, spacing: crop.spacing, crop: crop.name, variety: crop.cultivars.join(', ') };
+  const members = productionCatalog.filter(plant => plant.counterId === id);
+  const { blockCode, spacing, name } = members[0];
+  const crop = members.length === 1 ? name : [...new Set(members.map(plant => plant.cropGroup))].join(' & ');
+  const quantity = members.reduce((total, plant) => total + plant.qty, 0);
+  return { id, code: code ?? blockCode, quantity, spacing, crop, variety: members.map(plant => plant.name).join(', ') };
 }
 
 const berryLots = [
@@ -30,7 +33,9 @@ const berryLots = [
 const citrusLots = [
   lot('LEMON', '27.CIT-LEM'), lot('LIME', '27.CIT-LIM'), lot('SATSUMA', '27.CIT-SAT'), lot('ORANGE', '27.CIT-ORG')
 ];
-const cherries = [lot('ROMEO', '27.CH-ROM'), lot('JULIET', '27.CH-JUL')];
+const cherries = [
+  lot('ROMEO', '27.CH-ROM'), lot('JULIET', '27.CH-JUL'), lot('CARMINE', '27.CH-CAR'), lot('CRIMSON', '27.CH-CRI')
+];
 const orchard = [
   lot('APPLE'), lot('PEAR'), lot('PEACH'), lot('MIXED')
 ];
@@ -39,7 +44,7 @@ const sum = rows => rows.reduce((total, row) => total + row.quantity, 0);
 const format = number => number.toLocaleString('en-US');
 
 function area(code, name, details, polygon) {
-  const members = [...productionCatalog, ...landscapeCatalog].filter(plant => plant.blockCode === code);
+  const members = catalog.filter(plant => plant.blockCode === code || details.lots?.some(lot => lot.id === plant.counterId));
   const guides = members.length ? Object.freeze(members.map(plant => plant.id)) : undefined;
   const quantity = details.lots ? sum(details.lots) : members.reduce((total, plant) => total + plant.qty, 0);
   const spacing = details.family === 'landscape' ? [...new Set(members.map(plant => plant.spacing))].join(' / ') : details.spacing;
@@ -53,7 +58,7 @@ function area(code, name, details, polygon) {
 // Supplied coordinates are latitude, longitude. Estimated beds and equipment remain editable.
 export const areas = Object.freeze([
   area('27.CT-NW1', 'Fast Wave 1 · West pasture', {
-    ...north, notes: '500 Leyland + 300 Carolina Sapphire'
+    ...north, notes: productionCatalog.filter(plant => plant.blockCode === '27.CT-NW1').map(plant => plant.qty + ' ' + plant.name).join(' + ')
   }, [
     [36.023142, -94.610602], [36.023164, -94.610074],
     [36.022925, -94.609855], [36.022839, -94.609925],
@@ -80,7 +85,7 @@ export const areas = Object.freeze([
   ]),
   area('27.CH-Z2', 'Driveway loop · Bush cherries', {
     family: 'fruit', zoneId: 'ZONE_2', lots: cherries, color: '#ff8cb7', slope: 'NNE → SSW',
-    spacing: '12′ alleys × 6′ in-row', mowerDeck: '60″ open · 42″ near canopy', notes: 'Five alternating Romeo and Juliet rows around the wood shop.'
+    spacing: '12′ alleys × 6′ in-row', mowerDeck: '60″ open · 42″ near canopy', notes: 'Five rows of four bush cherry cultivars around the wood shop.'
   }, [
     [36.022288, -94.610124], [36.022107, -94.609372],
     [36.021768, -94.609507], [36.021768, -94.609956],
@@ -182,9 +187,10 @@ export function matchesFilter(item, filter) {
 
 export function resolveZone(input) {
   const key = String(input).toUpperCase();
-  const lot = areas.flatMap(item => item.lots).find(row => row.code === key || row.id === key);
+  const card = catalog.find(plant => plant.id === key || plant.counterId === key);
+  const lot = areas.flatMap(item => item.lots).find(row => row.code === key || row.id === key || row.id === card?.counterId);
   const matches = areas.filter(item => item.id === key || item.zoneId === key || item.blockId === key || item.alias === key
-    || item.guides?.includes(key) || item.lots.includes(lot) || item.code.split('-')[0] === key);
+    || item.guides?.includes(card?.id ?? key) || item.lots.includes(lot) || item.code.split('-')[0] === key);
   if (matches.length) return { areas: matches, lot };
   return null;
 }
@@ -218,9 +224,8 @@ export function areaNotes(item) {
 }
 
 function cropFor(lot, zone_id) {
-  const item = catalog.get(lot.id);
   const category = { GH_30X84: 'Potted Citrus', ZONE_2: 'Dwarf Bush Cherries', ZONE_3A: 'Semi-Dwarf Orchard Trees' };
-  return { id: lot.id, zone_id, quantity: lot.quantity, crop: category[zone_id] || item.name, variety: lot.variety, status: 'Planned' };
+  return { id: lot.id, zone_id, quantity: lot.quantity, crop: category[zone_id] || lot.crop, variety: lot.variety, status: 'Planned' };
 }
 
 // Keep the original Sheets row IDs, including the shared field counters for split lots.
@@ -229,9 +234,10 @@ export function plannedBlocks(zoneId) {
   const first = group[0];
   if (first.lots.length) return first.lots.map(row => cropFor(row, zoneId));
   if (!first.blockId) return [];
-  const item = catalog.get(first.guides[0]);
-  return [{ id: first.blockId, zone_id: zoneId, quantity: sum(group), crop: item ? 'Christmas Trees' : 'Ornamentals',
-    variety: item ? item.cultivars.join(', ') : 'Landscape mix', status: 'Planned' }];
+  const isTreeBlock = first.family === 'trees';
+  const names = productionCatalog.filter(plant => plant.zoneId === zoneId).map(plant => plant.name);
+  return [{ id: first.blockId, zone_id: zoneId, quantity: sum(group), crop: isTreeBlock ? 'Christmas Trees' : 'Ornamentals',
+    variety: isTreeBlock ? [...new Set(names)].join(', ') : 'Landscape mix', status: 'Planned' }];
 }
 
 export const geometryKey = 'custom_map_geometry_json';

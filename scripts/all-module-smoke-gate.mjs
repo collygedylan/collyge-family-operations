@@ -33,7 +33,7 @@ import { counts, progress, setCount, stages } from '../src/views/property-plan-s
 import { toggleWater, waterState } from '../src/views/irrigation-diagram-svg.js';
 import { mountView } from '../src/views/map-zones-view.js';
 import { patchDrawer } from '../src/views/map-zone-drawer.js';
-import { assignOwners, resolveCanonicalFarmRow } from '../src/engine/canonical-farm-row.js';
+import { assignOwners, farmKey, listCanonicalFarmRows, resolveCanonicalFarmRow } from '../src/engine/canonical-farm-row.js';
 import { publishFarmRowEvaluation } from '../src/engine/publish-farm-evaluation.js';
 import { driveRows } from '../src/views/drive-av-view.js';
 import { nextField } from '../src/views/item-detail-keypad-sheet.js';
@@ -75,8 +75,7 @@ async function checkUpdates() {
   capturing = false;
   await Promise.all([release.refresh(), release.refresh()]);
   assert.deepEqual(actions.splice(0), [owned, 'reload']);
-  const cases = [['check', undefined], ['reload', undefined], ['check', runningVersion], ['reload', runningVersion, true], ['check', next, true]];
-  for (const [method, live, applied] of cases) {
+  for (const [method, live, applied] of [['check', undefined], ['reload', undefined], ['check', runningVersion], ['reload', runningVersion, true], ['check', next, true]]) {
     await createVersionCheck(() => false, value => { status = value; })[method]();
     assert.deepEqual([status.live, status.update, actions.splice(0)], [live, false, applied ? [owned, 'reload'] : []]);
   }
@@ -144,8 +143,7 @@ async function checkQueue(server) {
 async function checkMapZones(tables) {
   for (const hash of ['#map-zones', '#map-zones/27.BR-BLU', '#map-zones/ZONE_3A']) assert.equal(await loadView(resolveRoute(hash)), mountView);
   assert(new Set(areas.map(a => a.id)).size === 20 && tables.Zones.every(z => areas.some(a => a.zoneId === z.id)), 'Missing map footprint');
-  expectError(() => setCount('DAD_EXCLUSION', 'Planted', 1), 'Invalid block or stage');
-  expectError(() => setCount('TREES_N', 'Planted', 1251), 'Enter 0 to 1250');
+  for (const [id, n, error] of [['DAD_EXCLUSION', 1, 'Invalid block or stage'], ['TREES_N', 1251, 'Enter 0 to 1250']]) expectError(() => setCount(id, 'Planted', n), error);
   timed(8, () => stages.forEach((stage, i) => setCount('TREES_N', stage, i === 4 ? 625 : i + 1)), stages.length);
   const base = geometry({ App_Settings: [{ key: 'custom_map_geometry_json', value: '{"center":[36.0141,-94]}' }] }), moved = translateGeometry(base, [36.03, -94]);
   for (const [id, ring] of Object.entries(base.polygons)) assert.deepEqual(moved.polygons[id], ring.map(([x, y]) => [x + (36.03 - base.center[0]), y + (-94 - base.center[1])]));
@@ -168,16 +166,14 @@ async function checkMapZones(tables) {
   assert(tables.Irrigation_Zones.some(z => z.id === 'IRR_01' && waterState(z).unclipped && z.notes.includes('CSV1A')), 'Camlock sync');
 }
 async function checkSchedule(tables) {
-  const jobs = schedule(client.getSnapshot()), plan = conveyor(jobs);
+  const jobs = schedule(client.getSnapshot());
   assert.deepEqual([new Set(jobs.map(job => job.row.id)).size, jobs.filter(job => job.propagation).length, protocol.length], [jobs.length, 10, 5]);
   assert.deepEqual([...new Set(filterTasks(jobs, { fast: true }).map(j => j.blockCode))].sort(), ['27.CIT-GH', '27.CT-NW1', '27.LS-DRV', '27.LS-HSE', '27.LS-POOL', '27.LS-RD', '27.PH-POOL']);
-  const jobsFor = (m, text) => jobs.filter(job => job.month === m && job.title.includes(text)).length;
-  assert.deepEqual([jobsFor('November', '35–40 PSI'), jobsFor('June', 'Shear'), jobsFor('October', 'citrus')], [5, 19, 5]);
+  for (const [month, text, n] of [['November', '35–40 PSI', 5], ['June', 'Shear', 19], ['October', 'citrus', 5]]) assert.equal(jobs.filter(j => j.month === month && j.title.includes(text)).length, n);
   assert(jobs.some(job => job.year === 2027 && job.zone === 'ZONE_3B' && job.title.includes('1.36 ac')));
   assert.deepEqual(jobs.filter(job => job.harvestJob).map(job => job.month + job.year), ['December2031']);
   assert(jobs.every(job => job.badge && job.blockCode && job.guide), 'Missing field placement');
-  const planned = ({ year, deck, target }) => [deck, target, filterTasks(jobs, { year }).reduce((n, job) => n + job.trees, 0)];
-  assert.deepEqual(plan.map(planned), [[60,800,800], [60,1600,800], [42,2400,800], [42,3200,800], [42,4000,800]]);
+  assert.deepEqual(conveyor(jobs).map(({ year, deck, target }) => [deck, target, filterTasks(jobs, { year }).reduce((n, j) => n + j.trees, 0)]), [[60,800,800], [60,1600,800], [42,2400,800], [42,3200,800], [42,4000,800]]);
   const [tree] = filterTasks(jobs, { year: 2027, season: 'Spring', zone: 'ZONE_1A', status: 'Open' });
   for (const action of [['check', 2], ['done']]) updateTask(tree.row.id, ...action);
   expectError(() => updateTask(tree.row.id, 'check', 2), 'Reopen this job first.');
@@ -202,10 +198,10 @@ async function checkInventory(tables) {
   for (const change of [['POT_1', 'on_hand_qty', 8], ['POT_1', 'min_par_qty', 5], ['POT_1', 'unit_cost_usd', '2.50'],
     ['POT_3', 'on_hand_qty', 4], [null, 'operating_balance_usd', 102], [null, 'minimum_cash_floor_usd', 100]]) inventory.saveField(...change);
   for (const [stage, qty] of [[2, 3], [3, 2]]) inventory.moveLiners('BLUE', stage, qty);
-  const key = { itemCode: 'CT_NW1', blockCode: 'CT-NW1' };
+  const key = { itemCode: 'CT_NW1_MURRAY', blockCode: 'CT-NW1' };
   tables.Crop_Blocks.push({ ...key, id: 'sub1' }, { ...key, blockCode: '27.CT-NW1', id: 'sub2' });
   await client.syncNow();
-  const actor = { ...accounts[4], online: true }, source = 'CT_NW1|27.CT-NW1|';
+  const actor = { ...accounts[4], online: true }, source = key.itemCode + '|27.CT-NW1|';
   const [request, hold] = ['REQUEST', 'HOLD'].map(kind => que.createQueItem({ kind, source, request_qty: 99 }, actor));
   const completed = () => que.refreshQue(actor).cards.filter(item => item.completedAt).map(item => item.id);
   const spec = "5' H", row = timed(50, () => publishFarmRowEvaluation({ ...key, spec, plantedQty: 7, matchPct: 50, markDone: true }, actor, client));
@@ -286,7 +282,7 @@ async function checkClient() {
   const duration = await checkQueue(server);
   for (const verify of [checkMapZones, checkSchedule, checkInventory, checkWoodshop, checkTax]) await verify(server.tables);
   for (const p of agro.plants) agro.record({ type: 'ph', id: p.id, date: '2025-01-01', ph: p.phMin }, accounts[0].username);
-  const feed = { type: 'feed', id: 'BLUE', date: '2025-05-01', member: accounts[1].username, product: 'Test', rate: '1 unit' };
+  const feed = { type: 'feed', id: 'BLUE_DUKE', date: '2025-05-01', member: accounts[1].username, product: 'Test', rate: '1 unit' };
   assert(agro.weekTask(agro.plantGuide(feed.id)[0], feed.date, []).due);
   agro.record(feed, accounts[0].username);
   const toggle = (p, type) => farmPhotos({ App_Settings: [{ key: photoKey, value: JSON.stringify({ [p.id]: review(p, { type }, accounts[0].username) }) }] })[0];
@@ -302,11 +298,10 @@ async function checkClient() {
   const [applied, ...tests] = agro.readLogs(server.tables);
   assert.deepEqual([applied, ...tests.map(r => [r.id, r.ph])], [{ ...feed, user: accounts[0].username }, ...agro.plants.map(p => [p.id, p.phMin]).reverse()]);
   assert(!agro.weekTask(agro.plantGuide(feed.id)[0], feed.date, [applied]).due);
-  const upload = folderKey => client.uploadPhotoToDrive({ folderKey, fileName: folderKey + '.jpg', mimeType: 'image/jpeg', base64: '/9j/' });
-  await Promise.all(['product', 'Woodshop_SKUs', 'Zones', 'Schedule_Tasks'].map(upload));
+  await Promise.all(['product', 'Woodshop_SKUs', 'Zones', 'Schedule_Tasks'].map(folderKey => client.uploadPhotoToDrive({ folderKey, fileName: folderKey + '.jpg', mimeType: 'image/jpeg', base64: '/9j/' })));
   assert.deepEqual([pending.status, ...mediaSources(placed([toggle(pending, 'approve')], 'HOME_HERO'))], ['PENDING', './assets/homestead-vision.jpg']);
   assert.deepEqual([(await client.fetchPublicManual('TEST')).query, (await client.fetchPublicCatalog()).query], ['public_manual', 'public_catalog']);
-  const [admin, , jeff, karen] = accounts, targets = ['BLUE|27.BR-BLU', 'BLACK|27.BR-BLK'];
+  const [admin, , jeff, karen] = accounts, targets = ['BLUE_DUKE|27.BR-BLU', 'BLACK_NATCHEZ|27.BR-BLK'];
   await client.signIn(Object.assign(login, { username: admin.username }));
   assignOwners(admin, client, targets, karen.username);
   assert(targets.every(key => resolveCanonicalFarmRow(key, client.getSnapshot()).ownerUsername === karen.username));
@@ -339,10 +334,15 @@ assert(normalizeUsername('bpston_collyge') === 'boston_collyge', 'Missing Boston
 expectError(() => normalizeUsername('unknown'), 'invalid_member');
 for (const url of ['https://example.invalid/exec', validateEndpoint() + '?redirect=true']) expectError(() => validateEndpoint(url), 'invalid_endpoint');
 const { Crop_Blocks: blocks, Containers_Supplies: stock, Irrigation_Zones: water, ...rest } = blueprint();
-assert.deepEqual(['PRODUCTION', 'LANDSCAPE'].map(agro.quantity), [6103, 190]);
+const rows = listCanonicalFarmRows({ ...rest, Crop_Blocks: blocks });
+assert.deepEqual(['PRODUCTION', 'LANDSCAPE'].map(type => [agro.plants.filter(p => p.plantingType === type).length, agro.quantity(type)]), [[91, 6103], [18, 190]]);
+assert.deepEqual([rows.length, new Set(rows.map(farmKey)).size, rows.filter(r => r.plantingType === 'WOODSHOP').length], [114, 114, 5]);
+assert.equal(rows.filter(r => r.staggerWave === 'CONIFER').reduce((n, r) => n + r.targetQty, 0), 4000);
+assert.doesNotMatch(JSON.stringify([agro.plants, rows]), /persimmon/i);
 for (const a of areas) assert.equal(agro.plants.filter(p => p.area === a).reduce((n, p) => n + p.qty, 0), a.quantity, a.code);
 assert(blocks.every(b => b.zone_id !== 'DAD_EXCLUSION' && agro.plantGuide(b.id).reduce((n, p) => n + p.qty, 0) === b.quantity), 'Block exclusion and allocation');
 for (const p of agro.plants) {
+  assert(rows.some(r => r.itemCode === p.id && r.blockCode === p.blockCode && r.targetQty === p.qty && r.name === p.name && r.plantingType === p.category && r.phaseStage === p.phaseStage), p.id);
   assert(p.whereToPlant && p.spacing && p.rowLayout && p.mowerDeck && p.phMin < p.phMax && p.processSteps.length === 6 && p.processSteps.every(s => s.stage && s.task), p.id);
   assert(Array.isArray(p.weeklyFertilityPlan) && p.weeklyFertilityPlan.length === 6 && agro.programFor(p, 'active')?.npk, p.id);
   assert.deepEqual([p.phMin - .1, p.phMin, p.phMax, p.phMax + .1].map(x => agro.phStatus(p, x).inRange), [false, true, true, false]);
