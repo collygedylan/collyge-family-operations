@@ -1,9 +1,10 @@
-const CACHE_VERSION = 'cfo-v12.26.26.37';
+const CACHE_VERSION = 'cfo-v12.27.26.01';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
   './src/engine/collyge-farm-brain.js', './src/views/farm-brain-assistant.js',
   './src/services/tag-print-studio.js',
+  './src/views/family-comms-view.js', './src/ui/incoming-call-overlay.js', './src/services/push-notification-service.js',
   './src/services/family-comms-client.js', './src/services/webrtc-call-engine.js',
   './src/engine/plant-profitability-engine.js', './src/views/plant-profit-mulch-view.js',
   './src/engine/self-funding-phase-engine.js',
@@ -137,3 +138,56 @@ async function networkFirst(network, key) {
     clearTimeout(timer);
   }
 }
+
+async function familyWindows() {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  return windows.filter(client => client.url.startsWith(scope));
+}
+
+async function openFamilyRoute(route) {
+  const hash = route === 'que' ? '#que' : '#comms';
+  const windows = await familyWindows();
+  const client = windows.find(item => item.focused) || windows[0];
+  if (!client) return self.clients.openWindow(scope + hash);
+  client.postMessage({ type: 'cfo-open', hash });
+  return client.focus();
+}
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil(openFamilyRoute(event.notification.data?.route));
+});
+
+async function wakeFamily() {
+  const clients = await familyWindows();
+  for (const client of clients) client.postMessage({ type: 'cfo-wake' });
+}
+
+self.addEventListener('periodicsync', event => {
+  if (event.tag === 'cfo-family') event.waitUntil(wakeFamily());
+});
+
+async function pushNotice(data) {
+  const settings = await caches.open('cfo-family-notifications');
+  if (!await settings.match(scope + 'enabled')) return;
+  const kind = String(data.kind || '').toUpperCase();
+  const titles = new Map([['CALL', 'Incoming family call'], ['PTT_AUDIO', 'New voice clip'],
+    ['URGENT', 'Urgent family message'], ['QUE', 'New Que assignment'],
+    ['FROST', 'Critical frost alert'], ['DISEASE', 'Critical disease alert']]);
+  const route = ['QUE', 'FROST', 'DISEASE'].includes(kind) ? 'que' : 'comms';
+  await self.registration.showNotification(titles.get(kind) || 'Family update', {
+    tag: 'cfo-' + kind, requireInteraction: kind === 'CALL', data: { route },
+    body: route === 'que' ? 'Open Action Que' : 'Open family communications'
+  });
+  await wakeFamily();
+}
+
+self.addEventListener('push', event => {
+  let data;
+  try {
+    data = event.data?.json();
+  } catch {
+    data = { kind: 'UPDATE' };
+  }
+  event.waitUntil(pushNotice(data || {}));
+});

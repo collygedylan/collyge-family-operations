@@ -1,5 +1,5 @@
 import { connectBrain } from '../views/farm-brain-assistant.js';
-import { canAccess, isHouseholdFinanceAuthorized, isManager } from './family-auth.js';
+import { accounts, canAccess, isHouseholdFinanceAuthorized, isManager } from './family-auth.js';
 import { point, resolveZone } from './zone-code-registry.js';
 
 const storefront = () => import('../views/storefront-view.js');
@@ -41,7 +41,9 @@ export const workspaces = Object.freeze([
   { id: 'profit-mulch', title: '💰 Plant Profit, Timers & Mulch', icon: 'sprout', refreshOnOpen: true,
     load: () => import('../views/plant-profit-mulch-view.js') },
   { id: 'farm-brain', title: '🧠 COL-BRAIN · Farm AI', icon: 'sprout',
-    load: () => import('../views/farm-brain-assistant.js') }
+    load: () => import('../views/farm-brain-assistant.js') },
+  { id: 'comms', title: '📻 PTT, Chat & Call', icon: 'people',
+    load: () => import('../views/family-comms-view.js') }
 ]);
 
 const manager = Object.freeze({
@@ -53,6 +55,7 @@ function allowed(id, username) {
   if (id === 'household-banking') return isHouseholdFinanceAuthorized(username);
   if (id === 'table-management') return isManager(username);
   if (!username) return true;
+  if (id === 'comms') return accounts.some(account => account.username === username);
   if (id === 'profit-mulch') return canAccess(username, 'view_tax_vault');
   if (id === 'holiday-decor') return canAccess(username, 'view_inventory');
   const special = { 'farm-brain': 'view_agronomy', 'materials-bom': 'view_inventory', storefront: 'manage_storefront', finance: 'view_tax_vault', 'smart-field': 'view_agronomy' };

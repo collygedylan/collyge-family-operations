@@ -15,6 +15,7 @@ import { wireInstaller } from './pwa-install-modal.js';
 import { cameraActive, createVersionCheck, runningVersion } from '../core/version-check.js';
 import { wireNavigation, describeHomeTiles } from './mobile-nav.js';
 import { initDeviceScreenDetector } from './device-screen-detector.js';
+import { initIncomingCallOverlay } from './incoming-call-overlay.js';
 import { wireBrain } from '../views/farm-brain-assistant.js';
 
 const byId = id => document.getElementById(id);
@@ -26,6 +27,7 @@ const badge = byId('connection');
 const previewPlan = document.createElement('details');
 const release = createVersionCheck(() => state.cameraCaptureInFlight, renderRelease);
 const markRoute = wireNavigation();
+let updateComms;
 const vault = document.createElement('a');
 let active;
 
@@ -171,6 +173,7 @@ function renderSummary() {
   if (!state.preview) previewPlan.open = false;
   const route = shellRoute();
   markRoute(route, activeUser());
+  updateComms(route);
   if (!route) showOperations();
   const live = state.online && !state.syncError && !state.pending && !state.syncing;
   badge.classList.toggle('live', live);
@@ -269,10 +272,11 @@ function renderRoute() {
   const route = shellRoute();
   if (!route && location.hash && location.hash.split('?', 1)[0] !== '#home') history.replaceState(null, '', '#home');
   markRoute(route, username);
+  updateComms(route);
   if (route && !route.public) showOperations();
   refreshFamilyViews(route);
   release.refresh();
-  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  for (const dialog of document.querySelectorAll('dialog[open]:not([data-incoming])')) dialog.close();
   document.title = route ? route.title + ' · ' + APP_NAME : APP_NAME;
   home.hidden = Boolean(route);
   panel.hidden = !route;
@@ -350,6 +354,7 @@ function wireShell() {
   byId('menu-links').before(byId('install'));
   const actions = home.querySelector('.actions');
   wireBrain(state, actions);
+  updateComms = initIncomingCallOverlay(state);
   vault.href = '#household-banking';
   vault.innerHTML = '🔐 <span>Vault</span>';
   vault.setAttribute('aria-label', 'Vault');
