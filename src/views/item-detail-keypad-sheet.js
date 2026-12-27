@@ -2,7 +2,8 @@ import { focusPlantTag, mountPlantPanel } from '../core/mulch-calculator-engine.
 import { savePlantTags } from '../core/plant-tag-registry.js';
 import * as client from '../core/cfo-data-client.js';
 import { canAccess, canEditRow, canUnlock, requireCapability } from '../core/family-auth.js';
-import { driveId } from '../core/farm-photos-catalog.js';
+import { compressDualTierPhoto, showPhotos } from '../ui/gesture-photo-viewer.js';
+export { showPhotos };
 import { farmKey, resolveCanonicalFarmRow } from '../engine/canonical-farm-row.js';
 import { publishFarmRowEvaluation } from '../engine/publish-farm-evaluation.js';
 import { bindPhotoPicker } from './property-media-hub.js';
@@ -34,7 +35,7 @@ html:has(.item-sheet[open]) { overflow:hidden; overscroll-behavior:none; }
 .item-sheet .units button { flex:1; font-size:14px; }
 .item-sheet .files { min-width:0; max-width:100%; justify-content:start; }
 .item-sheet .drive-photos{display:flex;gap:8px;max-width:100%;overflow:auto}.item-sheet .drive-photos:empty{display:none}
-.item-sheet .drive-photos a{display:grid;gap:3px;flex:none;color:#79e7b2;font-size:10px;text-decoration:none;font-weight:700}
+.item-sheet .drive-photos button{display:grid;gap:3px;flex:none;color:#79e7b2;font-size:10px;font-weight:700}
 .item-sheet .drive-photos img{width:78px;height:48px;border-radius:7px;object-fit:cover}
 .item-sheet .files button { font-size:12px; padding:8px; }
 .item-sheet [data-status] { font-size:12px; line-height:1.35; color:#ffd4d6; margin:0; overflow:auto; }
@@ -65,28 +66,6 @@ function layout() {
     <div data-status aria-live="polite"></div>
     <footer class="line"><button data-prev>Back</button><button data-save>Save</button>
       <button class="cfo-btn-primary" data-next>NEXT ▸</button></footer>`;
-}
-
-export function showPhotos(host, photos) {
-  const previous = new Map(Array.from(host.children, link => [link.dataset.id, link]));
-  for (const photo of photos) {
-    const id = driveId(photo.url);
-    if (!id || previous.delete(id)) continue;
-    const link = document.createElement('a');
-    link.href = 'https://drive.google.com/file/d/' + id + '/view';
-    link.dataset.id = id;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    const image = document.createElement('img');
-    image.referrerPolicy = 'no-referrer';
-    image.loading = 'lazy';
-    image.alt = 'Open photo';
-    image.onerror = () => image.remove();
-    image.src = 'https://drive.google.com/thumbnail?id=' + id + '&sz=w160';
-    link.append(image, '✓ UPLOADED');
-    host.append(link);
-  }
-  for (const removed of previous.values()) removed.remove();
 }
 
 function showReady(view) {
@@ -203,25 +182,30 @@ function withLimit(work, ms) {
   return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
 }
 
-async function compress(file) {
-  const start = performance.now();
-  if (!file.type.startsWith('image/')) throw Error('Choose an image file.');
-  const deadline = AbortSignal.timeout(12000);
-  const image = await createImageBitmap(file);
-  const canvas = document.createElement('canvas');
-  try {
-    deadline.throwIfAborted();
-    const scale = Math.min(1, 1280 / Math.max(image.width, image.height));
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    const context = canvas.getContext('2d', { alpha: false });
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  } finally {
-    image.close();
+async function uploadJpeg(view, name, jpeg) {
+  assertUser(view);
+  requireCapability(view.actor, 'upload_photos');
+  const receipt = await client.uploadPhotoToDrive({
+    folderKey: 'Crop_Blocks', fileName: name + '.jpg', mimeType: 'image/jpeg', base64: jpeg.split(',')[1]
+  });
+  if (!/^[\w-]+$/.test(receipt.fileId ?? '')) throw Error('Drive did not confirm this upload.');
+  return receipt.fileId;
+}
+
+async function preparePhoto(view, job) {
+  view.status.textContent = 'Preparing thumbnail and full photo…';
+  const { thumb, master } = await withLimit(compressDualTierPhoto(job.file), 12000);
+  if (!job.thumbFileId) {
+    view.status.textContent = 'Uploading thumbnail…';
+    job.thumbFileId = await uploadJpeg(view, job.id + '-thumb', thumb);
+    await queue(store => store.put(job));
   }
-  const result = canvas.toDataURL('image/jpeg', 0.80);
-  if (!result.startsWith('data:image/jpeg;base64,')) throw Error('JPEG conversion failed.');
-  return { base64: result.split(',')[1], ms: Math.round(performance.now() - start) };
+  view.status.textContent = 'Uploading full photo…';
+  const driveFileId = await uploadJpeg(view, job.id, master);
+  job.photo = { id: job.id, driveFileId, thumbFileId: job.thumbFileId, uploadedBy: view.actor,
+    url: 'https://drive.google.com/file/d/' + driveFileId + '/view', uploadedAt: new Date().toISOString() };
+  delete job.file;
+  await queue(store => store.put(job));
 }
 
 function queueStore() {
@@ -258,18 +242,7 @@ function assertUser(view) {
 async function transfer(view, job) {
   assertUser(view);
   requireCapability(view.actor, 'upload_photos');
-  if (!job.photo) {
-    view.status.textContent = 'Preparing JPEG…';
-    const { base64, ms } = await withLimit(compress(job.file), 12000);
-    assertUser(view);
-    view.status.textContent = 'JPEG ' + ms + ' ms · Uploading to Drive…';
-    const receipt = await client.uploadPhotoToDrive({ folderKey: 'Crop_Blocks', fileName: job.id + '.jpg', mimeType: 'image/jpeg', base64 });
-    if (!/^[\w-]+$/.test(receipt.fileId ?? '')) throw Error('Drive did not confirm this upload.');
-    job.photo = { id: job.id, driveFileId: receipt.fileId, uploadedBy: view.actor,
-      url: 'https://drive.google.com/file/d/' + receipt.fileId + '/view', uploadedAt: new Date().toISOString() };
-    delete job.file;
-    await queue(store => store.put(job));
-  }
+  if (!job.photo) await preparePhoto(view, job);
   assertUser(view);
   const current = resolveCanonicalFarmRow(view.row, client.getSnapshot());
   if (!current) throw Error('The selected row is no longer available.');

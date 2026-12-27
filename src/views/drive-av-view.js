@@ -6,6 +6,7 @@ import { assignFarmBlock, farmKey, listCanonicalFarmRows, resolveCanonicalFarmRo
 import { matchesPlanting, phases, plantingMonths, plantingGroups } from '../engine/planting-schedule-engine.js';
 import { quantity } from '../engine/agronomy-lifecycle-engine.js';
 import { renderCustomDropdown } from '../ui/cfo-custom-controls.js';
+import { attachCardPhoto } from '../ui/gesture-photo-viewer.js';
 import { mountView as openDetail } from './item-detail-keypad-sheet.js';
 const zones = [
   ['', 'All zones'], ['27.CT-', '27.CT*'], ['27.LS-', '27.LS*'], ['27.BR-', '27.BR*'],
@@ -146,6 +147,7 @@ function cardFor(row, av) {
   const owner = card.querySelector('.op-owner');
   owner.textContent = 'EVAL: ' + row.evalOwner.displayName.split(' ')[0] + ' ▾';
   owner.title = row.evalOwner.label;
+  attachCardPhoto(card, row.photos);
   card.append(rowMetrics(row, av));
   return card;
 }
@@ -226,7 +228,7 @@ function reassign(view, button, row) {
 }
 function selectCard(view, event) {
   const card = event.target.closest('.farm-card');
-  if (!card || event.target.closest('a')) return;
+  if (!card || event.target.closest('a,.op-thumb')) return;
   const owner = event.target.closest('.op-owner');
   view.error.textContent = '';
   try {
@@ -285,6 +287,9 @@ export const plantingCss = `
 .plant-selects{display:grid;gap:9px;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}.plant-selects label{display:grid;gap:5px;color:#dacbd2;font-size:12px;font-weight:650;min-width:0}.plant-selects select{min-width:0;width:100%;min-height:34px;height:34px;margin:0;font-size:13px;padding:4px 7px;text-overflow:ellipsis}
 .farm-card.cfo-op-card{cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:6px 8px;min-width:0;align-content:start;border-radius:13px;background:linear-gradient(115deg,#2a1922,#191820 75%);border:1px solid #ffffff21}
 .farm-card:is(:hover,:focus-visible){border-color:#e9516d}
+.farm-card:has(.op-thumb){grid-template-columns:34px minmax(0,1fr);column-gap:6px}.farm-card .cfo-six-metrics{grid-column:1/-1}
+@media(max-width:440px){.farm-card:has(.op-thumb) .op-head b{font-size:12px}.farm-card:has(.op-thumb) button.op-owner{font-size:10px}}
+.farm-card .op-thumb button,.farm-card .op-thumb img{display:block;min-height:0;width:34px;height:33px;margin:0;padding:0;border:0;border-radius:7px;object-fit:cover;font-size:10px;overflow:hidden}
 .farm-card .op-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:19px 13px;gap:1px 6px;align-items:center}
 .farm-card .op-head :is(b,small){min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .farm-card .op-head b{font-size:14px;line-height:18px;letter-spacing:-.2px;color:#fff5f7}

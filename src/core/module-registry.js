@@ -32,8 +32,10 @@ export const workspaces = Object.freeze([
     load: () => import('../views/crop-agronomy-view.js') },
   { id: 'ops-equipment', title: 'Equipment & Ops Log', icon: 'hammer', refreshOnOpen: true,
     load: () => import('../views/ops-equipment-view.js') },
-  { id: 'materials-bom', title: 'Materials, Solar, Irrigation & Holidays BOM', icon: 'basket',
+  { id: 'materials-bom', title: 'Materials, Solar & Irrigation BOM', icon: 'basket',
     load: () => import('../views/materials-bom-view.js') },
+  { id: 'holiday-decor', title: '🎄 Holiday Decorating', icon: 'calendar', refreshOnOpen: true,
+    load: () => import('../views/holiday-decor-view.js') },
   { id: 'farm-photos', title: '📸 Farm Photos', icon: 'map', refreshOnOpen: true,
     load: () => import('../views/farm-photos-view.js') },
   { id: 'profit-mulch', title: '💰 Plant Profit, Timers & Mulch', icon: 'sprout', refreshOnOpen: true,
@@ -52,6 +54,7 @@ function allowed(id, username) {
   if (id === 'table-management') return isManager(username);
   if (!username) return true;
   if (id === 'profit-mulch') return canAccess(username, 'view_tax_vault');
+  if (id === 'holiday-decor') return canAccess(username, 'view_inventory');
   const special = { 'farm-brain': 'view_agronomy', 'materials-bom': 'view_inventory', storefront: 'manage_storefront', finance: 'view_tax_vault', 'smart-field': 'view_agronomy' };
   return canAccess(username, special[id] ?? 'view_' + id.replaceAll('-', '_'));
 }

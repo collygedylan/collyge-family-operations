@@ -1,6 +1,7 @@
 import { selfFundingPlan, buyingLimit, recordPurchase } from '../engine/self-funding-phase-engine.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import { systems, shoppingList, shoppingCsv } from '../core/homestead-master-bom.js';
+import { holidayPlan, toteCodes } from '../core/holiday-decor-catalog.js';
 
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const money = cents => currency.format(cents / 100);
@@ -15,7 +16,8 @@ const styles = `
 .bom dl>div {background:linear-gradient(145deg,#330f17,#151116)}
 .bom dt,.bom .bm-eyebrow {font-size:11px;text-transform:uppercase;letter-spacing:.07em;font-weight:700}
 .bom dd {font-size:clamp(17px,3vw,24px);font-weight:750;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.bom .bm-tabs {display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+.bom .bm-tabs {display:flex;flex-wrap:wrap;gap:6px;padding-bottom:6px}
+.bom .bm-head a {color:#ffccd5;font-weight:700;display:block;padding:12px 0}
 .bom .bm-tabs button {flex:none;font-size:13px;border-radius:24px;padding:8px 14px}
 .bom button {min-height:44px;white-space:normal}
 .bom button[aria-pressed=true] {background:#86192d;border-color:#e4566b;color:#fff}
@@ -43,7 +45,7 @@ const styles = `
 `;
 
 function layout() {
-  const tabs = Object.entries(systems).map(([key, [label]]) => `<button data-tab="${key}">${label}</button>`);
+  const tabs = Object.entries(systems).map(([key, [label]]) => `<button data-tab="${key}">${key === 'HOLIDAYS' ? '🎄 Holidays' : label}</button>`);
   const metrics = ['Total Items', 'Purchased', 'Est. Remaining', 'Headland Setback'];
   return `<style>${styles}</style>
     <dl class="cfo-kpi-strip">${metrics.map(label => `<div><dt>${label}</dt><dd>—</dd></div>`).join('')}</dl>
@@ -63,13 +65,23 @@ function lanes({ lane, setback, clear }) {
     <small>Measure from the inside face of the 6×6 posts. Allowing for 3.5 ft of growth leaves about ${clear.toFixed(1)} ft clear for tractors and trucks in year 5.</small>`;
 }
 
-function header(view, list) {
+function header(view, list, snapshot) {
   const [, title, note] = systems[view.tab];
   const values = [list.rows.length, list.purchased, list.unpriced && !list.cents ? 'Unpriced' : money(list.cents), list.headland.setback + ' ft'];
   view.root.querySelectorAll('dd').forEach((el, i) => { el.textContent = values[i]; });
   view.root.querySelector('[data-prices]').textContent = list.unpriced ?
     `All systems · ${list.unpriced} open lines need prices. Estimate covers priced items only.` : 'All systems · remaining materials in USD';
   for (const tab of view.root.querySelectorAll('[data-tab]')) tab.setAttribute('aria-pressed', tab.dataset.tab === view.tab);
+  const holidays = view.tab === 'HOLIDAYS';
+  view.root.querySelector('[data-open]').parentElement.hidden = holidays;
+  if (holidays) {
+    const plan = holidayPlan(snapshot, list.rows);
+    const seasons = new Set(plan.rows.map(row => row.season));
+    view.root.querySelector('.bm-head').innerHTML = `<h3>${seasons.size} holidays · ${toteCodes.length} Wood Shop totes</h3>
+      <p>${plan.bought} of ${plan.rows.length} lines on hand · ${plan.installed} put up · ${plan.rows.filter(r => r.packed).length} packed</p>
+      <a href="#holiday-decor">🎄 Open Holiday Decorating Module →</a>`;
+    return;
+  }
   const calculator = view.tab === 'FENCE_GATE' ? lanes(list.headland) : '';
   view.root.querySelector('.bm-head').innerHTML = `<span class="bm-eyebrow">${systems[view.tab][0]}</span>
     <h3>${title}</h3><p>${note}</p>${calculator}`;
@@ -123,6 +135,12 @@ function updateCard(el, row, plan, disabled) {
 }
 
 function groups(view, list, plan, disabled) {
+  if (view.tab === 'HOLIDAYS') {
+    const host = view.root.querySelector('[data-groups]');
+    host.replaceChildren();
+    delete host.dataset.key;
+    return;
+  }
   const all = list.rows.filter(row => row.system === view.tab);
   const rows = all.filter(row => !view.open || row.remaining);
   const pending = all.filter(row => row.remaining).length;
@@ -153,7 +171,7 @@ function refresh(view) {
   const state = view.ctx.state;
   try {
     const list = shoppingList(snapshot);
-    header(view, list);
+    header(view, list, snapshot);
     const plan = selfFundingPlan(snapshot);
     const disabled = !snapshot || state.username !== view.owner;
     groups(view, list, plan, disabled);

@@ -50,7 +50,7 @@ function timed(ms, run, count = 1) {
 const contracts = [['drive-mode', 'drive-av', 'Drive Mode & AV'], ['que', 'que-workspace', 'Que · Requests & Holds'], ['smart-field', 'smart-field-guard', 'Smart Field & GDD Guard'], ['map-zones', 'map-zones', 'Map, Zones & Irrigation'],
   ['schedule', 'schedule', '5-Yr Planting & Field Schedule'], ['inventory', 'inventory-containers', 'Picking & Container Par'], ['woodshop', 'woodshop', 'Wood Shop & QR Manuals'], ['labor', 'labor', 'Family Labor Tracker'],
   ['finance', 'finance-tax', 'Cash Guard & Tax Vault'], ['storefront', 'storefront', 'Docks & Orders'], ['agronomy', 'crop-agronomy', 'Crops, Landscape & Agronomy'], ['ops-equipment', 'ops-equipment', 'Equipment & Ops Log'],
-  ['materials-bom', 'materials-bom', 'Materials, Solar, Irrigation & Holidays BOM'], ['farm-photos', 'farm-photos', '📸 Farm Photos'], ['profit-mulch', 'plant-profit-mulch', '💰 Plant Profit, Timers & Mulch'], ['farm-brain', 'farm-brain-assistant', '🧠 COL-BRAIN · Farm AI']];
+  ['materials-bom', 'materials-bom', 'Materials, Solar & Irrigation BOM'], ['holiday-decor', 'holiday-decor', '🎄 Holiday Decorating'], ['farm-photos', 'farm-photos', '📸 Farm Photos'], ['profit-mulch', 'plant-profit-mulch', '💰 Plant Profit, Timers & Mulch'], ['farm-brain', 'farm-brain-assistant', '🧠 COL-BRAIN · Farm AI']];
 const withGlobals = (test, keys, before = Object.getOwnPropertyDescriptors(globalThis)) => test().finally(() => keys.forEach(k => before[k] ? Object.defineProperty(globalThis, k, before[k]) : delete globalThis[k]));
 async function checkUpdates() {
   assert.deepEqual([runningVersion, ...(await import('../src/ui/mobile-nav.js')).quickTabs().map(tab => tab.id)], [checkRelease(), 'home', 'drive-mode', 'que', 'map-zones']);
