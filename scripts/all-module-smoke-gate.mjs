@@ -52,9 +52,8 @@ function timed(ms, run, count = 1) {
 const contracts = [['drive-mode', 'drive-av', 'Drive Mode & AV'], ['que', 'que-workspace', 'Que · Requests & Holds'], ['smart-field', 'smart-field-guard', 'Smart Field & GDD Guard'], ['map-zones', 'map-zones', 'Map, Zones & Irrigation'],
   ['schedule', 'schedule', '5-Yr Planting & Field Schedule'], ['inventory', 'inventory-containers', 'Picking & Container Par'], ['woodshop', 'woodshop', 'Wood Shop & QR Manuals'], ['labor', 'labor', 'Family Labor Tracker'],
   ['finance', 'finance-tax', 'Cash Guard & Tax Vault'], ['storefront', 'storefront', 'Docks & Orders'], ['agronomy', 'crop-agronomy', 'Crops, Landscape & Agronomy'], ['ops-equipment', 'ops-equipment', 'Equipment & Ops Log'],
-  ['materials-bom', 'materials-bom', 'Materials, Solar, Irrigation & Holidays BOM'], ['farm-photos', 'farm-photos', '📸 Farm Photos'], ['profit-mulch', 'plant-profit-mulch', '💰 Plant Profit, Timers & Mulch']];
-const withGlobals = (test, keys, before = Object.getOwnPropertyDescriptors(globalThis)) =>
-  test().finally(() => keys.forEach(k => before[k] ? Object.defineProperty(globalThis, k, before[k]) : delete globalThis[k]));
+  ['materials-bom', 'materials-bom', 'Materials, Solar, Irrigation & Holidays BOM'], ['farm-photos', 'farm-photos', '📸 Farm Photos'], ['profit-mulch', 'plant-profit-mulch', '💰 Plant Profit, Timers & Mulch'], ['farm-brain', 'farm-brain-assistant', '🧠 COL-BRAIN · Farm AI']];
+const withGlobals = (test, keys, before = Object.getOwnPropertyDescriptors(globalThis)) => test().finally(() => keys.forEach(k => before[k] ? Object.defineProperty(globalThis, k, before[k]) : delete globalThis[k]));
 async function checkUpdates() {
   assert.deepEqual([runningVersion, ...(await import('../src/ui/mobile-nav.js')).quickTabs().map(tab => tab.id)], [checkRelease(), 'home', 'drive-mode', 'que', 'map-zones']);
   const actions = [], owned = 'collyge-family-operations-1.0.0';
@@ -358,7 +357,8 @@ assert.deepEqual([Object.keys(rest).length, rest.Zones.length, rest.Woodshop_SKU
 const localMs = await withGlobals(checkClient, ['localStorage', 'fetch']);
 assert.deepEqual(workspaces.map(r => [r.id, r.title, Boolean(r.public)]), contracts.map(([id, , title]) => [id, title, false]));
 await Promise.all(workspaces.map(async (route, i) => {
-  checkLoader(route, contracts[i][1]);
+  if (route.id === 'farm-brain') assert.equal(await route.load(), await import('../src/views/farm-brain-assistant.js'));
+  else checkLoader(route, contracts[i][1]);
   assert(resolveRoute('#' + route.id) === route && await loadView(route), 'Invalid workspace ' + route.id);
 }));
 const [manual, storefront, tree] = ['#manual/A-01', '#shop', '#agronomy/TREES_N'].map(hash => resolveRoute(hash));

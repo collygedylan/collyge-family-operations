@@ -1,3 +1,4 @@
+import { connectBrain } from '../views/farm-brain-assistant.js';
 import { canAccess, isHouseholdFinanceAuthorized, isManager } from './family-auth.js';
 import { point, resolveZone } from './zone-code-registry.js';
 
@@ -36,7 +37,9 @@ export const workspaces = Object.freeze([
   { id: 'farm-photos', title: '📸 Farm Photos', icon: 'map', refreshOnOpen: true,
     load: () => import('../views/farm-photos-view.js') },
   { id: 'profit-mulch', title: '💰 Plant Profit, Timers & Mulch', icon: 'sprout', refreshOnOpen: true,
-    load: () => import('../views/plant-profit-mulch-view.js') }
+    load: () => import('../views/plant-profit-mulch-view.js') },
+  { id: 'farm-brain', title: '🧠 COL-BRAIN · Farm AI', icon: 'sprout',
+    load: () => import('../views/farm-brain-assistant.js') }
 ]);
 
 const manager = Object.freeze({
@@ -49,7 +52,7 @@ function allowed(id, username) {
   if (id === 'table-management') return isManager(username);
   if (!username) return true;
   if (id === 'profit-mulch') return canAccess(username, 'view_tax_vault');
-  const special = { 'materials-bom': 'view_inventory', storefront: 'manage_storefront', finance: 'view_tax_vault', 'smart-field': 'view_agronomy' };
+  const special = { 'farm-brain': 'view_agronomy', 'materials-bom': 'view_inventory', storefront: 'manage_storefront', finance: 'view_tax_vault', 'smart-field': 'view_agronomy' };
   return canAccess(username, special[id] ?? 'view_' + id.replaceAll('-', '_'));
 }
 
@@ -112,9 +115,14 @@ export async function loadView(route) {
   try {
     const module = await route.load();
     if (typeof module.mountView !== 'function') throw new Error('Missing mountView');
-    if (!route.viewer || route.public || route.id === manager.id || route.id === banking.id) return module.mountView;
+    if (route.public || route.id === banking.id) return module.mountView;
+    const render = typeof document === 'undefined' ? module.mountView : (el, ctx) => {
+      connectBrain(ctx.state);
+      return module.mountView(el, ctx);
+    };
+    if (!route.viewer || route.id === manager.id) return render;
     const { mountAuthorized } = await import('../views/user-role-access-panel.js');
-    return (el, ctx) => mountAuthorized(el, ctx, module.mountView, actor => allowed(route.id, actor));
+    return (el, ctx) => mountAuthorized(el, ctx, render, actor => allowed(route.id, actor));
   } catch (error) {
     if (error.code === 'ERR_MODULE_NOT_FOUND' || /failed to fetch dynamically imported module|importing a module script failed|error loading dynamically imported module/i.test(error.message)) {
       return null;

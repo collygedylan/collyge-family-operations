@@ -1,7 +1,8 @@
-const CACHE_VERSION = 'cfo-v12.26.26.30';
+const CACHE_VERSION = 'cfo-v12.26.26.31';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
+  './src/engine/collyge-farm-brain.js', './src/views/farm-brain-assistant.js',
   './src/services/tag-print-studio.js',
   './src/engine/plant-profitability-engine.js', './src/views/plant-profit-mulch-view.js',
   './src/engine/self-funding-phase-engine.js',
