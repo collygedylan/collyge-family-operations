@@ -1,3 +1,5 @@
+import { saveScoredScout } from '../engine/plant-vision-ml-engine.js';
+import { wirePlantTools, showShear, scoutTools, refreshVision, clearVision, checkScoutWeather } from './smart-field-guard-view.js';
 import { summarizeMulchByBlockAndPhase } from '../core/mulch-calculator-engine.js';
 import { plants, programFor } from '../engine/agronomy-lifecycle-engine.js';
 import { getSnapshot } from '../core/cfo-data-client.js';
@@ -5,7 +7,7 @@ import { listCanonicalFarmRows, resolveCanonicalFarmRow } from '../engine/canoni
 import { driveId } from '../core/farm-photos-catalog.js';
 import {
   computeGddGrowthVelocity, diagnoseSymptomOffline, fieldDate, issues, laborTypes, logCounter,
-  logWork, plantHistory, saveGrowth, saveScout, stages, timeline, updateScout
+  logWork, plantHistory, saveGrowth, stages, timeline, updateScout
 } from '../engine/gdd-growth-disease-engine.js';
 
 const number = n => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -211,6 +213,7 @@ function showScouts(ui, scouts) {
     const detail = [item.notes, item.soilPhObserved && 'pH ' + item.soilPhObserved, '$' + item.treatmentCost.toFixed(2)];
     const label = [item.date, item.severity, item.issueType, ...detail].filter(Boolean).join(' · ');
     const box = entry(host, label, ui.row, item.photoId);
+    scoutTools(ui, box, item);
     if (item.holdId) box.append('⚠️ Hold sent to Que');
     if (item.closed) box.append('Closed · ' + item.closed);
     else if (ui.editable) {
@@ -246,6 +249,7 @@ function showProgress(ui, row) {
   if (selected && history.tags.some(t => t.tagId === selected)) tags.value = selected;
   showGrowth(ui, history.growth);
   showScouts(ui, history.scouts);
+  showShear(ui, history.tags);
 }
 
 function photoOptions(ui, row, savedId, purpose) {
@@ -271,6 +275,7 @@ function switchTab(ui, index) {
     view.photo.textContent = ['','📷 Planting-day photo','📷 Growth photo','📷 Close-up photo'][index];
     pages[index].querySelector('[data-camera]').append(files);
   }
+  if (index === 3) checkScoutWeather(ui);
   if (index === 2) showProgress(ui, resolveCanonicalFarmRow(ui.row, getSnapshot()));
   body.scrollTop = 0;
 }
@@ -295,10 +300,14 @@ function dispatch(ui, form, action) {
     const planted = view.inputs.plantedQty;
     planted.defaultValue = planted.value = row.plantedQty;
     ui.refreshReady(view);
-  } else if (command === 'scout') saveScout(ctx, input);
-  else logWork(ctx, command === 'fertility' ? { ...input, type: 'FERTILIZER' } : input);
+  } else if (command === 'scout') {
+    const warning = saveScoredScout(ctx, input, ui.scores);
+    form.reset();
+    clearVision(ui);
+    refreshHint(ui);
+    return warning;
+  } else logWork(ctx, command === 'fertility' ? { ...input, type: 'FERTILIZER' } : input);
   form.reset();
-  if (command === 'scout') refreshHint(ui);
 }
 
 async function run(ui, task) {
@@ -313,10 +322,10 @@ async function run(ui, task) {
       ui.body.inert = true;
       for (const button of ui.buttons) button.disabled = true;
     }
-    const warning = result instanceof Promise ? await result : '';
+    const warning = result instanceof Promise ? await result : result;
     showProgress(ui, resolveCanonicalFarmRow(ctx.row, getSnapshot()));
     ctx.refreshDrive?.();
-    view.status.textContent = warning || '✓ Recorded on this device.';
+    view.status.textContent = typeof warning === 'string' && warning || '✓ Recorded on this device.';
   } catch (error) {
     view.status.textContent = error.message;
   } finally {
@@ -336,7 +345,11 @@ function bindCommands(ui) {
       run(ui, () => dispatch(ui, form, event.submitter?.value));
     };
   }
-  scout.oninput = () => refreshHint(ui);
+  wirePlantTools(ui, task => run(ui, task));
+  scout.oninput = () => {
+    refreshHint(ui);
+    refreshVision(ui);
+  };
   scout.elements.soilPhObserved.value = ui.row.soilPh ?? '';
   refreshHint(ui);
   growth.elements.tagId.onchange = () => showGrowth(ui, plantHistory(ui.row).growth);

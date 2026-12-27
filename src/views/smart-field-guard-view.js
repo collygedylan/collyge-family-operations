@@ -1,4 +1,10 @@
-import { canAccess } from '../core/family-auth.js';
+import { canAccess, savedLogin } from '../core/family-auth.js';
+import { askGemini } from '../engine/collyge-farm-brain.js';
+import { listCanonicalFarmRows } from '../engine/canonical-farm-row.js';
+import { plantHistory } from '../engine/gdd-growth-disease-engine.js';
+import { analyzeScoutPhoto, canopyHistory, fieldRecords, predictBlockHoldAndYieldRisk, weightedScore,
+  scoreLine, labSamples, createLabSampleTicket, recordLabReport } from '../engine/plant-vision-ml-engine.js';
+import { completeShearJob, flagForShear, logFlush, guardJob, shearJobs, shearLine } from '../engine/shear-state-engine.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import { today } from '../engine/inventory-par-engine.js';
 import { dispatchFieldAction, fieldActions, westvilleWeather } from '../engine/weather-gdd-guard-engine.js';
@@ -26,11 +32,12 @@ const styles = `
 .guard .g-inputs :is(label,input) { width:100%; min-width:0; font-size:14px }
 .guard .g-inputs input { font-size:16px; padding:7px }
 .guard [role=status]:empty { display:none }
+.guard [data-intelligence] { scroll-margin-top:calc(var(--header-height) + 16px) }
 `;
 
 function layout() {
   return `<style>${styles}</style>
-    <div class="g-tools"><a href="#docks">Stand &amp; Docks</a><a href="#que">Action Que →</a></div>
+    <div class="g-tools"><a href="#docks">Stand &amp; Docks</a><a href="#que">Action Que →</a><button data-review>ML · Labs · Shear ↓</button></div>
     <article class="cfo-card g-summary">
       <div class="g-tools"><b>Westville · OK</b><button data-load>Refresh</button></div>
       <small data-source>Checking forecast…</small>
@@ -48,7 +55,9 @@ function layout() {
       <small>Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · Central time</small>
     </article>
     <div role="status"></div><div class="g-tools"><b data-heading></b><small>Priority order</small></div>
-    <div class="guard-list"></div>`;
+    <div class="guard-list"></div>
+    <h2>Canopy, lab & shear review</h2><small>Highest screening score per block. Scores are estimates, not probabilities.</small>
+    <div class="guard-list" data-intelligence></div>`;
 }
 
 function node(tag, text) {
@@ -91,6 +100,218 @@ function renderWeather(view) {
   view.find('[data-days]').replaceChildren(dailyTable(forecast, 'Forecast'), dailyTable(recent, 'Recent daily estimates'));
 }
 
+function intelligenceCard(title, detail, alert = false) {
+  const card = node('article', '');
+  card.className = 'cfo-card';
+  card.dataset.alert = String(alert);
+  card.append(node('b', title), node('small', detail));
+  return card;
+}
+
+function riskCards(data, weather) {
+  const rows = listCanonicalFarmRows(data).filter(row => row.plantingType !== 'WOODSHOP');
+  const scores = canopyHistory(data);
+  const reports = fieldRecords(data, 'cfo_disease_scout_json');
+  const growth = fieldRecords(data, 'cfo_quarterly_growth_json');
+  const blocks = new Map();
+  for (const row of rows) {
+    const vision = scores.find(item => item.itemCode === row.itemCode && item.blockCode === row.blockCode);
+    const scout = reports.find(item => item.itemCode === row.itemCode && !item.closed);
+    const risk = predictBlockHoldAndYieldRisk({ ...row, vision, severity: scout?.severity }, weather, growth);
+    const rank = Math.max(risk.holdRisk, risk.yieldRisk) + Number(Boolean(vision || scout));
+    if (blocks.get(row.blockCode)?.rank >= rank) continue;
+    const title = 'ML Risk · ' + row.blockCode + ' · ' + risk.label;
+    const detail = [row.name, 'Hold ' + risk.holdRisk + '/100', 'Yield risk ' + risk.yieldRisk + '/100',
+      vision ? scoreLine(vision) : 'No canopy reading', scout?.issueType].filter(Boolean).join(' · ');
+    blocks.set(row.blockCode, { rank, title, detail, review: risk.review });
+  }
+  return [...blocks.values()].sort((a, b) => b.rank - a.rank).map(r => intelligenceCard(r.title, r.detail, r.review));
+}
+
+function renderIntelligence(view) {
+  const data = getSnapshot(), weather = view.weather;
+  const jobs = shearJobs(data).map(job => {
+    const rows = listCanonicalFarmRows(data, job.blockCode).filter(row => job.scope === 'BLOCK' || row.itemCode === job.itemCode);
+    const warning = job.status === '#?' && guardJob(rows, weather, job);
+    return intelligenceCard(shearLine(job, weather), warning || 'Manage from Disease Scout · ' + job.itemCode, Boolean(warning));
+  });
+  if (!jobs.length) jobs.push(intelligenceCard('#? Needs Shear · #v Sheared', 'No jobs yet. Flag a split from Disease Scout.'));
+  const labs = labSamples(data).map(item => intelligenceCard(item.id + ' · ' + item.status,
+    [item.blockCode, item.itemCode, item.issue, item.report].filter(Boolean).join(' · ')));
+  view.find('[data-intelligence]').replaceChildren(...jobs, ...labs, ...riskCards(data, weather));
+}
+
+function shearControls() {
+  return `<div class="pc-group" data-shear><h3>✂️ Shear plan</h3>
+    <div class="pc-pair"><label>Scope<select data-scope><option>CULTIVAR</option><option>BLOCK</option><option>TAG</option></select></label>
+    <label>Planted split %<input data-pct type="number" min="0.01" max="100" value="100" step="0.01"></label></div>
+    <label hidden>Plant tag<select data-shear-tag></select></label>
+    <label>GDD remaining to harvest, if known<input type="number" data-load-gdd min="0" step="any" placeholder="Optional"></label>
+    <small>Checks Westville highs, the harvest window and forecast GDD before flagging and cutting.</small>
+    <button type="button" data-flag>✂️ Flag #? Needs Shear</button><div class="pc-history" data-jobs></div></div>`;
+}
+
+function commandButton(ui, host, label, task) {
+  if (!ui.editable) return;
+  const button = node('button', label);
+  button.type = 'button';
+  button.onclick = () => ui.record(task);
+  host.append(button);
+}
+
+async function shearCommand(ui, job) {
+  const weather = await westvilleWeather();
+  ui.ctx.signal.throwIfAborted();
+  ui.weather = weather;
+  if (job?.status === '#v') logFlush(ui.ctx, job.id, weather);
+  else if (job) completeShearJob(ui.ctx, job.id, weather);
+  else {
+    const find = key => ui.shear.querySelector(key);
+    const gdd = find('[data-load-gdd]');
+    flagForShear(ui.ctx, { scope: find('[data-scope]').value, pct: find('[data-pct]').valueAsNumber,
+      tagId: find('[data-shear-tag]').value, remainingGdd: gdd.value === '' ? null : gdd.valueAsNumber }, weather);
+  }
+}
+
+export function showShear(ui, tags) {
+  const select = ui.shear.querySelector('[data-shear-tag]');
+  const chosen = select.value || ui.ctx.tagId;
+  select.replaceChildren(new Option('Select tag', ''), ...tags.map(tag => new Option(tag.tagId, tag.tagId)));
+  if (chosen) select.value = chosen;
+  const host = ui.shear.querySelector('[data-jobs]');
+  host.replaceChildren();
+  for (const job of shearJobs()) {
+    if (job.blockCode !== ui.row.blockCode || job.itemCode !== ui.row.itemCode) continue;
+    const box = node('div', shearLine(job, ui.weather));
+    const label = job.status === '#?' ? '✓ Flip #v Sheared' : 'Save observed flush GDD';
+    commandButton(ui, box, label, () => shearCommand(ui, job));
+    host.append(box);
+  }
+}
+
+export function scoutTools(ui, box, item) {
+  const reading = canopyHistory().find(score => score.scoutId === item.id);
+  if (reading) box.append(node('small', scoreLine(reading)));
+  const ticket = labSamples().find(sample => sample.scoutId === item.id);
+  if (!ticket && !item.closed) {
+    commandButton(ui, box, '🧪 Issue CFO-LAB Sample ID', () => createLabSampleTicket(ui.ctx, item.id));
+  }
+  if (!ticket) return;
+  box.append(node('strong', ticket.id + ' · ' + ticket.status));
+  if (ticket.report) box.append(node('p', ticket.reported + ' · ' + ticket.report));
+  if (ticket.report || !ui.editable) return;
+  const outcome = document.createElement('input');
+  outcome.placeholder = 'Lab report outcome';
+  outcome.maxLength = 300;
+  outcome.setAttribute('aria-label', 'Lab report outcome for ' + ticket.id);
+  box.append(outcome);
+  commandButton(ui, box, 'Save lab report', () => recordLabReport(ui.ctx, ticket.id, outcome.value));
+}
+
+export function refreshVision(ui) {
+  if (!ui.analysis) return;
+  const ph = ui.scout.elements.soilPhObserved.value;
+  const row = { ...ui.row, soilPh: ph || ui.row.soilPh };
+  ui.scores = weightedScore(ui.analysis.scores, row, ui.weather);
+  const risk = predictBlockHoldAndYieldRisk({ ...row, ...ui.scores, severity: ui.scout.elements.severity.value },
+    ui.weather, plantHistory(ui.row).growth);
+  const coverage = ui.weather?.forecast?.length ? ui.scores.gdd + ' forecast GDD' : 'Forecast GDD pending';
+  ui.reading.textContent = scoreLine(ui.scores) + ' · ' + risk.label + ' · Yield risk ' + risk.yieldRisk + '/100 · ' + coverage;
+}
+
+export function clearVision(ui) {
+  ui.scout.querySelector('[data-local-copy]')?.remove();
+  ui.analysis = ui.scores = null;
+  ui.capture = null;
+  ui.consult.hidden = true;
+  ui.answer.textContent = '';
+  ui.reading.textContent = 'Select a close-up for local color screening. Estimates are not a diagnosis.';
+}
+
+async function capture(ui, file) {
+  clearVision(ui);
+  if (!file) return;
+  ui.capture = file;
+  ui.reading.textContent = 'Scanning on device…';
+  try {
+    const result = await analyzeScoutPhoto(file, ui.row, ui.weather);
+    if (ui.capture !== file || ui.ctx.signal.aborted) return;
+    ui.analysis = result;
+    ui.consult.hidden = !ui.editable;
+    refreshVision(ui);
+  } catch (error) {
+    if (ui.capture === file) ui.reading.textContent = error.message;
+  }
+}
+
+async function consult(ui) {
+  const analysis = ui.analysis;
+  const login = savedLogin();
+  if (!analysis || !login || login.username !== ui.ctx.state.username) return;
+  ui.consult.disabled = true;
+  ui.answer.textContent = 'Checking with Gemini…';
+  try {
+    const question = ['Compare this canopy screen with the photo. Explain uncertainty and what to verify.',
+      ui.row.name, ui.row.cropGroup, scoreLine(ui.scores), 'Westville forecast GDD ' + ui.scores.gdd,
+      'Observed pH ' + (ui.scout.elements.soilPhObserved.value || 'unknown')].join(' ');
+    const answer = await askGemini({ ...ui.ctx, passcode: login.passcode, question, base64: analysis.jpeg });
+    if (analysis === ui.analysis) ui.answer.textContent = answer || 'Gemini unavailable. Local scores retained.';
+  } catch (error) {
+    if (analysis === ui.analysis) ui.answer.textContent = error.message;
+  } finally {
+    ui.consult.disabled = false;
+  }
+}
+
+export function wirePlantTools(ui, record) {
+  ui.record = record;
+  ui.scout.insertAdjacentHTML('afterend', shearControls());
+  ui.shear = ui.body.querySelector('[data-shear]');
+  const scope = ui.shear.querySelector('[data-scope]');
+  scope.onchange = () => { ui.shear.querySelector('[data-shear-tag]').parentElement.hidden = scope.value !== 'TAG'; };
+  const flag = ui.shear.querySelector('[data-flag]');
+  flag.disabled = !ui.editable;
+  flag.onclick = () => record(() => shearCommand(ui));
+  ui.reading = node('output', '');
+  ui.answer = node('small', '');
+  ui.consult = node('button', 'Compare photo and scores with Gemini');
+  ui.consult.type = 'button';
+  ui.consult.onclick = () => consult(ui);
+  ui.scout.querySelector('.pc-primary').before(ui.reading, ui.consult, ui.answer);
+  clearVision(ui);
+  ui.scout.addEventListener('change', event => {
+    if (event.target.type === 'file') capture(ui, event.target.files[0]);
+    if (event.target.name === 'photoId') selectedPhoto(ui);
+  }, true);
+}
+
+function selectedPhoto(ui) {
+  clearVision(ui);
+  const id = ui.scout.elements.photoId.value;
+  if (!id) return;
+  const saved = canopyHistory().find(score => score.photoId === id && score.itemCode === ui.row.itemCode);
+  ui.reading.textContent = saved ? 'Saved screen · ' + scoreLine(saved) : 'Choose a local copy to score this Drive photo.';
+  const copy = document.createElement('input');
+  copy.type = 'file';
+  copy.accept = 'image/*';
+  copy.setAttribute('aria-label', 'Local copy of selected photo for screening only');
+  copy.dataset.localCopy = '';
+  ui.reading.after(copy);
+}
+
+export function checkScoutWeather(ui) {
+  if (ui.weather || ui.checkingWeather) return;
+  ui.checkingWeather = true;
+  westvilleWeather().then(weather => {
+    if (ui.ctx.signal.aborted) return;
+    ui.weather = weather;
+    refreshVision(ui);
+    showShear(ui, plantHistory(ui.row).tags);
+  }).catch(error => {
+    ui.view.status.textContent = error.message;
+  }).finally(() => { ui.checkingWeather = false; });
+}
+
 function actionCard(view, task) {
   const card = document.createElement('article');
   card.className = 'cfo-card';
@@ -123,6 +344,7 @@ function renderActions(view) {
   try {
     const target = view.find('[data-target]').value;
     const required = view.find('[data-needed]').valueAsNumber;
+    renderIntelligence(view);
     const actions = fieldActions(getSnapshot(), view.weather, { target, required });
     view.find('[data-heading]').textContent = actions.length + ' field actions';
     list.replaceChildren(...actions.map(task => actionCard(view, task)));
@@ -153,6 +375,7 @@ export function mountView(container, ctx) {
   const find = key => root.querySelector(key);
   const view = { ctx, find, button: find('[data-load]'), message: find('[role=status]'), weather: { forecast: [] } };
   view.button.onclick = () => refresh(view);
+  find('[data-review]').onclick = () => find('[data-intelligence]').scrollIntoView({ block: 'start' });
   root.onchange = () => renderActions(view);
   const unsubscribe = subscribe(() => renderActions(view));
   ctx.signal.addEventListener('abort', unsubscribe, { once: true });

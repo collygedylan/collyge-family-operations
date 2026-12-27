@@ -1,7 +1,8 @@
+import { canopyHistory, fieldRecords, labSamples, predictBlockHoldAndYieldRisk, scoreLine } from './plant-vision-ml-engine.js';
+import { shearJobs, shearLine } from './shear-state-engine.js';
 import { shoppingList } from '../core/homestead-master-bom.js';
 import { getSnapshot, upsertRow } from '../core/cfo-data-client.js';
 import { canAccess, isManager, validateEndpoint } from '../core/family-auth.js';
-import { readFarmSetting } from '../core/block-owner-resolver.js';
 import { monthlyRoadmap, roadmapDone } from '../core/monthly-ops-roadmap.js';
 import { summarizeMulchByBlockAndPhase } from '../core/mulch-calculator-engine.js';
 import { listCanonicalFarmRows } from './canonical-farm-row.js';
@@ -15,12 +16,6 @@ const avg = values => values.length ? values.reduce((sum, n) => sum + n, 0) / va
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 const fmt = n => number.format(n);
 const words = text => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-
-function settingList(data, key) {
-  const entries = readFarmSetting(data, key, []);
-  if (!Array.isArray(entries)) throw Error('Check the farm log format for ' + key);
-  return entries;
-}
 
 function farmTables(state, financial) {
   const source = state.snapshot ?? (state.App_Settings || state.Crop_Blocks ? state : getSnapshot());
@@ -79,7 +74,7 @@ function cultivar(row) {
 }
 
 function healthMemory(data, catalog) {
-  return settingList(data, 'cfo_disease_scout_json').map(report => {
+  return fieldRecords(data, 'cfo_disease_scout_json').map(report => {
     const { itemCode, date, issueType, severity, closed, treatmentCost } = report;
     const name = catalog.find(r => r.itemCode === itemCode)?.name ?? itemCode;
     return { name, itemCode, date, issueType, severity, closed, treatmentCost };
@@ -113,20 +108,22 @@ export function buildFarmBrainSnapshot(state = {}) {
   const data = farmTables(state, financial);
   const rows = listCanonicalFarmRows(data).filter(row => row.plantingType !== 'WOODSHOP');
   const catalog = rows.map(cultivar);
-  const growth = growthCurves(rows, settingList(data, 'cfo_quarterly_growth_json'));
+  const readings = fieldRecords(data, 'cfo_quarterly_growth_json');
+  const growth = growthCurves(rows, readings);
   const health = healthMemory(data, catalog);
   const done = roadmapDone(data);
   const { byPhase, byBlock } = summarizeMulchByBlockAndPhase(rows);
   const ranking = financial ? profitSnapshot(data).groups.filter(g => Number.isFinite(g.profitPerLaborHour))
     .sort((a, b) => b.profitPerLaborHour - a.profitPerLaborHour) : [];
   return {
+    labs: labSamples(data), shears: shearJobs(data), vision: visionMemory(data, rows, readings),
     catalog, growth, done, byPhase, byBlock, hardware: hardware(data), health, ranking, financial,
     cuttings: catalog.filter(c => c.cuttingsToHarvest > 0),
     complete: catalog.filter(c => c.status === 'COMPLETE_FULL_QTY'),
     buy: catalog.filter(c => c.buyBalance > 0),
     patterns: recurringIssues(health), alerts: health.filter(r => r.severity === 'ACTION' && !r.closed),
     resolved: health.filter(r => r.closed),
-    lessons: settingList(data, memoryKey).filter(r => r?.lesson && !privateTerms.test(r.lesson)),
+    lessons: fieldRecords(data, memoryKey).filter(r => r?.lesson && !privateTerms.test(r.lesson)),
     stages: financial ? selfFundingPlan(data).stages : []
   };
 }
@@ -202,6 +199,39 @@ function dollars(q, data, plant) {
   return rows.length ? rows.map(r => r.name + ' · $' + fmt(r.profitPerLaborHour) + ' per labor hour') : ['Log work minutes to rank profit per hour.'];
 }
 
+function visionMemory(data, rows, readings) {
+  return canopyHistory(data).map(record => {
+    const row = rows.find(item => item.itemCode === record.itemCode && item.blockCode === record.blockCode);
+    const weather = { gdd: record.gdd, hot: record.hot };
+    const risk = predictBlockHoldAndYieldRisk({ ...row, ...record }, weather, readings);
+    return { ...record, risk };
+  });
+}
+
+function fieldQuestion(q, data, plant) {
+  const block = data.catalog.find(item => (' ' + q + ' ').includes(' ' + words(item.blockCode) + ' '))?.blockCode;
+  const matches = item => (!plant || plant.itemCode === item.itemCode) && (!block || item.blockCode === block);
+  const sample = q.match(/cfo lab [0-9]{2} [0-9]{4}/)?.[0];
+  if (/\blab\b|sample|lab report/.test(q)) {
+    const labs = data.labs.filter(matches).filter(item => !sample || words(item.id) === sample);
+    const lines = labs.map(item => [item.id, item.blockCode, item.issue, item.status, item.report].filter(Boolean).join(' · '));
+    return ['Lab samples', lines, '#smart-field'];
+  }
+  if (/shear|flush/.test(q)) {
+    const jobs = data.shears.filter(matches).filter(job => {
+      if (/needs shear|pending/.test(q)) return job.status === '#?';
+      if (/sheared|flush/.test(q)) return job.status === '#v';
+      return true;
+    });
+    return ['Shear jobs', jobs.map(job => shearLine(job)), '#smart-field'];
+  }
+  if (/\bml\b|canopy|vigor|vision|yield risk|hold risk|chlorosis|necrosis/.test(q)) {
+    const lines = data.vision.filter(matches).map(item => item.blockCode + ' · ' + item.itemCode + ' · ' + item.date
+      + ' · ' + scoreLine(item) + ' · Hold ' + item.risk.holdRisk + '/100 · Yield risk ' + item.risk.yieldRisk + '/100');
+    return ['Canopy screening estimates', lines, '#smart-field'];
+  }
+}
+
 function requested(q, data, plant) {
   const chosen = row => !plant || row.itemCode === plant.itemCode;
   if (/mulch|cubic|cu ft|cu yd|bark/.test(q)) return ['Mulch capacity', mulchQuery(q, data, plant), '#profit-mulch'];
@@ -239,15 +269,15 @@ function requested(q, data, plant) {
   }
   return ['Farm overview', [data.cuttings.length + ' cultivars need cuttings · ' + data.buy.length + ' need purchases',
     data.alerts.length + ' ACTION reports · ' + data.growth.pending + ' readings awaiting GDD',
-    'Ask about a cultivar, mulch, irrigation, growth, health, labor, funding or the monthly plan.'], '#farm-brain'];
+    'Ask about a cultivar, mulch, irrigation, growth, health, canopy, lab, shear, labor, funding or the monthly plan.'], '#farm-brain'];
 }
 
 export function queryFarmBrain(question, state = {}) {
   if (privateTerms.test(question)) return { title: 'Farm questions only', bullets: ['Ask about plants or field work.'], actions: [], private: true };
   const data = state.catalog ? state : buildFarmBrainSnapshot(state);
-  const q = words(question);
+  const q = words(question.replaceAll('#?', ' needs shear ').replace(/#v\b/gi, ' sheared '));
   const plant = matchPlant(q, data.catalog);
-  const [title, lines, href] = requested(q, data, plant);
+  const [title, lines, href] = fieldQuestion(q, data, plant) || requested(q, data, plant);
   const actions = [{ label: 'Open ' + href.slice(1).replaceAll('-', ' '), href }];
   if (plant) actions.push({ label: 'Map ' + plant.blockCode, href: '#map-zones/' + plant.blockCode });
   const bullets = lines.length ? lines : ['No matching records yet.'];
@@ -262,7 +292,7 @@ export function teachFarmBrain(state, input) {
   if (state.preview || !isManager(state.username)) throw Error('Sign in as a farm manager to teach a lesson.');
   if (!lesson || lesson.length > 360 || privateTerms.test(lesson)) throw Error('Use a short farm observation without private details.');
   const data = farmTables(state, false);
-  const lessons = settingList(data, memoryKey);
+  const lessons = fieldRecords(data, memoryKey);
   if (lessons.some(r => r.lesson === lesson)) throw Error('That lesson is already saved.');
   const value = JSON.stringify([{ date: fieldDate(), lesson }, ...lessons]);
   if (value.length > 49000) throw Error('Archive older lessons before adding more.');
