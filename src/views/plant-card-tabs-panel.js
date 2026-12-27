@@ -1,58 +1,74 @@
-import { computePlantProgressAndCuttings } from '../engine/dynamic-cutting-engine.js';
 import { summarizeMulchByBlockAndPhase } from '../core/mulch-calculator-engine.js';
 import { plants, programFor } from '../engine/agronomy-lifecycle-engine.js';
 import { getSnapshot } from '../core/cfo-data-client.js';
-import { resolveCanonicalFarmRow } from '../engine/canonical-farm-row.js';
+import { listCanonicalFarmRows, resolveCanonicalFarmRow } from '../engine/canonical-farm-row.js';
 import { driveId } from '../core/farm-photos-catalog.js';
 import {
   computeGddGrowthVelocity, diagnoseSymptomOffline, fieldDate, issues, laborTypes, logCounter,
   logWork, plantHistory, saveGrowth, saveScout, stages, timeline, updateScout
 } from '../engine/gdd-growth-disease-engine.js';
 
-const number = n => n.toLocaleString('en-US');
-const volumeFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
-function mulchLine(vol, trees, divider = ' · ') {
-  const size = key => volumeFormat.format(vol[key + 'CuFt']) + ' cu ft (' + volumeFormat.format(vol[key + 'CuYd']) + ' cu yd)';
-  const pair = (live, max) => 'On-Site: ' + size(live) + divider + '100% Max Goal: ' + size(max);
-  if (!trees) return pair('pickedUp', 'maxGoal');
-  return '3.5′ Rings · ' + pair('pickedUpRing', 'ring') + '\n3′ Strips · ' + pair('pickedUpStrip', 'strip');
+const number = n => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+function volume(vol, key) {
+  return number(vol[key + 'CuFt']) + ' cu ft (' + number(vol[key + 'CuYd']) + ' cu yd)';
 }
-function supply(row, plan) {
-  const pack = [row.lotCode, row.wholesaleContSize, row.wholesaleItemSpec && '(' + row.wholesaleItemSpec + ')'].filter(Boolean).join(' ');
-  if (plan.isComplete100) return pack + ' · Goal reached';
-  if (!plan.remainingForMax) return pack + ' · All on site';
-  return pack + (plan.buyBalance ? ' · Buy ' + plan.buyBalance : ` · ${plan.cuttingsToHarvest} cuttings · ${plan.linersToStick} liners`);
-}
-export function planStrip(rows, header = false) {
-  const row = rows[0], box = document.createElement('span');
-  const sum = key => rows.reduce((n, item) => n + item[key], 0);
-  const pickedUpQty = sum('pickedUpQty'), plantedQty = sum('plantedQty'), maxGoalQty = sum('maxGoalQty');
-  const plan = header ? computePlantProgressAndCuttings({ pickedUpQty, plantedQty, maxGoalQty }) : row.progressPlan;
-  const pct = plan.goalPlantedPct, trees = rows.some(r => r.staggerWave === 'CONIFER');
-  box.className = 'plant-plan' + (plan.isComplete100 ? ' at-goal' : '');
-  box.innerHTML = `<span class="plan-line"><b></b><b></b></span><progress aria-label="Max goal" value="${pct}" max="100"></progress>`;
-  const [left, right] = box.querySelectorAll('b');
-  if (header) {
-    left.textContent = `Planted: ${number(plantedQty)} / ${number(maxGoalQty)} (${pct}%)`;
-    right.textContent = 'On-Site: ' + number(pickedUpQty);
-    const totals = summarizeMulchByBlockAndPhase(rows).byPhase[row.plantingType + ':' + row.phaseStage];
-    box.append('🪵 Phase Mulch — ' + mulchLine(totals, trees));
-    return box;
+function materials(row) {
+  const vol = row.mulchVol;
+  if (row.isPottedContainerCrop) {
+    const block = listCanonicalFarmRows(getSnapshot(), row.blockCode);
+    const totals = summarizeMulchByBlockAndPhase(block).byBlock[row.blockCode];
+    const pots = block.reduce((n, item) => n + item.fullProdGoalQty, 0);
+    return ['🪴 Final Container & Potting Mix', [
+      row.finalContainerLabel.replace(/ Pot$/, ' Nursery Pots') + ' · ' + row.pottingMediaPerPotCuFt + ' cu ft/pot',
+      row.pottingMediaType, 'On-Site: ' + volume(vol, 'onSitePotting'), 'Cultivar goal: ' + volume(vol, 'maxGoalPotting'),
+      'Full ' + pots + '-Pot Goal: ' + volume(totals, 'maxGoalPotting'), 'No Mulch · ' + vol.maxGoalCuFt + ' cu ft'
+    ].join('\n')];
   }
-  left.textContent = `Planted: ${plan.stagedRatio} picked up (${plan.waitingToPlant} waiting)`;
-  right.textContent = plan.isComplete100 ? '✅ 100% MAX PRODUCTION' : `Max Goal: ${plan.goalRatio} (${pct}%)`;
+  const pair = (live, max) => 'On-Site: ' + volume(vol, live) + '\nFull goal: ' + volume(vol, max);
+  const amounts = row.staggerWave === 'CONIFER'
+    ? '3.5′ Rings · ' + pair('pickedUpRing', 'ring') + '\n3′ Strips · ' + pair('pickedUpStrip', 'strip')
+    : pair('pickedUp', 'maxGoal');
+  return ['🪵 Mulch', row.mulchWoodType + ' · ' + row.mulchDepthIn + '″\n' + amounts];
+}
+function supply(row) {
+  const plan = row.progressPlan;
+  const pack = [row.lotCode, row.wholesaleContSize, row.wholesaleItemSpec].filter(Boolean).join(' ');
+  if (plan.isComplete100) return pack + ' · Goal reached';
+  if (!plan.remainingForMax) return pack + ' · All on site. Finish planting.';
+  if (!row.canPropagate) return pack + ' · Patented / Grafted — buy ' + plan.buyBalance + ' finished plants to reach ' + row.fullProdGoalQty + '.';
+  const action = row.onSiteQty ? 'Use on-site mothers' : 'Pick up mother plants';
+  return pack + ' · ' + action + ' and root ' + plan.cuttingsToHarvest + ' cuttings (1.10× buffer). Stick ' + plan.linersToStick
+    + ' liners (1.05×), or buy up to ' + plan.remainingForMax + ' finished plants to reach ' + row.fullProdGoalQty + '.';
+}
+function livePlan(row) {
+  const plan = row.progressPlan;
+  const box = document.createElement('div');
+  box.className = 'plant-plan';
+  const summary = document.createElement('div');
+  summary.className = 'plan-line';
+  for (const [label, qty] of [['Full Production Goal', row.fullProdGoalQty], ['Picked Up (On-Site)', row.onSiteQty],
+    ['Planted', row.plantedQty], ['Waiting in Pots', row.waitingQty]]) {
+    const stat = document.createElement('span');
+    stat.textContent = label + ': ' + number(qty);
+    summary.append(stat);
+  }
+  const bar = document.createElement('progress');
+  bar.setAttribute('aria-label', 'Full production goal planted');
+  bar.max = 100;
+  bar.value = plan.goalPlantedPct;
+  box.append(summary, bar, plan.goalPlantedPct + '% planted');
   const support = row.trellisSpec || row.hedgeSpec || 'No trellis';
-  const grid = document.createElement('span');
+  const grid = document.createElement('div');
   grid.className = 'field-grid';
   for (const [label, value] of [
-    ['🪴 Wholesale & Cuttings/Buy', supply(row, plan)],
-    ['📐 Spacing & Trellis/Hedge', `${row.rowWidthFt}′ × ${row.inRowSpacingFt}′ · ${support}`],
-    ['🪵 Mulch', `${row.mulchWoodType} · ${row.mulchDepthIn}″\n${mulchLine(row.mulchVol, trees, '\n')}`],
-    ['💧 Poly & Emitters', row.polyLateralSize + ' · ' + row.emitterSpec.replace(/ on top of mulch$/i, '') + ' · On top of mulch']
+    ['🪴 Wholesale & Propagation Plan', supply(row)],
+    ['📐 Spacing & Trellis/Hedge', row.rowWidthFt + '′ × ' + row.inRowSpacingFt + '′ · ' + support],
+    materials(row), ['💧 Poly & Emitters', row.polyLateralSize + ' + ' + row.emitterSpec]
   ]) {
-    const cell = document.createElement('span');
-    cell.innerHTML = '<strong>' + label + '</strong>';
-    cell.append(value);
+    const cell = document.createElement('div');
+    const heading = document.createElement('strong');
+    heading.textContent = label;
+    cell.append(heading, value);
     grid.append(cell);
   }
   box.append(grid);
@@ -75,15 +91,12 @@ const style = `
 .pc-group p,.pc-history p{margin:0;white-space:pre-line}
 .pc-body .files{flex-wrap:wrap}
 .pc-body .drive-photos{flex-basis:100%}
-.pc-body .plant-plan{font-size:13px;gap:8px;white-space:pre-line}
-.pc-body .field-grid{grid-template-columns:1fr}
-.pc-body .plan-line{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;font-size:14px}
-.pc-body .plan-line b:last-child{color:#ffc48d}
-.pc-body .at-goal .plan-line b:last-child{color:#93f4c7;background:#064832;padding:4px 7px;border-radius:8px}
-.pc-body .plan-line progress::-webkit-progress-value{background:#fe687d}
-.pc-body .plant-plan>progress::-webkit-progress-value{background:#ffbf73}
-.pc-body .at-goal>progress::-webkit-progress-value{background:#45dfa6}
-.pc-body progress{width:100%;accent-color:#f66980}
+.pc-body .plant-plan,.pc-body .field-grid{display:grid;gap:7px;white-space:pre-line;font-size:13px}
+.pc-body .field-grid>div{background:#ffffff08;padding:8px 10px;border-radius:9px}
+.pc-body .field-grid strong{display:block;margin-bottom:4px;color:#ffb7c2}
+.pc-body .plan-line{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;color:#ffddbb;font-weight:650;font-variant-numeric:tabular-nums}
+.pc-body progress{width:100%;height:7px;appearance:none;border:none;border-radius:6px;overflow:hidden;accent-color:#f66980}
+.pc-body progress::-webkit-progress-bar{background:#47303c}.pc-body progress::-webkit-progress-value{background:linear-gradient(90deg,#eb5168,#ffc380)}
 .command .pc-body :is(input,select){width:100%;min-width:0;max-width:100%;font-size:16px;margin:4px 0 0}
 .command .pc-body :is(label,button,form,section){min-width:0}
 .pc-body :is(button,a){touch-action:manipulation}
@@ -113,7 +126,7 @@ function logLayout() {
       <label>Pickup source<select name="source"><option value="NURSERY">Nursery</option><option value="PROPAGATED">Rooted</option></select></label></div>
     <div class="pc-pair"><button class="pc-primary" value="pickup">+ Log Pickup</button><button class="pc-primary" value="plant">+ Log Planted Today</button></div>
     <details><summary>Date & notes</summary>${dateField()}${notes}</details></form>
-    <div class="pc-group"><div data-live></div><div class="pc-history" data-recent></div></div>
+    <div class="pc-group"><div data-counts></div><div class="pc-history" data-recent></div></div>
     <div data-tools></div><div data-camera></div>
     <form class="pc-group" data-command="labor"><div class="pc-pair">${select('type', 'Work Done', laborTypes)}
       ${input('minutes', 'Minutes', 'type="number" min="1" inputmode="numeric" required')}</div>${notes}<button>Log work</button></form>
@@ -141,20 +154,6 @@ function scoutLayout() {
       ${input('treatmentCost', 'Treatment cost ($)', amount + ' value="0"')}</div>
     <output data-hint></output>${notes}<div data-camera></div>${select('photoId', 'Close-up photo', [])}
     <button class="pc-primary">Save scout report</button></form><div class="pc-history" data-scouts></div>`;
-}
-
-function livePlan(row, full) {
-  const strip = planStrip([row]);
-  const plan = row.progressPlan;
-  if (!full) strip.querySelector('.field-grid').remove();
-  const progress = document.createElement('progress');
-  progress.setAttribute('aria-label', 'Planted of picked up');
-  progress.max = Math.max(1, row.pickedUpQty);
-  progress.value = row.plantedQty;
-  const text = plan.buyBalance ? 'Buy ' + plan.buyBalance : plan.cuttingsToHarvest + ' cuttings (1.10×) · Stick ' + plan.linersToStick + ' (1.05×)';
-  strip.querySelector('.plan-line b').after(progress);
-  strip.append(text + '\n' + plan.waitingToPlant + ' waiting in pots · ' + row.mulchVol.pickedUpCuFt.toFixed(1) + ' cu ft on site');
-  return strip;
 }
 
 function blueprint(host, row) {
@@ -233,7 +232,8 @@ function showProgress(ui, row) {
   const { view, body } = ui;
   const history = plantHistory(row);
   ui.row = row;
-  for (const host of body.querySelectorAll('[data-live]')) host.replaceChildren(livePlan(row, host.closest('section') === ui.pages[0]));
+  body.querySelector('[data-live]').replaceChildren(livePlan(row));
+  body.querySelector('[data-counts]').textContent = row.onSiteQty + ' on site · ' + row.plantedQty + ' planted · ' + row.waitingQty + ' waiting';
   const recent = body.querySelector('[data-recent]');
   recent.textContent = history.recent.length ? 'Recent activity' : 'No pickup or planting entries yet.';
   for (const log of history.recent) {
@@ -373,6 +373,7 @@ export function mountView(view, { editable, refreshReady }) {
   pages[1].querySelector('.pc-editor').append(...editor);
   tools.querySelector('[data-progress]')?.remove();
   pages[1].querySelector('[data-tools]').append(tools);
+  if (ctx.agronomyTools) pages[1].querySelector('[data-tools]').after(ctx.agronomyTools(row));
   dialog.replaceChildren(dialog.firstElementChild, title, nav, body, view.status);
   bindCommands(ui);
   showProgress(ui, row);

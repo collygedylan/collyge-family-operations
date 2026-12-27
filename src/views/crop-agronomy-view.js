@@ -6,21 +6,26 @@ import {
 } from '../engine/agronomy-lifecycle-engine.js';
 import { harvestActivity, matchesPlanting } from '../engine/planting-schedule-engine.js';
 import { listCanonicalFarmRows } from '../engine/canonical-farm-row.js';
-import { bindPlanting, groupedCards, plantingControls, planStrip, subtitle } from './drive-av-view.js';
+import { bindFarmCards, bindPlanting, farmCards, renderFarmCards, plantingControls } from './drive-av-view.js';
 
 const css = `
 .agro .harvest{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-top:10px}.agro .harvest button{display:grid;gap:4px;padding:6px 1px;font-size:12px;min-width:0;line-height:1.15}.agro .harvest b{font-size:16px;color:#ffafb8}
 .agro .harvest [aria-pressed=true]{border-color:#ff919e;background:#82142b}.agro .harvest [aria-pressed=true] b{color:white}@media(min-width:750px){.agro .harvest{grid-template-columns:repeat(12,minmax(0,1fr))}}
-.agro .stake{padding:10px;background:#37151e;border-left:3px solid #f43f5e;font-size:14px;line-height:1.5}.agro .location{width:fit-content;padding:5px 10px;border-radius:20px;background:#86142c;color:#fff}
-.agro .tools{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:18px 0}.agro .tools label{flex:1 1 150px;width:auto;min-width:0}
-.agro [data-list]{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.agro [data-list]:not([data-week]) .week{display:none}.agro [data-week] details:has(.review){border-color:#92401d}
-.agro details.cfo-card{padding:0;scroll-margin-top:calc(var(--header-height) + var(--banner-height,0px) + 16px)}.agro details.cfo-card[open]{border-color:#723038}
-.agro summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 12px;align-items:center;padding:16px}.agro summary::after{content:"+";color:#ff8585;font-size:22px;grid-column:2;grid-row:1}.agro details[open] summary::after{content:"−"}
-.agro summary > *{grid-column:1/-1}.agro summary > span:first-child{grid-column:1}.agro summary .location{font-size:13px;letter-spacing:.08em}
-.agro .name{font-size:clamp(17px,3vw,22px);letter-spacing:-.02em}.agro .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.agro .stake{padding:10px;background:#37151e;border-left:3px solid #f43f5e;font-size:14px;line-height:1.5}
+.agro.cfo-page{padding-top:0;display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.agro .tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.agro .tools :is(input,select){flex:1 1 100px;min-width:0;width:auto;min-height:35px;height:35px;margin:0;padding:4px 7px}
+.agro .tools [data-count]{font-size:11px}.agro [data-heading]{margin:0}.agro :is([data-heading],[role=status]):empty{display:none}
+.agro details.cfo-card{padding:0}.agro details.cfo-card[open]{border-color:#723038;padding-bottom:9px}
+.agro details.cfo-card>summary{padding:6px 10px;font-size:13px;font-weight:650;color:#ffd1d9;cursor:pointer}
+.agro .references{display:grid;grid-template-columns:1fr 1fr;gap:5px}.agro .references details[open]{grid-column:1/-1}
+.agro .references details[open]>:not(summary){margin:8px}
+.agro .references details.cfo-card:not([open]){min-height:0;height:34px}
+.agro .references details:not([open]) summary{white-space:nowrap;font-size:12px}
+.agro .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .agro :is(.body,.stack,.week){display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start}.agro .body{padding:0 16px 16px}.agro .week{border-top:1px solid var(--edge);padding-top:10px;font-weight:400;font-size:14px}
 .agro [data-countdown]{color:#fda4af;font-weight:650;font-variant-numeric:tabular-nums}.agro .calendar p{padding:8px;border-left:3px solid var(--edge)}.agro .calendar [aria-current=true]{border-color:var(--crimson-glow);background:#dc26261c;color:var(--text-primary)}
-.agro .inset{background:var(--bg-obsidian);border-radius:12px;padding:14px}.agro .check{display:flex;align-items:start;gap:10px;padding:6px 0;border-bottom:1px solid var(--edge)}.agro .check b{display:block;margin-bottom:3px}.agro .check:has(:checked) b{color:#ff9999}
+.agro .inset{background:var(--bg-obsidian);border-radius:12px;padding:14px}.agro .check{display:flex;align-items:start;gap:10px;padding:6px 0;border-bottom:1px solid var(--edge)}.agro .pc-body .check input{width:20px;height:20px;min-height:20px}
+.agro .check b{display:block;margin-bottom:3px}.agro .check:has(:checked) b{color:#ff9999}
 .agro .range{position:relative;height:9px;background:#363641;border-radius:9px;margin:6px 0}.agro .range span{display:block;position:absolute;height:100%;border-radius:9px;background:var(--crimson-glow)}.agro .range i{position:absolute;top:-4px;height:17px;width:3px;background:var(--text-primary);border-radius:3px}
 .agro .week .review{color:#fcd34d}.agro .alert{color:#ffabab}.agro .result{font-size:14px;font-weight:650}.agro .result:empty{display:none}.agro .calendar b{color:#e3e7ee}
 .agro .history{max-height:220px;overflow:auto}.agro .history p{padding:9px 0;border-bottom:1px solid var(--edge)}
@@ -33,20 +38,21 @@ function layout() {
     return `<option value="${key}">${label}</option>`;
   });
   return `<style>${css}</style>${plantingControls()}
-    <section class="cfo-card" data-strip><b>Harvest &amp; Cash-Flow Continuity</b>
-      <p>Varieties picking or in cold storage · Tap again to clear</p><div class="harvest"></div></section>
-    <div class="tools">
-      <label class="cfo-field">View<select data-group><option value="">All varieties</option>${options.join('')}</select></label>
-      <label class="cfo-field">Find a plant or area<input type="search" placeholder="Search" data-search></label>
-      <span class="cfo-pill" data-count></span><button class="cfo-btn-primary" data-sync hidden>⚡ Sync Sheets</button>
-    </div>
-    <div role="status" aria-live="polite"></div>
-    <details class="cfo-card"><summary><span>Field notes · <span data-alerts></span> pH alerts · <span data-jobs></span> feed reviews</span></summary>
+    <div class="references"><details class="cfo-card" data-strip><summary>Harvest calendar</summary>
+      <p>Varieties picking or in cold storage · Tap again to clear</p><div class="harvest"></div></details>
+    <details class="cfo-card"><summary>Field notes</summary>
+      <p><span data-alerts></span> pH alerts · <span data-jobs></span> feed reviews</p>
       <p data-session></p><p>Westville · Zone 7a. Confirm stake positions on site. Review crop stage, test results and product labels before feeding.
         <a href="https://extension.okstate.edu/fact-sheets/soil-testing" target="_blank" rel="noopener">OSU soil testing ↗</a></p>
       <a href="#map-zones/27.PH-POOL">📍 27.PH-POOL · Sunken terrace build</a>
       <details data-archive hidden><summary>Previous group records</summary><p style="white-space:pre-line"></p></details>
-    </details><p data-heading></p><div data-list></div>`;
+    </details></div>
+    <div class="tools">
+      <select data-group aria-label="View"><option value="">All varieties</option>${options.join('')}</select>
+      <input type="search" aria-label="Find a plant or area" placeholder="Search" data-search>
+      <span class="cfo-pill" data-count></span><button class="cfo-btn-primary" data-sync hidden>⚡ Sync Sheets</button>
+    </div>
+    <div role="status" aria-live="polite"></div><p data-heading></p><div data-list></div>`;
 }
 function calendar(plant) {
   const programs = plant.weeklyFertilityPlan.map(program => {
@@ -94,20 +100,14 @@ function cardFor(plant) {
   const card = document.createElement('details');
   card.dataset.id = plant.id;
   card.className = 'cfo-card';
-  card.innerHTML = `<summary>
-    <span class="location">${plant.badge}</span>
-    <span class="name">${plant.wholesaleContSize} ${plant.name}</span><small>${subtitle(plant)}</small>
-    <span data-blueprint></span>
+  card.innerHTML = `<summary>Field log · pH, fertility &amp; checklist</summary>
+  <div class="body">
     <span class="stake"><b>📍 Where to Plant on Property</b><br><span data-placement></span></span>
     <a class="cfo-btn-primary" href="#map-zones/${plant.blockCode}">📍 Highlight Zone on Map</a>
     <span class="meta"><span class="cfo-pill" data-ph></span><small>Target pH ${targetRange(plant)}</small><small data-progress></small></span>
-    <small data-time></small>
     <span class="week"><b data-action></b><span data-season></span><span data-guidance></span></span>
-  </summary>
-  <div class="body">
     <div data-placed hidden></div>
-    <p>${plant.spacing} · ${plant.mowerDeck ?? 'Maintain by hand'}</p>
-    <p><b>Irrigation</b> · ${plant.waterSpec}</p>
+    <p>${plant.mowerDeck ?? 'Maintain by hand'}</p>
     <form class="stack inset" data-type="plant">
       <h3>${plant.category === 'PRODUCTION' ? 'Planting to harvest' : 'Planting to establishment'}</h3>
       <p>${timeline(plant)}</p>
@@ -118,7 +118,24 @@ function cardFor(plant) {
     <div class="cfo-grid-2">${checklist(plant)}${calendar(plant)}</div>
     <h3>Field history</h3><div class="history"></div>
   </div>`;
-  return { card, plant, search: [plant.name, plant.wholesaleContSize, plant.wholesaleItemSpec, plant.id, plant.cropGroup, plant.zoneId, plant.blockCode, plant.whereToPlant].join(' ').toLowerCase() };
+  return card;
+}
+function agronomyTools(state, row) {
+  const item = state.items.find(({ plant }) => plant.id === row.itemCode);
+  if (item.card) {
+    if (state.tab === 'WEEK') item.card.open = true;
+    return item.card;
+  }
+  item.card = cardFor(item.plant);
+  const field = item.card.querySelector('[name=member]');
+  field.add(new Option('Choose a family member', ''));
+  for (const { display_name, username } of getSnapshot()?.Family_Users ?? []) {
+    const selected = username === state.ctx.state?.username;
+    field.add(new Option(display_name, username, selected, selected));
+  }
+  item.card.open = state.tab === 'WEEK';
+  refresh(state);
+  return item.card;
 }
 function historyLine(row, plant) {
   const node = document.createElement('p');
@@ -187,7 +204,6 @@ function patchCard(item, report, day, editable) {
   const dateInput = card.querySelector('[data-type=plant] input');
   const time = countdown(plant, planted, day);
   card.querySelector('[data-countdown]').textContent = dateInput.dataset.draft ? previewDate(plant, dateInput) : time;
-  card.querySelector('[data-time]').textContent = planted ? time : '';
   for (const field of card.querySelectorAll('input:not([data-month]),select,button')) field.disabled = !editable;
   const month = card.querySelector('[data-month]');
   if (!month.dataset.selected) month.value = day.slice(0, 7);
@@ -219,28 +235,16 @@ function harvestStrip(state, rows) {
 }
 function filter(state) {
   const term = state.root.querySelector('[data-search]').value.trim().toLowerCase();
-  const cards = new Map(state.items.filter(item => item.search.includes(term) && matchesPlanting(item.plant, state.filters)
-    && (!state.tab || matchesGroup(item.plant, state.tab))).map(item => [item.plant, item.card]));
-  const rows = [...cards.keys()];
+  const rows = state.items.filter(item => item.search.includes(term) && matchesPlanting(item.plant, state.filters)
+    && (!state.tab || matchesGroup(item.plant, state.tab))).map(item => item.plant);
   harvestStrip(state, rows);
   const visible = rows.filter(p => !state.month || harvestActivity(p, state.month));
-  const byCode = Map.groupBy(listCanonicalFarmRows(getSnapshot()), row => row.itemCode);
-  const lots = plant => byCode.get(plant.id).filter(row => row.blockCode === plant.blockCode);
-  const nodes = groupedCards(visible, plant => {
-    const card = cards.get(plant);
-    const plans = lots(plant).map(row => planStrip([row]));
-    card.querySelector('[data-blueprint]').replaceChildren(...plans);
-    return card;
-  }, lots);
-  const list = state.root.querySelector('[data-list]');
-  const same = nodes.length === list.childElementCount && nodes.every((node, i) => node.matches('h3') || list.children[i] === node);
-  if (!same) list.replaceChildren(...nodes);
-  else {
-    for (const [i, node] of nodes.entries()) {
-      if (node.matches('h3')) list.children[i].replaceWith(node);
-    }
-  }
-  state.root.querySelector('[data-count]').textContent = visible.length ? visible.length + ' cards' : 'No matches';
+  const snapshot = getSnapshot();
+  const byCode = Map.groupBy(listCanonicalFarmRows(snapshot), row => row.itemCode);
+  const lots = visible.flatMap(plant => byCode.get(plant.id).filter(row => row.blockCode === plant.blockCode));
+  const cards = farmCards(lots, snapshot, state);
+  renderFarmCards(state.list, cards);
+  state.root.querySelector('[data-count]').textContent = cards.length ? cards.length + (cards.length === 1 ? ' card' : ' cards') : 'No matches';
 }
 function select(state, reset) {
   const group = state.root.querySelector('[data-group]');
@@ -250,12 +254,13 @@ function select(state, reset) {
   }
   state.tab = group.value;
   state.month = 0;
-  state.root.querySelector('[data-list]').toggleAttribute('data-week', state.tab === 'WEEK');
   refresh(state);
 }
 function notice(root, message, error = false) {
   const status = root.querySelector('[role=status]');
   status.textContent = message;
+  const active = root.querySelector('.item-sheet[open] [data-status]');
+  if (active) active.textContent = message;
   status.dataset.error = String(error);
 }
 function refresh(state) {
@@ -273,7 +278,7 @@ function refresh(state) {
   try {
     filter(state);
     const photos = farmPhotos(data);
-    for (const { card, plant } of state.items) placePhoto(card.querySelector('[data-placed]'), photos, plant.blockCode);
+    for (const { card, plant } of state.items) if (card) placePhoto(card.querySelector('[data-placed]'), photos, plant.blockCode);
     const logs = data ? readLogs(data) : [];
     const archive = root.querySelector('[data-archive]');
     const retired = logs.filter(row => !plants.some(plant => plant.id === row.id));
@@ -283,7 +288,7 @@ function refresh(state) {
     root.querySelector('[data-alerts]').textContent = data ? reports.filter(r => r.ph?.inRange === false).length : '—';
     root.querySelector('[data-jobs]').textContent = reports.filter(r => r.week.due).length;
     for (const [i, item] of state.items.entries()) {
-      if (item.plant.plantingType === state.filters.plantingType) patchCard(item, reports[i], day, Boolean(data && user));
+      if (item.card && item.plant.plantingType === state.filters.plantingType) patchCard(item, reports[i], day, Boolean(data && user));
     }
   } catch (error) {
     notice(root, error.message, true);
@@ -333,6 +338,7 @@ function bind(state) {
   };
   root.oninput = ({ target }) => {
     if (target.matches('[data-search]')) return filter(state);
+    if (!target.closest('details[data-id]')) return;
     if (target.name === 'date') target.dataset.draft = 'yes';
     if (target.name !== 'ph' && target.form?.dataset.type !== 'plant') return;
     const card = target.closest('details');
@@ -350,6 +356,7 @@ function bind(state) {
     save(state, target.closest('details'), input);
   };
   root.onsubmit = event => {
+    if (!event.target.matches('details[data-id] form[data-type]')) return;
     event.preventDefault();
     const form = event.target;
     const input = { type: form.dataset.type, ...Object.fromEntries(new FormData(form)) };
@@ -361,24 +368,22 @@ export function mountView(container, ctx) {
   const root = document.createElement('section');
   root.className = 'cfo-page agro';
   root.innerHTML = layout();
-  const items = plants.map(cardFor);
+  const items = plants.map(plant => ({ plant, search: [plant.name, plant.wholesaleContSize, plant.wholesaleItemSpec,
+    plant.id, plant.cropGroup, plant.zoneId, plant.blockCode, plant.whereToPlant].join(' ').toLowerCase() }));
   container.replaceChildren(root);
-  const members = getSnapshot()?.Family_Users ?? [];
-  for (const { card } of items) {
-    const field = card.querySelector('[name=member]');
-    field.add(new Option('Choose a family member', ''));
-    for (const { display_name, username } of members) {
-      const selected = username === ctx.state?.username;
-      field.add(new Option(display_name, username, selected, selected));
-    }
-  }
   const linked = ctx.route?.plantId && items.find(({ plant }) => [plant.id, plant.counterId, plant.blockCode, plant.area.blockId].includes(ctx.route.plantId));
   const state = { root, ctx, items, filters: { plantingType: linked?.plant.category ?? 'PRODUCTION' } };
+  state.list = root.querySelector('[data-list]');
+  state.cards = [];
+  state.error = root.querySelector('[role=status]');
+  state.ctx = { ...ctx, refreshDrive: () => refresh(state), agronomyTools: row => agronomyTools(state, row) };
+  bindFarmCards(state);
   bind(state);
   select(state, true);
   if (linked) {
-    linked.card.open = true;
-    linked.card.scrollIntoView({ block: 'start' });
+    const card = state.cards.find(item => item.row.itemCode === linked.plant.id);
+    card?.scrollIntoView({ block: 'center' });
+    card?.click();
   } else if (ctx.route?.plantId) notice(root, 'Unknown plant. Choose a group below.', true);
   const lifecycle = new AbortController();
   const update = () => refresh(state);

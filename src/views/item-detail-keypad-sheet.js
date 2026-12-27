@@ -33,6 +33,9 @@ html:has(.item-sheet[open]) { overflow:hidden; overscroll-behavior:none; }
 .item-sheet .units { grid-column:1/-1; display:flex; gap:6px; }
 .item-sheet .units button { flex:1; font-size:14px; }
 .item-sheet .files { min-width:0; max-width:100%; justify-content:start; }
+.item-sheet .drive-photos{display:flex;gap:8px;max-width:100%;overflow:auto}.item-sheet .drive-photos:empty{display:none}
+.item-sheet .drive-photos a{display:grid;gap:3px;flex:none;color:#79e7b2;font-size:10px;text-decoration:none;font-weight:700}
+.item-sheet .drive-photos img{width:78px;height:48px;border-radius:7px;object-fit:cover}
 .item-sheet .files button { font-size:12px; padding:8px; }
 .item-sheet [data-status] { font-size:12px; line-height:1.35; color:#ffd4d6; margin:0; overflow:auto; }
 .item-sheet footer button { flex:1; padding:8px; }
@@ -180,6 +183,7 @@ function populate(view, row) {
   view.save.hidden = !editable && !(locked && canUnlock(row, view.ctx.state.username));
   view.save.textContent = locked ? '🔓 Unlock Row' : 'Save';
   view.status.textContent = locked ? '✅ COMPLETED' : '';
+  view.inputs.plantedQty.closest('label').firstChild.textContent = row.isPottedContainerCrop ? '2/5 · IN FINAL POTS' : '2/5 · ' + labels[1];
   view.info.textContent = locked ? 'Completed evaluation · Review each field with Next.' : 'Record observations or picking instructions.';
   mountPlantPanel(view.dialog.querySelector('.plant-panel'), row, editable, (...args) => {
     assertUser(view);

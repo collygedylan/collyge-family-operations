@@ -2,7 +2,6 @@ import { mountTagStudio } from '../services/tag-print-studio.js';
 import { harvestEstimate } from '../core/plant-tag-registry.js';
 import { listCanonicalFarmRows } from '../engine/canonical-farm-row.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
-import { planStrip, plantingCss } from './drive-av-view.js';
 import { rejectedWoods, summarizeMulchByBlockAndPhase } from '../core/mulch-calculator-engine.js';
 import { today } from '../engine/agronomy-lifecycle-engine.js';
 import { phases } from '../engine/planting-schedule-engine.js';
@@ -65,7 +64,6 @@ function laborForm(worker) {
     <div class="pairs">${field('Manual minutes', 'minutes', '', 'number', false)}<button data-manual>Log minutes</button></div>
   </form>`;
 }
-
 function logPanel(worker) {
   const scopes = [['BLOCK', 'Block'], ['CULTIVAR', 'Cultivar'], ['TAG_ID', 'Plant tag']];
   return `<section class="stack" data-panel="0">
@@ -88,12 +86,11 @@ function logPanel(worker) {
     <article class="cfo-card"><h2>Recent field entries</h2><div data-recent></div></article>
   </section>`;
 }
-
 function layout(actor) {
   const sorting = [['netProfit', 'Net profit'], ['profitPerLaborHour', 'Profit / labor hr'],
     ['weedingMin', 'Lowest weeding time'], ['costPerPlant', 'Cost / plant']];
   const stage = [['', 'All phases'], ...phases.map((label, i) => [i, label])];
-  return `<style>${styles}${plantingCss}</style><nav class="tabs" aria-label="Plant operations">
+  return `<style>${styles}</style><nav class="tabs" aria-label="Plant operations">
     ${tabs.map((name, i) => `<button data-tab="${i}" aria-pressed="${i === 0}">${name}</button>`).join('')}</nav>
     <div data-message aria-live="polite"></div>${logPanel(actor.username ?? 'Offline preview')}
     <section class="stack" data-panel="1" hidden>
@@ -102,6 +99,7 @@ function layout(actor) {
         Undated tag revenue counts this year. A dash means insufficient data or no positive margin.</p>
       <div class="stack" data-score></div></section>
     <section class="stack" data-panel="2" hidden>
+      <article class="cfo-card stack" data-citrus hidden><h3>🪴 25-Gal Potted Citrus Media</h3><b></b><small></small></article>
       <div class="cfo-card stack" data-plan>${select('Planting phase', 'phase', stage)}
         ${select('Conifer coverage', 'conifers', [['strip', '3′ continuous strip'], ['ring', '3.5′ tree rings']])}
         <div class="pairs">${field('Price per cu yd ($)', 'pricePerYard', 0)}${field('Depth override (in)', 'depthIn', '', 'number', false)}</div>
@@ -118,7 +116,6 @@ function layout(actor) {
       <div id="tag-print-studio" data-tag-print-studio></div><div data-inventory></div>
     </section>`;
 }
-
 function metrics(row) {
   const totalMinutes = row.mowingMin + row.weedingMin + row.otherLaborMin;
   return figures([['Materials', money(row.totalMaterialCost)], ['Labor', money(row.totalLaborCost)],
@@ -129,14 +126,12 @@ function metrics(row) {
     ['Net / plant', money(row.netProfitPerPlant)], ['Profit / labor hr', money(row.profitPerLaborHour)],
     ['ROI', row.roiPct == null ? '—' : decimal(row.roiPct) + '%'], ['Break-even year', row.projectedBreakEvenYear ?? '—']]);
 }
-
-function scoreCard(row, sort, lots) {
+function scoreCard(row, sort) {
   const value = sort === 'weedingMin' ? decimal(row.weedingMin) + ' min' : money(row[sort]);
   const section = document.createElement('details');
   section.className = 'cfo-card';
   section.innerHTML = `<summary>${escape(row.name)} · <span class="${tone(row[sort])}">${value}</span>
     <small>${escape(row.blockCode)} · ${row.active} active · ${row.tagged.length} tagged · ${row.plantCount || row.targetQty} ${row.plantCount ? 'recorded' : 'planned'}</small></summary>`;
-  section.querySelector('summary').append(...lots.map(lot => planStrip([lot])));
   section.ontoggle = () => {
     if (!section.open || section.childElementCount > 1) return;
     const records = row.tagged.map(tag => `<details class="record"><summary>${escape(tag.tagId)} · ${money(tag.netProfit)} net</summary>
@@ -145,7 +140,6 @@ function scoreCard(row, sort, lots) {
   };
   return section;
 }
-
 function scoreboard(view) {
   const { groups, find } = view;
   const sort = find('[name=sort]').value;
@@ -157,8 +151,7 @@ function scoreboard(view) {
   find('[data-summary]').innerHTML = figures([['Gross sales', money(sum('grossRevenue'))],
     ['Materials', money(sum('totalMaterialCost'))], ['Labor', money(sum('totalLaborCost'))],
     ['Net profit', money(sum('netProfit')), tone(sum('netProfit'))]]);
-  const catalog = Map.groupBy(listCanonicalFarmRows(getSnapshot()), r => r.itemCode);
-  find('[data-score]').replaceChildren(...rows.map(row => scoreCard(row, sort, catalog.get(row.itemCode) ?? [])));
+  find('[data-score]').replaceChildren(...rows.map(row => scoreCard(row, sort)));
   if (!rows.length) find('[data-score]').textContent = 'No matching cultivars.';
 }
 function inventory({ groups, find }) {
@@ -178,9 +171,13 @@ function inventory({ groups, find }) {
   });
   find('[data-inventory]').innerHTML = figures([['Tagged', decimal(count)], ['Untagged target', decimal(missing)]])
     + '<a href="#drive-mode">Open Drive Mode for tag intake ↗</a>' + rows.join('');
-  for (const [i, card] of find('[data-inventory]').querySelectorAll('article').entries()) {
-    for (const lot of catalog.get(crops[i].itemCode) ?? []) card.append(planStrip([lot]));
-  }
+}
+function citrusMedia(host, rows) {
+  const media = summarizeMulchByBlockAndPhase(rows.filter(row => row.isPottedContainerCrop)).byBlock['27.CIT-GH'];
+  host.hidden = !media;
+  if (!media) return;
+  host.querySelector('b').textContent = `27.CIT-GH · ${decimal(media.maxGoalPottingCuFt)} cu ft / ${decimal(media.maxGoalPottingCuYd)} cu yd · 0 Mulch`;
+  host.querySelector('small').textContent = `On-site mix · ${decimal(media.onSitePottingCuFt)} cu ft / ${decimal(media.onSitePottingCuYd)} cu yd`;
 }
 function volumeTable(label, entries, keys) {
   const cells = vol => keys.map(k => `<td>${decimal(vol[k + 'CuFt'])}<small>${decimal(vol[k + 'CuYd'])}</small></td>`).join('');
@@ -205,6 +202,10 @@ function phaseName([key, vol]) {
   return [title(type) + ' · Phase ' + stage, vol];
 }
 function planTables(rows, keys, host) {
+  if (!rows.length) {
+    host.replaceChildren();
+    return {};
+  }
   const { byBlock, byPhase } = summarizeMulchByBlockAndPhase(rows);
   const blocks = Object.entries(byBlock).sort(([a], [b]) => a.localeCompare(b));
   const stages = Object.entries(byPhase).sort(([a], [b]) => a.localeCompare(b)).map(phaseName);
@@ -221,15 +222,18 @@ function planner({ find }) {
   try {
     const price = Number(input.pricePerYard), depth = Number(input.depthIn);
     if (price < 0 || (input.depthIn && depth <= 0)) throw Error('Check price and mulch depth.');
-    const rows = listCanonicalFarmRows(getSnapshot()).filter(r => r.mulchDepthIn && (!input.phase || r.phaseStage === Number(input.phase)));
+    const selected = listCanonicalFarmRows(getSnapshot()).filter(r => !input.phase || r.phaseStage === Number(input.phase));
+    citrusMedia(find('[data-citrus]'), selected);
+    const rows = selected.filter(r => !r.isPottedContainerCrop && r.mulchDepthIn);
     const keys = input.conifers === 'ring' ? ['pickedUpRing', 'waitingRing', 'ring'] : ['pickedUpStrip', 'waitingStrip', 'strip'];
     const totals = planTables(depth ? rows.map(r => ({ ...r, mulchDepthIn: depth })) : rows, keys, host);
-    const yards = totals[keys[2] + 'CuYd'];
-    const volume = key => decimal(totals[key + 'CuFt']) + ' cu ft / ' + decimal(totals[key + 'CuYd']) + ' cu yd';
-    output.innerHTML = figures([['Picked up', volume(keys[0])], ['Waiting', volume(keys[1])], ['100% max goal', volume(keys[2])], ['On-site estimate', money(totals[keys[0] + 'CuYd'] * price)],
+    const yards = totals[keys[2] + 'CuYd'] ?? 0;
+    const volume = key => decimal(totals[key + 'CuFt'] ?? 0) + ' cu ft / ' + decimal(totals[key + 'CuYd'] ?? 0) + ' cu yd';
+    output.innerHTML = figures([['Picked up', volume(keys[0])], ['Waiting', volume(keys[1])], ['100% max goal', volume(keys[2])], ['On-site estimate', money((totals[keys[0] + 'CuYd'] ?? 0) * price)],
       ['Loads · 15 / 80 cu yd', Math.ceil(yards / 15) + ' / ' + Math.ceil(yards / 80)], ['Full goal estimate', money(yards * price)]]);
   } catch (error) {
     host.replaceChildren();
+    find('[data-citrus]').hidden = true;
     output.textContent = error.message;
   }
 }
@@ -265,14 +269,12 @@ function refresh(view) {
     view.message.textContent = error.message;
   }
 }
-
 function renderTab(view) {
   const index = view.active;
   if (index === 1) scoreboard(view);
   if (index === 2) planner(view);
   if (index === 3) inventory(view);
 }
-
 function switchTab(view, index) {
   view.active = index;
   for (const button of view.root.querySelectorAll('[data-tab]')) {
@@ -282,7 +284,6 @@ function switchTab(view, index) {
   renderTab(view);
   scheduleClock(view);
 }
-
 function drawClock(view) {
   const seconds = Math.floor(view.timer.elapsed() / 1000);
   const parts = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
@@ -296,7 +297,6 @@ function scheduleClock(view) {
   // Display only. Elapsed time comes from the clock even after the screen sleeps.
   view.interval = setInterval(() => drawClock(view), 500);
 }
-
 function timerState(view) {
   const { timer, find, root } = view;
   const running = timer.running();

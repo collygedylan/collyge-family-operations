@@ -1,14 +1,12 @@
 import { readPlantTags, tagSummaries } from '../core/plant-tag-registry.js';
 import { healthAlerts } from '../engine/gdd-growth-disease-engine.js';
-import { planStrip } from './plant-card-tabs-panel.js';
-export { planStrip };
 import * as client from '../core/cfo-data-client.js';
 import { accounts, canAccess } from '../core/family-auth.js';
 import { assignFarmBlock, farmKey, listCanonicalFarmRows, resolveCanonicalFarmRow } from '../engine/canonical-farm-row.js';
 import { matchesPlanting, phases, plantingMonths, plantingGroups } from '../engine/planting-schedule-engine.js';
 import { quantity } from '../engine/agronomy-lifecycle-engine.js';
 import { renderCustomDropdown } from '../ui/cfo-custom-controls.js';
-import { mountView as openDetail, showPhotos } from './item-detail-keypad-sheet.js';
+import { mountView as openDetail } from './item-detail-keypad-sheet.js';
 const zones = [
   ['', 'All zones'], ['27.CT-', '27.CT*'], ['27.LS-', '27.LS*'], ['27.BR-', '27.BR*'],
   ['27.CIT-GH', '27.CIT-GH'], ['27.CH-Z2', '27.CH-Z2'], ['28.OR-', '28.OR*'], ['BLD-SHP', 'Wood Shop SKUs']
@@ -18,20 +16,18 @@ const statuses = [['', 'All statuses'], ['open', 'Open'], ['locked', '✅ Comple
 const members = accounts.map(user => ({ label: user.display_name, value: user.username }));
 const owners = [['', 'All Family'], ['mine', 'My Blocks'], ...members.map(user => [user.value, user.label])];
 const css = `
-.drive{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}.drive .drive-switch{display:grid;grid-template-columns:1fr 1fr;border-radius:15px}.drive .drive-switch a{color:inherit;font-size:13px;text-decoration:none;border-radius:11px}
-.drive-filters{position:sticky;z-index:2;padding:7px;border-radius:14px;border:1px solid var(--edge);background:#130f14f5;backdrop-filter:blur(16px);top:calc(var(--header-height) + var(--banner-height,0px) + env(safe-area-inset-top) + 4px);display:grid;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
-.drive-filters input{grid-column:1/-1;font-size:16px;min-height:38px;margin:0;padding:6px 10px}.drive-filters button{justify-content:space-between;padding:5px;min-height:36px;font-size:12px;gap:3px}.drive-filters button span{overflow-wrap:anywhere}.drive-filters button::after{content:"▾";color:var(--rose)}
+.drive{display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
+.drive .drive-switch{display:grid;grid-template-columns:1fr 1fr;border-radius:15px}
+.drive .drive-switch a{padding:6px 2px;min-height:34px;color:inherit;font-size:13px;text-decoration:none;border-radius:11px}
+.drive-filters{position:sticky;z-index:2;background:#130f14f5;backdrop-filter:blur(16px);top:calc(var(--header-height) + var(--banner-height,0px) + env(safe-area-inset-top) + 4px);display:grid;gap:4px;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center}
+.drive-filters input{min-width:0;width:100%;height:35px;min-height:35px;font-size:16px;margin:0;padding:6px 10px}
+.drive-filters button{justify-content:space-between;padding:5px;min-height:35px;max-width:145px;font-size:12px;gap:3px}
+.drive-filters button span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}.drive-filters button::after{content:"▾";color:var(--rose)}
 .drive [data-summary]{font-size:12px;color:#e0c6cc}.drive [data-error]:empty{display:none}.drive [data-error]{color:#ff96a4}
-.drive .op-list{align-items:start}.drive .cfo-op-card{cursor:pointer;gap:8px;padding:11px}.drive .cfo-op-card:hover{border-color:#e3425988}
-.drive .op-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto}.drive .op-head b{font-size:14px}.drive .op-head .op-zone{color:#ff9aaa;background:#690f2459;padding:5px 6px;border-radius:8px;font-size:11px}
-.drive .op-owner{min-height:32px}.drive .op-head small{display:block;font-size:11px;margin-top:3px;color:#c3b6c2;font-weight:450}
-.drive .cfo-six-metrics{background:#ffffff05;border-radius:9px;padding:6px 0}.drive .cfo-six-metrics dt{line-height:1.15;min-height:23px;display:grid;align-items:center}.drive .cfo-six-metrics dd{margin-top:4px;font-size:14px}.drive .cfo-six-metrics [data-alert=true]{color:#ffc26f}
-.drive .health-count{display:inline-block;background:#97112b;color:#fff;padding:3px 7px;border-radius:12px;font-size:12px;margin-top:4px;font-weight:700}
-.drive .tag-info{display:grid;gap:4px;font-size:12px;color:#ffced6}
-.drive .drive-tail{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#e0d6de}.drive-tail span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.drive-tail b{color:#ffbf89;font-size:11px;flex:none}.drive-tail [data-done=true]{color:#87e5be}
-.drive-photos{display:flex;gap:8px;max-width:100%;overflow:auto}.drive-photos:empty{display:none}.drive-photos a{display:grid;gap:3px;flex:none;color:#79e7b2;font-size:10px;text-decoration:none;font-weight:700}.drive-photos img{width:78px;height:48px;border-radius:7px;object-fit:cover}
-@media(min-width:740px){.drive-filters{grid-template-columns:repeat(3,1fr) 1.6fr}.drive-filters input{grid-column:auto}}
-@media(max-width:420px){.drive .op-head .op-zone{font-size:10px}.drive .op-head b{font-size:14px}.drive .op-head{gap:6px}.drive .cfo-op-card{padding:9px 7px}.drive .cfo-six-metrics dt{font-size:9px}.drive .cfo-six-metrics dd{font-size:12px}}
+@media(max-width:600px){
+ .drive-filters button{max-width:86px;font-size:11px}
+ .drive [data-summary]:has(~ .op-list .farm-card){position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+}
 `;
 function picker(name, label) {
   return `<button type="button" data-filter="${name}" aria-label="${label}" aria-haspopup="dialog"><span></span></button>`;
@@ -42,13 +38,13 @@ function layout(av) {
   const active = 'aria-current="page"';
   return `<style>${css}</style>
     <nav class="drive-switch cfo-tab-bar" aria-label="Field mode">
-      <a href="#drive-mode" ${av ? '' : active}>🚜 Drive Mode<br>Field &amp; Shop</a>
-      <a href="#av" ${av ? active : ''}>📦 Crop &amp; Stand AV<br>Ready Stock</a>
+      <a href="#drive-mode" ${av ? '' : active}>🚜 Drive Mode</a>
+      <a href="#av" ${av ? active : ''}>📦 Crop &amp; Stand AV</a>
     </nav>
-    ${plantingControls([['WOODSHOP', '🪚 Wood Shop', shop], ['', 'All', catalog.length]])}
+    ${plantingControls([['WOODSHOP', '🪚 Shop', shop], ['', 'All', catalog.length]])}
     <div class="drive-filters">
+      <input type="search" autocomplete="off" placeholder="Search" aria-label="Search zone, crop, SKU or note">
       ${picker('zone', 'Zone or block')}${picker('owner', 'Assigned owner')}${picker('status', 'Status')}
-      <input type="search" autocomplete="off" placeholder="Search zone, crop, SKU or note" aria-label="Search rows">
     </div>
     <div data-summary aria-live="polite"></div><div role="alert" data-error></div><div class="op-list"></div>`;
 }
@@ -74,8 +70,7 @@ function matches(row, filter, username) {
 function filterCards(view) {
   const term = view.search.value.trim().toLowerCase();
   const cards = view.cards.filter(card => card.search.includes(term) && matches(card.row, view.filters, view.ctx.state.username));
-  const elements = new Map(cards.map(card => [card.row, card]));
-  view.list.replaceChildren(...groupedCards([...elements.keys()], row => elements.get(row)));
+  renderFarmCards(view.list, cards);
   const label = view.av ? 'ready rows' : 'field & shop rows';
   const summary = cards.length + ' of ' + view.cards.length + ' ' + label;
   view.summary.textContent = summary + (cards.length ? ' · Tap a row for Item Detail' : ' · No matches');
@@ -103,72 +98,86 @@ function bindFilters(view) {
   });
   view.search.oninput = () => filterCards(view);
 }
-export function rowMetrics(row) {
+function goalTile(row) {
+  if (row.progressPlan.isComplete100) return '✓ Done';
+  if (!row.progressPlan.remainingForMax) return 'On site';
+  if (row.canPropagate && !row.onSiteQty) return 'Cut ' + row.progressPlan.cuttingsToHarvest;
+  return row.toReachGoalShort;
+}
+export function rowMetrics(row, av = false) {
   const strip = document.createElement('dl');
   strip.className = 'cfo-six-metrics';
-  const labels = ['Target / Need', row.category === 'WOODSHOP' ? 'On hand' : 'Planted', 'Available',
-    'Ready Match', 'Soil pH', 'On Stand / Orders'];
-  const values = [row.targetQty, row.plantedQty, row.availableQty, row.readyMatchQty, row.soilPh, row.standReservedQty];
-  labels.forEach((label, index) => {
+  const showPh = !av && row.soilPh != null;
+  const metrics = row.category === 'WOODSHOP' ? [
+    ['Target', row.targetQty], ['On hand', row.plantedQty], ['Available', row.availableQty],
+    ['Match', row.matchPct + '%'], ['Reserved', row.standReservedQty], ['Ready', row.readyMatchQty]
+  ] : [
+    ['Full Goal', row.fullProdGoalQty], ['On-Site', row.onSiteQty], ['Planted', row.plantedQty],
+    ['Waiting', row.waitingQty], ['To Goal', goalTile(row)], showPh ? ['pH', row.soilPh] : ['Ready', row.readyMatchQty]
+  ];
+  for (const [label, value] of metrics) {
     const tile = document.createElement('div');
     tile.innerHTML = '<dt></dt><dd></dd>';
     tile.firstChild.textContent = label;
-    tile.lastChild.textContent = values[index] ?? '—';
-    if (index === 3) tile.lastChild.textContent += ' · ' + row.matchPct + '%';
-    if (index === 4) tile.dataset.alert = String(phAlert(row));
+    tile.lastChild.textContent = value ?? '—';
+    if (label === 'To Goal') tile.title = row.toReachGoalShort;
+    if (label === 'pH') tile.dataset.alert = String(phAlert(row));
     strip.append(tile);
-  });
+  }
   return strip;
 }
-function cardFor(row) {
+function cardFor(row, av) {
   const card = document.createElement('article');
   const detail = subtitle(row);
-  card.className = 'cfo-op-card';
+  card.className = 'cfo-op-card farm-card';
   card.row = row;
   card.tabIndex = 0;
+  card.dataset.item = row.itemCode;
   card.setAttribute('aria-label', 'Item Detail · ' + row.name + ' · ' + row.blockCode);
-  card.innerHTML = `<div class="op-head"><span class="op-zone"></span>
-    <div><b></b><small></small></div><button class="op-owner" aria-haspopup="dialog"></button></div>
-    <div class="drive-tail"><span></span><b></b></div><div class="drive-photos"></div>`;
-  const words = [row.blockCode, row.lotCode, row.itemCode, row.name, row.wholesaleContSize, row.wholesaleItemSpec, detail, row.spec, row.avNote, row.evalOwner.displayName];
+  card.innerHTML = `<div class="op-head"><span class="op-zone"></span><b></b>
+    <button class="op-owner" aria-haspopup="dialog"></button><small></small><span class="op-state"></span></div>`;
+  const words = [row.blockCode, row.lotCode, row.itemCode, row.name, row.cropGroup, row.wholesaleContSize,
+    row.wholesaleItemSpec, detail, row.spec, row.avNote, row.evalOwner.displayName];
   card.search = words.join(' ').toLowerCase();
   card.querySelector('.op-zone').textContent = row.blockCode;
-  card.querySelector('.op-head b').textContent = [row.wholesaleContSize, row.name].filter(Boolean).join(' ');
+  const title = card.querySelector('b');
+  title.title = title.textContent = [row.wholesaleContSize, row.name].filter(Boolean).join(' ');
   card.querySelector('small').textContent = detail;
   const owner = card.querySelector('.op-owner');
-  owner.textContent = 'EVAL: ' + row.evalOwner.displayName.split(' ')[0];
+  owner.textContent = 'EVAL: ' + row.evalOwner.displayName.split(' ')[0] + ' ▾';
   owner.title = row.evalOwner.label;
-  const tail = card.querySelector('.drive-tail');
-  if (row.plantingType !== 'WOODSHOP') tail.before(planStrip([row]));
-  tail.before(rowMetrics(row));
-  tail.firstChild.textContent = [row.spec || 'No spec', row.avNote || 'No AV note'].join(' · ');
-  tail.lastChild.dataset.done = String(row.completedLock.locked);
-  const status = row.photos.length || !row.readyMatchQty ? '📷 Photo Expired' : '📷 Photo needed';
-  tail.lastChild.textContent = row.completedLock.locked ? row.status : row.freshnessExpired ? status : '';
-  showPhotos(card.lastChild, row.photos);
+  card.append(rowMetrics(row, av));
   return card;
 }
-function patchHealth(card, count) {
-  let pill = card.querySelector('.health-count');
-  if (!count) return pill?.remove();
-  if (!pill) {
-    pill = document.createElement('span');
-    pill.className = 'health-count';
-    card.querySelector('.op-head small').after(pill);
-  }
-  pill.textContent = '🩺 ' + count + ' Health';
+function statusText(row, alerts, tags) {
+  if (alerts) return '🩺 ' + alerts;
+  if (row.progressPlan.isComplete100) return '✅ 100%';
+  if (tags) return '🏷️ ' + tags;
+  return row.completedLock.locked ? '🔒' : '';
 }
-function patchTags(card, summary) {
-  if (card.row.plantingType !== 'PRODUCTION') return;
-  let info = card.querySelector('.tag-info');
-  if (!info) {
-    info = document.createElement('div');
-    info.className = 'tag-info';
-    card.querySelector('.drive-tail').before(info);
+export function renderFarmCards(list, cards) {
+  const elements = new Map(cards.map(card => [card.row, card]));
+  list.replaceChildren(...groupedCards([...elements.keys()], row => elements.get(row)));
+}
+export function farmCards(rows, snapshot, view) {
+  const canAssign = !view.ctx.state.preview && canAccess(view.ctx.state.username, 'edit_any_row');
+  let summaries, alerts;
+  try {
+    summaries = tagSummaries(snapshot);
+    alerts = healthAlerts(snapshot);
+  } catch (error) {
+    view.error.textContent = 'Tags or health logs unavailable · ' + error.message;
   }
-  const count = summary?.count ?? 0;
-  const height = count ? (summary.height / count).toFixed(1) + '″' : '—';
-  info.textContent = summary === null ? '🏷️ Tags unavailable' : '🏷️ ' + count + ' Tagged · Avg Ht ' + height;
+  const existing = new Map(view.cards.map(card => [farmKey(card.row), card]));
+  view.cards = rows.map(row => {
+    const previous = existing.get(farmKey(row));
+    const same = previous && JSON.stringify(previous.row) === JSON.stringify(row);
+    const card = same ? previous : cardFor(row, view.av);
+    card.querySelector('.op-state').textContent = statusText(row, alerts?.get(row.itemCode), summaries?.get(row.itemCode)?.count);
+    card.querySelector('.op-owner').disabled = row.completedLock.locked || !canAssign;
+    return card;
+  });
+  return view.cards;
 }
 function refresh(view) {
   if (view.ctx.signal.aborted) return;
@@ -181,27 +190,10 @@ function refresh(view) {
   }
   try {
     const rows = driveRows(snapshot, view.av);
-    const canAssign = canAccess(view.ctx.state.username, 'edit_any_row');
     view.error.textContent = '';
-    let summaries, alerts;
-    try {
-      summaries = tagSummaries(snapshot);
-      alerts = healthAlerts(snapshot);
-    } catch (error) {
-      view.error.textContent = 'Tags or health logs unavailable · ' + error.message;
-    }
-    const existing = new Map(view.cards.map(card => [farmKey(card.row), card]));
-    view.cards = rows.map(row => {
-      const previous = existing.get(farmKey(row));
-      const same = previous && JSON.stringify(previous.row) === JSON.stringify(row);
-      const card = same ? previous : cardFor(row);
-      patchHealth(card, alerts?.get(row.itemCode) ?? 0);
-      patchTags(card, summaries ? summaries.get(row.itemCode) : null);
-      card.querySelector('.op-owner').disabled = row.completedLock.locked || !canAssign;
-      return card;
-    });
+    farmCards(rows, snapshot, view);
     filterCards(view);
-    if (view.scan && summaries) openScan(view, snapshot);
+    if (view.scan) openScan(view, snapshot);
   } catch (error) {
     view.error.textContent = error.message;
   }
@@ -226,14 +218,14 @@ function reassign(view, button, row) {
   renderCustomDropdown(button, members, username => {
     try {
       assignFarmBlock(row, username, view.ctx.state, client);
-      refresh(view);
+      view.ctx.refreshDrive();
     } catch (error) {
       view.error.textContent = error.message;
     }
   }, row.ownerUsername, 'Assign evaluator');
 }
 function selectCard(view, event) {
-  const card = event.target.closest('article');
+  const card = event.target.closest('.farm-card');
   if (!card || event.target.closest('a')) return;
   const owner = event.target.closest('.op-owner');
   view.error.textContent = '';
@@ -245,6 +237,14 @@ function selectCard(view, event) {
   } catch (error) {
     view.error.textContent = error.message;
   }
+}
+export function bindFarmCards(view) {
+  view.list.onclick = event => selectCard(view, event);
+  view.list.onkeydown = event => {
+    if (event.target.tagName !== 'ARTICLE' || !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    selectCard(view, event);
+  };
 }
 function observe(view) {
   const signal = view.ctx.signal;
@@ -273,32 +273,55 @@ export function mountView(container, ctx) {
   container.replaceChildren(root);
   const view = { root, ctx, av, scan: ctx.route.tagId, search: root.querySelector('input'), list: root.querySelector('.op-list'),
     summary: root.querySelector('[data-summary]'), error: root.querySelector('[data-error]'), cards: [], filters: { plantingType: 'PRODUCTION' } };
-  view.list.onclick = event => selectCard(view, event);
-  view.list.onkeydown = event => {
-    if (event.target.tagName !== 'ARTICLE' || !['Enter', ' '].includes(event.key)) return;
-    event.preventDefault();
-    selectCard(view, event);
-  };
+  bindFarmCards(view);
   bindFilters(view);
   observe(view);
   refresh(view);
 }
 const number = n => n.toLocaleString('en-US');
 export const plantingCss = `
-.plant-controls{display:grid;gap:10px;min-width:0}.plant-types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:4px;border-radius:14px;gap:4px;background:#191820}
-.plant-types button{min-width:0;min-height:42px;padding:7px 3px;border-radius:10px;font-size:13px;color:#e8dae1;background:transparent;border:1px solid transparent}.plant-types button[aria-pressed=true]{background:linear-gradient(120deg,#b31935,#8c1226);border-color:#f05f73;color:#fff}.plant-types button:hover{border-color:#e66277}
-.plant-selects{display:grid;gap:9px;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}.plant-selects label{display:grid;gap:5px;color:#dacbd2;font-size:12px;font-weight:650;min-width:0}.plant-selects select{min-width:0;width:100%;min-height:41px;margin:0;font-size:14px;padding:7px;text-overflow:ellipsis}
-h3.plant-heading{display:flex;flex-wrap:wrap;gap:4px 10px;justify-content:space-between;grid-column:1/-1;border-left:3px solid #eb485f;padding:3px 10px;margin:10px 0 0;color:#ffd9df;font-size:14px;line-height:1.4}.plant-heading span{font-size:12px;font-weight:550;color:#d2c3cf;font-variant-numeric:tabular-nums}
-@media(min-width:700px){.plant-types{grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:1fr}.plant-selects{grid-template-columns:repeat(2,minmax(0,1fr))}}@media print{.plant-controls{display:none}h3.plant-heading{break-after:avoid;color:inherit}.plant-heading span{color:inherit}}
-.plant-plan{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;width:100%;white-space:pre-line;font:500 12px/1.45 system-ui;color:#e8d7ce;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.plan-line{display:flex;justify-content:space-between;gap:3px 10px;flex-wrap:wrap;color:#ffe3e8}.plan-line b+b{color:#ffc48d}.at-goal .plan-line b+b{background:#064832;color:#9bf6cf;padding:1px 6px;border-radius:6px}
-.plant-plan progress{width:100%;height:6px;border:0;appearance:none;background:#47303c;border-radius:8px;overflow:hidden}.plant-plan progress::-webkit-progress-bar{background:#47303c}.plant-plan progress::-webkit-progress-value{background:linear-gradient(90deg,#eb5168,#ffc380)}.at-goal progress::-webkit-progress-value{background:#45dfa6}
-.field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:5px}.field-grid>span{background:#ffffff08;padding:6px 9px;border-radius:8px}.field-grid strong{display:block;color:#f9bbbe;font-size:12px;margin-bottom:2px}
-.plant-heading .plant-plan{color:#ecd5b7;flex-basis:100%}.plant-heading .plan-line{color:#f8e3e9}
+.plant-controls{display:grid;gap:5px;min-width:0}.plant-types{display:flex;padding:3px;border-radius:14px;gap:3px;background:#191820}
+.plant-types button{flex:auto;min-width:0;min-height:32px;padding:4px;border-radius:10px;font-size:12px;color:#e8dae1;background:transparent;border:1px solid transparent}.plant-types button[aria-pressed=true]{background:linear-gradient(120deg,#b31935,#8c1226);border-color:#f05f73;color:#fff}.plant-types button:hover{border-color:#e66277}
+.plant-selects{display:grid;gap:9px;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}.plant-selects label{display:grid;gap:5px;color:#dacbd2;font-size:12px;font-weight:650;min-width:0}.plant-selects select{min-width:0;width:100%;min-height:34px;height:34px;margin:0;font-size:13px;padding:4px 7px;text-overflow:ellipsis}
+.farm-card.cfo-op-card{cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:6px 8px;min-width:0;align-content:start;border-radius:13px;background:linear-gradient(115deg,#2a1922,#191820 75%);border:1px solid #ffffff21}
+.farm-card:is(:hover,:focus-visible){border-color:#e9516d}
+.farm-card .op-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:19px 13px;gap:1px 6px;align-items:center}
+.farm-card .op-head :is(b,small){min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.farm-card .op-head b{font-size:14px;line-height:18px;letter-spacing:-.2px;color:#fff5f7}
+.farm-card .op-head small{grid-column:1/3;color:#d4c3cc;font-size:11px;line-height:13px}
+.farm-card .op-zone,.farm-card .op-state{font-size:10px;font-weight:700;line-height:13px;white-space:nowrap}
+.farm-card .op-zone{color:#ffe2e7;background:#961832;padding:2px 7px;border-radius:10px}
+.farm-card .op-state{justify-self:end;color:#ffddab;background:#ffc47417;border-radius:7px;padding:0 5px}.farm-card .op-state:empty{display:none}
+.farm-card button.op-owner{padding:0 4px;min-height:23px;font-size:11px;line-height:1;background:#ffffff08;color:#ffd2db;border:1px solid #fa8fa547;border-radius:7px;opacity:1;white-space:nowrap}
+.farm-card .op-owner::after{content:none}
+.farm-card .cfo-six-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.3fr) minmax(0,1fr);gap:4px;margin:0;padding:0;text-align:center;font-variant-numeric:tabular-nums}
+.farm-card .cfo-six-metrics>div{min-width:0;padding:2px 0;background:linear-gradient(#ffffff10,#ffffff06);border:1px solid #ffffff16;border-radius:7px}
+.farm-card .cfo-six-metrics :is(dt,dd){margin:0;white-space:nowrap;text-transform:none;letter-spacing:0}
+.farm-card .cfo-six-metrics dt{font:500 10px/12px system-ui;color:#d9ccd6}
+.farm-card .cfo-six-metrics dd{font:700 13px/16px system-ui;color:#fff5f7}
+.farm-card .cfo-six-metrics :is(div:nth-child(5),[data-alert=true]) dd{color:#ffca8d}
+:is(.drive .op-list,.agro [data-list]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));align-items:start;gap:6px}
+h3.plant-heading{display:flex;gap:6px;justify-content:space-between;align-items:center;grid-column:1/-1;margin:0;border-left:3px solid #eb485f;padding:3px 7px;background:#761a302e;color:#ffd9df;font:650 13px/17px system-ui;white-space:nowrap}
+.plant-heading b{overflow:hidden;text-overflow:ellipsis}.plant-heading span{font-weight:500;color:#dfcdd7;font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+ @supports (anchor-name:--farm-title){
+  body:has(.drive,.agro) main h1{anchor-name:--farm-title;padding-right:84px;font-size:clamp(15px,4.3vw,21px)}
+  body:has(.drive,.agro) #farm-brain-launch{position:absolute;position-anchor:--farm-title;top:anchor(center);bottom:auto;translate:0 -50%;min-height:33px;padding:5px 8px;font-size:12px}
+ }
+}
+@media(max-width:520px){
+ .farm-card.cfo-op-card{padding:4px 8px}
+ .farm-card .op-head b{font-size:13px}.farm-card .cfo-six-metrics{gap:3px}.farm-card .cfo-six-metrics dt{font-size:9px}.farm-card .cfo-six-metrics dd{font-size:12px}
+ h3.plant-heading{font-size:10.5px;padding:2px 5px;gap:4px}
+ .farm-card .op-head small{font-size:10.5px}
+}
+@media(min-width:900px){:is(.drive,.agro) .plant-controls{grid-template-columns:1.35fr 1fr;align-items:center}}
+@media(max-width:600px){.plant-controls .plant-types button{font-size:11px}.drive .plant-types small{display:none}}
+@media print{.plant-controls{display:none}h3.plant-heading{break-after:avoid;color:inherit}.plant-heading span{color:inherit}}
 `;
 function selector(key, label, all, options) {
   const items = options.map((name, i) => `<option value="${key === 'phaseStage' ? i : name}">${name}</option>`);
-  return `<label>${label}<select data-plant-filter="${key}"><option value="">${all}</option>${items.join('')}</select></label>`;
+  return `<label><select aria-label="${label}" data-plant-filter="${key}"><option value="">${all}</option>${items.join('')}</select></label>`;
 }
 export function plantingControls(extra = []) {
   const types = [
@@ -306,7 +329,7 @@ export function plantingControls(extra = []) {
     ['LANDSCAPE', '🌸 Landscape', quantity('LANDSCAPE')], ...extra
   ];
   const buttons = types.map(([key, name, count]) => `<button type="button" data-plant-type="${key}" aria-pressed="${key === 'PRODUCTION'}">
-    ${name}${count == null ? '' : ' (' + number(count) + ')'}</button>`);
+    ${name}${count == null ? '' : '<small> (' + number(count) + ')</small>'}</button>`);
   return `<style>${plantingCss}</style><div class="plant-controls">
     <div class="plant-types" role="group" aria-label="Planting Type">${buttons.join('')}</div>
     <div class="plant-selects">
@@ -340,7 +363,7 @@ export function bindPlanting(root, filters, update) {
 }
 export function subtitle(row) {
   if (row.plantingType === 'WOODSHOP') return 'Wood Shop · ' + row.itemCode;
-  const details = [row.cropGroup, 'Plant: ' + row.plantingMonth];
+  const details = ['Plant: ' + row.plantingMonth];
   if (row.harvestWindow && row.harvestWindow !== 'N/A') details.push('Harvest: ' + row.harvestWindow);
   else if (row.bloomWindow) details.push('Bloom: ' + row.bloomWindow);
   if (row.lotCode) details.push(row.lotCode);
@@ -349,19 +372,20 @@ export function subtitle(row) {
 function heading(rows) {
   const title = document.createElement('h3'), first = rows[0];
   title.className = 'plant-heading';
+  const name = document.createElement('b');
   const count = document.createElement('span');
   if (first.plantingType === 'WOODSHOP') {
-    title.append('🪚 Wood Shop');
+    name.textContent = '🪚 Wood Shop';
     count.textContent = rows.length + ' SKUs';
   } else {
-    const total = rows.reduce((sum, row) => sum + (row.targetQty ?? row.qty ?? row.quantity), 0);
-    const names = new Set(rows.flatMap(row => row.crops?.map(crop => crop.name) ?? [row.name]));
+    const total = rows.reduce((sum, row) => sum + (row.fullProdGoalQty ?? row.targetQty ?? row.qty ?? row.quantity), 0);
     const phase = first.plantingType === 'LANDSCAPE' ? 'Phase ' + first.phaseStage + ' · ' + first.phaseLabel : phases[first.phaseStage];
-    title.append([first.plantingType, phase, first.plantingMonth].filter(Boolean).join(' · '));
-    count.textContent = number(total) + ' plants (' + names.size + (names.size === 1 ? ' variety)' : ' varieties)');
+    name.title = name.textContent = phase + ' (' + first.plantingMonth + ')';
+    const planted = rows.reduce((sum, row) => sum + (row.plantedQty ?? 0), 0);
+    const progress = first.progressPlan ? number(planted) + '/' + number(total) + ' Planted' : number(total) + ' plants';
+    count.textContent = progress + ' · ' + rows.length + (rows.length === 1 ? ' item' : ' items');
   }
-  title.append(count);
-  if (first.progressPlan && first.plantingType !== 'WOODSHOP') title.append(planStrip(rows, true));
+  title.append(name, count);
   return title;
 }
 export function groupedCards(rows, render, lots) {
