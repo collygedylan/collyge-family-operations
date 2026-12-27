@@ -21,7 +21,7 @@ const structure = { family: 'buildings', color: '#f1c38c', spacing: 'No planting
 function lot(id, code) {
   const members = productionCatalog.filter(plant => plant.counterId === id);
   const { blockCode, spacing, name } = members[0];
-  const crop = members.length === 1 ? name : [...new Set(members.map(plant => plant.cropGroup))].join(' & ');
+  const crop = id === 'MIXED' ? 'Plums & Nectarines' : members.length === 1 ? name : members[0].cropGroup;
   const quantity = members.reduce((total, plant) => total + plant.qty, 0);
   return { id, code: code ?? blockCode, quantity, spacing, crop, variety: members.map(plant => plant.name).join(', ') };
 }

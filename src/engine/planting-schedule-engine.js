@@ -1,5 +1,5 @@
 import { getSnapshot, upsertRow } from '../core/cfo-data-client.js';
-import { areas, capacityNote, inZone, resolveZone } from '../core/zone-code-registry.js';
+import { areas, capacityNote, resolveZone } from '../core/zone-code-registry.js';
 import { matchesGroup, plants } from './agronomy-lifecycle-engine.js';
 
 export const years = [2027, 2028, 2029, 2030, 2031];
@@ -15,6 +15,40 @@ const zones = {
   LANDSCAPE_HEADER: 'Landscape beds', '27.PH-POOL': 'Sunken terrace', 'BLD-WELL': 'Well and irrigation', '27.PROP': 'Mist benches'
 };
 
+export const phases = ['Phase 0 · Citrus', 'Phase 1 · 2027 Wave 1', 'Phase 2 · Entrance & Landscape',
+  'Phase 3 · 2028 Orchard & W2', 'Phase 4+ · 2029–31 & Pool'];
+export const plantingMonths = ['Feb – Mar', 'Mar', 'Mar – Apr', 'Apr', 'Apr – May', 'May', 'Nov'];
+const types = ['PRODUCTION', 'LANDSCAPE', 'WOODSHOP', 'FIELD'];
+
+export function matchesPlanting(row, filters) {
+  const { plantingType, phaseStage, plantingMonth } = filters;
+  if (plantingType && row.plantingType !== plantingType) return false;
+  if (phaseStage != null && phaseStage !== '' && row.phaseStage !== Number(phaseStage)) return false;
+  return !plantingMonth || row.plantingMonth === plantingMonth;
+}
+
+function plantingOrder(a, b) {
+  return types.indexOf(a.plantingType) - types.indexOf(b.plantingType) || a.phaseStage - b.phaseStage ||
+    plantingMonths.indexOf(a.plantingMonth) - plantingMonths.indexOf(b.plantingMonth);
+}
+
+export function plantingGroups(rows) {
+  const groups = new Map();
+  for (const row of rows.toSorted(plantingOrder)) {
+    const key = [row.plantingType, row.phaseStage, row.plantingMonth].join('|');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  return [...groups.values()];
+}
+
+export function harvestActivity(plant, month) {
+  if (plant.plantingType !== 'PRODUCTION') return '';
+  if (plant.harvestMonths.includes(month)) return 'Harvest';
+  const elapsed = (month - plant.harvestMonths.at(-1) + 12) % 12;
+  return elapsed <= Math.ceil(plant.coldStorageWeeks / 4) ? 'Cold hold' : '';
+}
+
 export function deckWidth(year) {
   return year < 2029 ? 60 : 42;
 }
@@ -24,7 +58,6 @@ function treeJobs(year) {
   for (const area of trees) {
     if (area.year > year) continue;
     const suffix = area.code.split('-')[1];
-    if (area.year === year) jobs.push(['PLANT_' + suffix, 3, area.code, 'Plant ' + area.quantity + ' Christmas trees']);
     jobs.push(['MOW_' + suffix, 5, area.code, 'Mow conifer alleys']);
     jobs.push(['SHEAR_' + suffix, 6, area.code, 'Shear only established trees ready for shaping']);
   }
@@ -34,31 +67,46 @@ function treeJobs(year) {
 }
 
 function firstWave() {
-  const beds = inZone('LANDSCAPE_HEADER').map(area =>
-    ['BED_' + area.code.split('-')[1], area.code === '27.LS-POOL' ? 6 : 4, area.code, 'Install ' + area.name]);
   return [
     ['POOL_LAYOUT', 2, '27.PH-POOL', 'Confirm clearances and stake the 64 × 32 terrace outline'],
     ['POOL_WALL', 4, '27.PH-POOL', 'Review terrace grading, drainage and buff sandstone wall completion'],
     ['POOL_RIM', 5, '27.PH-POOL', 'Confirm waterfall rim and maintenance access before planting'],
-    ['9', 2, '27.CIT-GH', 'Prepare gravel pad, mist benches and handled citrus pots'],
-    ['10', 3, '27.CH-Z2', 'Plant five alternating cherry rows'],
-    ...beds
+    ['9', 2, '27.CIT-GH', 'Prepare gravel pad, mist benches and handled citrus pots']
   ];
 }
 
-function fruitJobs(year) {
+function addPlanting(jobs, plant, saved) {
+  const { id, plantingMonth, blockCode, name, year } = plant;
+  const month = months.findIndex(label => label.startsWith(plantingMonth.slice(0, 3)));
+  const blockKey = 'PLANT_' + blockCode.split('-')[1];
+  // Keep a recorded conifer batch as one receipt after the catalog split.
+  if (plant.staggerWave === 'CONIFER' && saved.has('PLAN_' + year + '_' + blockKey)) {
+    jobs.set(blockKey, [blockKey, month, blockCode, 'Plant conifer block']);
+    return;
+  }
+  jobs.set(id, ['SET_' + id, month, blockCode, name, plant]);
+}
+
+function plantingJobs(year, saved) {
+  const jobs = new Map();
+  for (const plant of plants) {
+    if (plant.year === year) addPlanting(jobs, plant, saved);
+  }
+  return [...jobs.values()];
+}
+
+function fruitChecks(year) {
   const jobs = [];
   for (const plant of plants) {
     if (!/^(27\.BR-|28\.OR-)/.test(plant.blockCode) || plant.year > year) continue;
     const orchard = plant.zoneId === 'ZONE_3A';
-    if (plant.year === year) jobs.push(['SET_' + plant.id, 3, plant.blockCode, 'Stake and plant ' + plant.name]);
     const title = orchard ? 'Inspect orchard rows and plan harvest' : 'Check soil pH and plan picking';
-    jobs.push(['CHECK_' + plant.id, orchard ? 8 : 5, plant.blockCode, title + ' · ' + plant.name]);
+    jobs.push(['CHECK_' + plant.id, orchard ? 8 : 5, plant.blockCode, title + ' · ' + plant.name, plant]);
   }
   return jobs;
 }
 
-function yearPlan(year) {
+function yearPlan(year, saved) {
   return [
     ['3', 5, 'BLD-WELL', 'Test all 12 irrigation zones in sequence'],
     ['5', 6, '27.CH-Z2', 'Inspect cherry rows and plan picking'],
@@ -66,18 +114,25 @@ function yearPlan(year) {
     ['PROP_A', 6, '27.PROP', 'Start softwood propagation batch A · bench 1'],
     ['PROP_B', 6, '27.PROP', 'Start softwood propagation batch B · bench 2'],
     ['BLOWOUT', 11, 'BLD-WELL', 'Winterize all 12 zones · 35–40 PSI blowout'],
-    ...treeJobs(year), ...fruitJobs(year), ...(year === 2027 ? firstWave() : [])
+    ...treeJobs(year), ...plantingJobs(year, saved), ...fruitChecks(year), ...(year === 2027 ? firstWave() : [])
   ];
 }
 
-function taskInfo(code) {
+function taskInfo(code, cultivar) {
   const { areas: [area], lot } = resolveZone(code);
-  const members = plants.filter(plant => plant.blockCode === code);
-  const quantity = lot?.quantity ?? area.quantity;
+  const members = cultivar ? [cultivar] : plants.filter(plant => plant.blockCode === code);
+  const quantity = cultivar?.qty ?? lot?.quantity ?? area.quantity;
   return { area, members, quantity, blockCode: code, badge: code + ' · ' + quantity.toLocaleString('en-US') };
 }
 
-function directions(info, year, snapshot) {
+function stakingGuide(card) {
+  if (!card) return '';
+  const type = card.plantingType === 'PRODUCTION' ? 'Production' : 'Landscape';
+  const window = card.harvestMonths.length ? 'Harvest: ' + card.harvestWindow : 'Bloom: ' + card.bloomWindow;
+  return [type, phases[card.phaseStage], 'Plant: ' + card.plantingMonth, window].join(' · ');
+}
+
+function directions(info, year, snapshot, card) {
   const { area, members } = info;
   const plant = members[0];
   const fixtures = {
@@ -89,33 +144,41 @@ function directions(info, year, snapshot) {
   const layout = plant?.rowLayout ?? (fixtures[area.code] ? '' : area.notes);
   const deck = area.family === 'trees' ? 'BigDog ' + deckWidth(year) + '″' : area.mowerDeck;
   const mower = deck.includes('″') && !deck.startsWith('BigDog') ? 'BigDog ' + deck : deck;
-  return [where, layout, area.spacing, mower, area.estimated && 'Estimated outline', capacityNote(area, snapshot)].filter(Boolean).join(' · ');
+  const spacing = members.length === 1 ? plant.spacing : area.spacing;
+  return [stakingGuide(card), where, layout, spacing, mower, area.estimated && 'Estimated outline', capacityNote(area, snapshot)]
+    .filter(Boolean).join(' · ');
 }
 
 // Rows project locally until a crew member records work. Never transfer checks to a different planting target.
-function describe(year, [key, month, code, title], saved, snapshot) {
-  const info = taskInfo(code);
+function describe(year, [key, month, code, title, cultivar], saved, snapshot) {
+  const info = taskInfo(code, cultivar);
+  const planting = key.startsWith('SET_') || key.startsWith('PLANT_');
+  const card = planting ? info.members[0] : null;
   const zone = info.area.zoneId ?? code;
   const sheetZone = code === '27.PROP' ? 'GH_30X84' : info.area.zoneId ?? 'LANDSCAPE_HEADER';
   const id = 'PLAN_' + year + '_' + key;
-  const row = saved ?? { id, title: year + ' · ' + title, zone_id: sheetZone, status: 'Planned', notes: '' };
+  const row = saved ?? { id, title: year + ' · ' + (planting ? 'Stake and plant ' : '') + title, zone_id: sheetZone, status: 'Planned', notes: '' };
   const season = month ? seasons[Math.floor(month % 12 / 3)] : 'Unscheduled';
-  const crops = info.members.map(p => ({ name: p.name, count: p.qty, spacing: p.spacing, position: p.whereToPlant }));
+  const crops = info.members.map(p => ({
+    name: p.name, count: p.qty, spacing: p.spacing, position: p.whereToPlant, itemCode: p.id,
+    cropGroup: p.cropGroup, harvestWindow: p.harvestWindow, plantingMonth: p.plantingMonth
+  }));
   return {
     row, year, season, month: months[month], title, zone, zoneName: zones[zone] ?? info.area.name,
     blockCode: code, badge: info.badge, quantity: info.quantity, fast: year === 2027 && matchesGroup(info, 'FAST'),
-    trees: key.startsWith('PLANT_') ? info.quantity : 0, harvestJob: key === 'HARVEST',
-    propagation: key === 'PROP_A' || key === 'PROP_B', crops, guide: directions(info, year, snapshot),
+    planting, plantingType: card?.plantingType ?? 'FIELD', phaseStage: card?.phaseStage, plantingMonth: card?.plantingMonth,
+    trees: planting && info.area.family === 'trees' ? info.quantity : 0, harvestJob: key === 'HARVEST',
+    propagation: key === 'PROP_A' || key === 'PROP_B', crops, guide: directions(info, year, snapshot, card),
     status: row.status === 'Done' ? 'Done' : 'Open', ...readRecord(row.notes)
   };
 }
 
-const superseded = /^(?:1|2|4|6|8|11|12|MOW_[NS]|SHEAR_[NS])$/;
+const superseded = /^(?:1|2|4|6|8|10|11|12|BED_(?:RD|DRV|HSE|POOL)|MOW_[NS]|SHEAR_[NS])$/;
 
 function annualRows(snapshot, year) {
   const prefix = 'PLAN_' + year + '_';
   const saved = new Map(snapshot.Schedule_Tasks.map(row => [row.id, row]));
-  const jobs = yearPlan(year).map(spec => describe(year, spec, saved.get(prefix + spec[0]), snapshot));
+  const jobs = yearPlan(year, saved).map(spec => describe(year, spec, saved.get(prefix + spec[0]), snapshot));
   for (const job of jobs) saved.delete(job.row.id);
   for (const row of saved.values()) {
     const planned = row.id.startsWith('PLAN_');
@@ -126,7 +189,8 @@ function annualRows(snapshot, year) {
     const code = target.lot?.code ?? target.areas[0].code;
     jobs.push(describe(year, ['CUSTOM', 0, code, row.title], row, snapshot));
   }
-  return jobs.sort((a, b) => (months.indexOf(a.month) || 13) - (months.indexOf(b.month) || 13));
+  return jobs.sort((a, b) => Number(b.planting) - Number(a.planting) ||
+    (a.planting ? plantingOrder(a, b) : (months.indexOf(a.month) || 13) - (months.indexOf(b.month) || 13)));
 }
 
 export function priorWork(snapshot, year) {
@@ -158,8 +222,10 @@ export function schedule(snapshot) {
 }
 
 export function filterTasks(tasks, filters) {
-  const keys = ['year', 'season', 'status', 'zone', 'blockCode'];
-  return tasks.filter(task => (!filters.fast || task.fast)
+  const keys = ['year', 'status', 'zone', 'blockCode'];
+  const inSeason = task => !filters.season || task.season === filters.season ||
+    (task.plantingMonth === 'Feb – Mar' && filters.season === 'Spring');
+  return tasks.filter(task => inSeason(task) && matchesPlanting(task, filters) && (!filters.fast || task.fast)
     && keys.every(key => !filters[key] || String(task[key]) === String(filters[key])));
 }
 

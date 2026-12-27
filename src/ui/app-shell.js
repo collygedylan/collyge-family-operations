@@ -259,7 +259,7 @@ function renderRoute() {
   active = new AbortController();
   const username = activeUser();
   const route = shellRoute();
-  if (!route && location.hash && location.hash !== '#home') history.replaceState(null, '', '#home');
+  if (!route && location.hash && location.hash.split('?', 1)[0] !== '#home') history.replaceState(null, '', '#home');
   markRoute(route, username);
   if (route && !route.public) showOperations();
   refreshFamilyViews(route);
@@ -316,7 +316,7 @@ function goBack() {
     first.scrollIntoView({ block: 'center', inline: 'nearest' });
     return;
   }
-  if (route?.zoneCode || route?.plantId) return location.replace('#' + route.id);
+  if (route?.zoneCode || route?.plantId || route?.tagId) return location.replace('#' + route.id);
   if (route?.sku && state.username) return location.replace('#woodshop');
   location.replace('#home');
 }
@@ -354,7 +354,7 @@ function start() {
   window.addEventListener('hashchange', renderRoute);
   window.addEventListener('storage', () => {
     if (!isHouseholdFinanceAuthorized(state.username)) return;
-    if (!activeUser() || (location.hash === '#household-banking' && !getVaultPin())) renderRoute();
+    if (!activeUser() || (shellRoute()?.id === 'household-banking' && !getVaultPin())) renderRoute();
   });
   renderRoute();
   registerWorker();

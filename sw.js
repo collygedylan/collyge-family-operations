@@ -1,12 +1,15 @@
-const CACHE_VERSION = 'cfo-v12.26.26.18';
+const CACHE_VERSION = 'cfo-v12.26.26.22';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
+  './src/services/tag-print-studio.js',
+  './src/engine/plant-profitability-engine.js', './src/views/plant-profit-mulch-view.js',
   './src/engine/self-funding-phase-engine.js',
   './src/core/homestead-master-bom.js', './src/core/holiday-decor-catalog.js', './src/views/materials-bom-view.js',
   './src/views/table-management-view.js', './src/views/user-role-access-panel.js',
   './src/engine/weather-gdd-guard-engine.js', './src/views/smart-field-guard-view.js',
   './src/engine/que-lifecycle-engine.js', './src/views/que-workspace-view.js',
+  './src/core/plant-tag-registry.js', './src/core/mulch-calculator-engine.js',
   './src/views/drive-av-view.js', './src/views/item-detail-keypad-sheet.js',
   './src/ui/cfo-custom-controls.js', './src/ui/sync-progress-modal.js',
   './src/engine/inventory-par-engine.js', './src/engine/store-shipping-engine.js', './src/engine/woodshop-bom-engine.js',

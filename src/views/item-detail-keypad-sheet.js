@@ -1,3 +1,5 @@
+import { focusPlantTag, mountPlantPanel } from '../core/mulch-calculator-engine.js';
+import { savePlantTags } from '../core/plant-tag-registry.js';
 import * as client from '../core/cfo-data-client.js';
 import { canAccess, canEditRow, canUnlock, requireCapability } from '../core/family-auth.js';
 import { driveId } from '../core/farm-photos-catalog.js';
@@ -16,7 +18,8 @@ html:has(.item-sheet[open]) { overflow:hidden; overscroll-behavior:none; }
   margin:auto auto 0; padding:14px 14px max(14px,env(safe-area-inset-bottom)); border:1px solid #ffffff25;
   border-radius:20px 20px 0 0; background:linear-gradient(165deg,#26090d,#110e12 35%,#09090b);
   overflow:auto; overscroll-behavior:contain; }
-.item-sheet[open] { display:grid; grid-template-rows:auto auto minmax(125px,1fr) 74px 34px auto; gap:10px; }
+.item-sheet[open] { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto auto minmax(125px,1fr) 74px 34px auto; gap:10px; }
+.item-sheet:has(.plant-panel[hidden]) { grid-template-rows:auto auto minmax(125px,1fr) 74px 34px auto; }
 .item-sheet .line { display:flex; gap:7px; align-items:center; justify-content:space-between; }
 .item-sheet .line b { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .item-sheet .line small { color:var(--rose); }
@@ -46,6 +49,7 @@ export function nextField(field) {
 function layout() {
   return `<style>${css}</style>
     <div class="line"><b></b><button data-close aria-label="Close Item Detail" autofocus>✕</button></div>
+    <div class="plant-panel" hidden></div>
     <div><div class="line"><small data-zone></small><small data-ready></small></div>
     ${labels.map((label, i) => `<label hidden>${i+1}/5 · ${label}<input name="${fields[i]}" autocomplete="off"></label>`).join('')}</div>
     <div class="num">${keys.map(k => `<button data-key>${k}</button>`).join('')}
@@ -176,6 +180,10 @@ function populate(view, row) {
   view.save.textContent = locked ? '🔓 Unlock Row' : 'Save';
   view.status.textContent = locked ? '✅ COMPLETED' : '';
   view.info.textContent = locked ? 'Completed evaluation · Review each field with Next.' : 'Record observations or picking instructions.';
+  mountPlantPanel(view.dialog.querySelector('.plant-panel'), row, editable, (...args) => {
+    assertUser(view);
+    return savePlantTags(row, view.actor, ...args);
+  });
   showPhotos(view.photos, row.photos);
   showReady(view);
   step(view, 'spec');
@@ -333,7 +341,8 @@ function wirePhotos(view) {
 }
 
 function wireSteps(view) {
-  view.dialog.oninput = () => {
+  view.dialog.oninput = event => {
+    if (event.target.closest('.plant-panel')) return;
     view.overwrite = false;
     showReady(view);
   };
@@ -378,4 +387,5 @@ export function mountView(container, ctx) {
     dialog.remove();
   };
   dialog.showModal();
+  if (ctx.tagId) focusPlantTag(dialog, ctx.tagId);
 }

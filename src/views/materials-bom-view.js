@@ -137,7 +137,7 @@ function renderGroups(host, rows, key) {
   const phases = [...new Set(rows.map(row => row.phaseStage))];
   host.innerHTML = phases.map(phase => {
     const cards = rows.filter(row => row.phaseStage === phase).map(card);
-    return `<section class="bm-phase"><h3>${phase}</h3>${cards.join('')}</section>`;
+    return `<section class="bm-phase"><h3>${Number.isInteger(phase) ? 'Stage ' + phase : phase}</h3>${cards.join('')}</section>`;
   }).join('') || '<p>All items purchased for this system.</p>';
   host.dataset.key = key;
 }

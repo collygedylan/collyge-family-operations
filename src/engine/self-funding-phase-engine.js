@@ -152,6 +152,7 @@ const stagesById = {
 };
 
 function allocation(row) {
+  if (row.system === 'TAG_PRINTING') return [row.phaseStage, row.qtyNeeded];
   if (frontage.has(row.id)) return [2, Math.ceil(row.qtyNeeded * 860 / 1520), 3];
   if (split[row.id]) return split[row.id];
   const fallback = row.system === 'WHITE_BLACK_EXTERIORS' ? 3 : 4;

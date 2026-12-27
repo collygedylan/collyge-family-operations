@@ -8,6 +8,7 @@ export const systems = {
   SOLAR_LIGHTING: ['Solar & Lights', '11 panels · 5 micro-stations', '2,000 W lighting array plus the 50 W gate panel. Six 12.8V batteries store 7.68 kWh nominal.'],
   YARD_IRRIGATION: ['Yard Irrigation', '46 core heads · 58 with Dad’s', 'Well House · 10–12 GPM. Run sequential zones with four rotors each. Quantities include the optional 472648 extension.'],
   WHITE_BLACK_EXTERIORS: ['White/Black Roofs', 'Six buildings & greenhouse', 'Quote each exterior package against field measurements. Greenhouse film is separate.'],
+  TAG_PRINTING: ['Plant tag printing', 'Stage 0–1 · Home nursery', 'Choose thermal transfer with full resin or laser-rated polyester. Test one strip at actual size before printing a batch.'],
   HOLIDAYS: ['All-8-Holidays', 'Eight holiday sets', '1,520 LF frontage · 196 posts · 49 stations at every fourth post · 24 ft gate · 430 LF drive.']
 };
 
@@ -80,6 +81,16 @@ export const items = Object.freeze([
   ...buildings.flatMap(exterior),
   ...section('WHITE_BLACK_EXTERIORS', 'Gothic greenhouse', [
     ['film', 'UV poly film re-skin', 1, 'package', '6-mil film · existing Gothic steel frame']
+  ]),
+  ...section('TAG_PRINTING', 0, [
+    ['tag-printer', '4″ thermal transfer printer', 1, 'printer', 'TSC TE200/TE210 or Zebra ZD421t · match ribbon length, core and ink side to printer'],
+    ['tag-stand', 'External 8″ roll unwinder stand', 1, 'stand', 'For large nursery tag rolls'],
+    ['tag-ribbon', 'Full resin ribbons', 4, 'ribbons', '110 mm × 300 m · UV and rain rated · verify printer capacity'],
+    ['tag-rolls', '1″ × 10″ poly wrap-around tags', 6, 'rolls', '7–10 mil thermal transfer stock · 1,000 tags per roll · 6,000 total'],
+    ['tag-laser', '8.5″ × 11″ laser polyester wrap sheets', 1, 'pack', 'Optional fast start · 8 mil · 125 sheets × 8 strips · 1,000 tags'],
+  ]),
+  ...section('TAG_PRINTING', 1, [
+    ['tag-plates', '2″ × 4″ stamped aluminum row-head plates', 150, 'plates', 'With stainless steel wire']
   ]),
   ...holidayDecor
 ]);

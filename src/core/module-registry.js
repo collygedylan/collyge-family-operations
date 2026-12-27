@@ -34,7 +34,9 @@ export const workspaces = Object.freeze([
   { id: 'materials-bom', title: 'Materials, Solar, Irrigation & Holidays BOM', icon: 'basket',
     load: () => import('../views/materials-bom-view.js') },
   { id: 'farm-photos', title: '📸 Farm Photos', icon: 'map', refreshOnOpen: true,
-    load: () => import('../views/farm-photos-view.js') }
+    load: () => import('../views/farm-photos-view.js') },
+  { id: 'profit-mulch', title: '💰 Plant Profit, Timers & Mulch', icon: 'sprout', refreshOnOpen: true,
+    load: () => import('../views/plant-profit-mulch-view.js') }
 ]);
 
 const manager = Object.freeze({
@@ -46,6 +48,7 @@ function allowed(id, username) {
   if (id === 'household-banking') return isHouseholdFinanceAuthorized(username);
   if (id === 'table-management') return isManager(username);
   if (!username) return true;
+  if (id === 'profit-mulch') return canAccess(username, 'view_tax_vault');
   const special = { 'materials-bom': 'view_inventory', storefront: 'manage_storefront', finance: 'view_tax_vault', 'smart-field': 'view_agronomy' };
   return canAccess(username, special[id] ?? 'view_' + id.replaceAll('-', '_'));
 }
@@ -57,25 +60,35 @@ export function visibleWorkspaces(username) {
   return visible;
 }
 
-function mapRoute(id) {
-  const match = /^map-zones\/([\w.-]{1,64})(?:\?lat=(-?\d+(?:\.\d+)?)&lng=(-?\d+(?:\.\d+)?))?$/.exec(id);
+function mapRoute(id, params) {
+  const match = /^map-zones\/([\w.-]{1,64})$/.exec(id);
   if (!match) return null;
   const zoneCode = match[1] === '27.PH-HSE' ? '27.LS-HSE' : match[1];
   if (zoneCode !== 'ALL' && !resolveZone(zoneCode)) return null;
-  const camera = match[2] && [Number(match[2]), Number(match[3])];
-  if (camera && !point(camera)) return null;
+  let camera;
+  if (params.has('lat') || params.has('lng')) {
+    const coords = [params.get('lat'), params.get('lng')];
+    if (!coords.every(value => /^-?\d+(?:\.\d+)?$/.test(value))) return null;
+    camera = coords.map(Number);
+    if (!point(camera)) return null;
+  }
   return { ...workspaces.find(item => item.id === 'map-zones'), zoneCode, camera };
 }
 
 function routeFor(hash) {
-  const id = hash.replace(/^#/, '');
+  const raw = hash.replace(/^#/, '');
+  const id = raw.split('?', 1)[0];
+  const params = new URLSearchParams(raw.slice(id.length + 1));
+  if (id === 'drive-mode' && params.has('tag')) {
+    return { ...workspaces[0], tagId: params.get('tag')?.trim() ?? '' };
+  }
   if (id === 'av' || id === 'crop-stand-av') return { ...workspaces[0], mode: 'av' };
   if (id === 'action-que') return workspaces.find(item => item.id === 'que');
   if (id === 'docks' || id === 'docks-orders') {
     return { ...workspaces.find(item => item.id === 'storefront'), title: 'Docks · Stand & Orders', refreshOnOpen: true };
   }
   if (id === 'shop') return { id, title: 'Shop', public: true, load: storefront };
-  if (id.startsWith('map-zones/')) return mapRoute(id);
+  if (id.startsWith('map-zones/')) return mapRoute(id, params);
   const plant = /^agronomy\/([A-Z0-9_]{1,48})$/.exec(id);
   if (plant) return { ...workspaces.find(item => item.id === 'agronomy'), plantId: plant[1] };
   const manual = /^manual\/([\w-]{1,128})$/.exec(id);

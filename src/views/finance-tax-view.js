@@ -8,6 +8,7 @@ import { beginCapture, capturePhoto, clearPhoto, uploadReceipt } from '../servic
 import { mountRecords, notice, runCommand } from './labor-view.js';
 function cashLayout() {
   return `<article class="cfo-card"><h2>Cash Guard</h2><span class="cfo-pill" data-room></span>
+    <a class="cfo-btn-primary" href="#profit-mulch">💰 Plant Profit, Timers &amp; Mulch</a>
     <form data-cash>
       ${Object.entries(cashFields).map(([key, label]) => `<label class="cfo-field">${label}
         <input type="text" inputmode="decimal" name="${key}" placeholder="Unset"></label>`).join('')}

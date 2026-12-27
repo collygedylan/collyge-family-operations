@@ -2,9 +2,12 @@ import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import {
   annualTarget, priorWork, conveyor, filterTasks, harvest, schedule, seasons, updateTask, years
 } from '../engine/planting-schedule-engine.js';
+import { bindPlanting, groupedCards, plantingControls, syncPlanting } from './drive-av-view.js';
 import { mountView as mountCard, patchCard, protocol } from './auger-field-card.js';
 
 const styles = `
+.cfo-schedule .plant-controls{margin-bottom:12px}
+.cfo-schedule .sf-cards>h2{grid-column:1/-1;font-size:18px;break-after:avoid}
 .cfo-schedule .sf-paper,.cfo-schedule p:empty,.cfo-schedule ul:empty{display:none}
 .cfo-page.cfo-schedule .sf-lead{border-top:3px solid var(--crimson-primary)}
 .cfo-schedule .sf-kicker{color:#ff94ab;text-transform:uppercase;letter-spacing:.12em;font-size:12px;font-weight:800}
@@ -44,7 +47,7 @@ const paper = `
     position:static!important;overflow:visible!important;padding:0!important;margin:0!important}
   .cfo-page.cfo-schedule{font-size:10pt;padding:0;overflow:visible}
   .cfo-schedule article[hidden]{display:none!important}
-  .cfo-schedule article *, .cfo-schedule .sf-paper *{color:#111!important;background:transparent!important}
+  .cfo-schedule .sf-cards :is(h2,.plant-heading,.plant-heading span), .cfo-schedule article *, .cfo-schedule .sf-paper *{color:#111!important;background:transparent!important}
   .cfo-schedule .sf-paper,.cfo-schedule .sf-cards{display:block!important}
   .cfo-schedule .sf-paper{line-height:1.7;break-inside:avoid}
   .cfo-schedule .sf-paper ol{margin:4pt 0 10pt;padding-left:18pt}
@@ -60,9 +63,10 @@ const paper = `
 
 function layout() {
   return `<style>${styles}${paper}</style>
+    ${plantingControls([['FIELD', 'Field work'], ['', 'All jobs']])}
     <dl class="cfo-kpi-strip">
       <div class="cfo-kpi-tile"><dt>Planting year</dt><dd data-season-year></dd></div>
-      <div class="cfo-kpi-tile"><dt>Planted this year</dt><dd data-planted></dd></div>
+      <div class="cfo-kpi-tile"><dt>Conifers planted</dt><dd data-planted></dd></div>
       <div class="cfo-kpi-tile"><dt>Annual target</dt><dd>${annualTarget}</dd></div>
       <div class="cfo-kpi-tile"><dt>Jobs done · filtered</dt><dd data-completed></dd></div>
     </dl>
@@ -87,7 +91,7 @@ function layout() {
     <div class="sf-paper">
       <h2>Field staking sheet · Westville</h2><strong data-heading></strong>
       <p>Date ____________________ &nbsp; Crew ____________________</p>
-      <p>Proposed stake starts · verify corners and capacity on site. Quantities are block targets repeated across jobs.</p>
+      <p>Proposed stake starts · verify corners and capacity on site. Planting totals count each cultivar once. Other field jobs repeat targets for reference.</p>
       <b>Rocky-Soil Auger Checklist · where applicable</b>
       <ol>${protocol.map(text => `<li>${text}</li>`).join('')}</ol>
     </div>
@@ -98,8 +102,8 @@ function layout() {
 function populate(root, tasks) {
   const year = root.querySelector('[name=year]');
   years.forEach((value, i) => year.add(new Option(`Year ${i + 1} · ${value}`, value)));
-  const current = new Date().getFullYear();
-  year.value = String(Math.min(years.at(-1), Math.max(years[0], current)));
+  year.add(new Option('All years', ''), 0);
+  year.value = '';
   const zones = new Map(tasks.map(task => [task.zone, task.zoneName]));
   const periods = tasks.some(t => t.season === 'Unscheduled') ? [...seasons, 'Unscheduled'] : seasons;
   const choices = { season: periods, status: ['Open', 'Done'], zone: [...zones.keys()] };
@@ -119,6 +123,13 @@ function showTotals(root, tasks, year) {
     button.setAttribute('aria-pressed', String(line.year === year));
     button.querySelector('span').textContent = line.target.toLocaleString('en-US');
   }
+  if (!year) {
+    root.querySelector('[data-allocation]').textContent = 'Full five-year planting plan';
+    root.querySelector('[data-season-year]').textContent = 'All';
+    root.querySelector('[data-planted]').textContent = totals.at(-1).total;
+    root.querySelector('[data-total]').textContent = 'Select a year to see its conifer allocation and progress.';
+    return;
+  }
   const current = totals.find(item => item.year === year);
   root.querySelector('[data-season-year]').textContent = year;
   root.querySelector('[data-planted]').textContent = current.planted;
@@ -126,46 +137,52 @@ function showTotals(root, tasks, year) {
     + `Completed planting jobs cover ${current.planted} of ${annualTarget} trees this year and ${current.total} through ${year}.`;
 }
 
-function showJobs(root, tasks, visible, year) {
+function showJobs(root, visible) {
   const list = root.querySelector('.sf-cards');
-  const cards = new Map([...list.children].map(card => [card.dataset.job, card]));
-  const matches = new Set(visible.map(task => task.row.id));
-  for (const task of tasks) {
-    const id = task.row.id;
-    let card = cards.get(id);
-    if (!card && task.year !== year) continue;
-    if (!card) card = mountCard(list, task);
-    else if (matches.has(id)) patchCard(card, task);
-    card.hidden = !matches.has(id);
-    cards.delete(id);
+  const cards = new Map([...list.querySelectorAll('article[data-job]')].map(card => [card.dataset.job, card]));
+  const render = task => {
+    const card = cards.get(task.row.id);
+    if (!card) return mountCard(list, task);
+    patchCard(card, task);
+    return card;
+  };
+  const content = [];
+  const categories = [['PRODUCTION', '🌱 Production'], ['LANDSCAPE', '🌸 Landscape'], ['FIELD', 'Field work']];
+  for (const [type, label] of categories) {
+    const jobs = visible.filter(task => task.plantingType === type);
+    if (!jobs.length) continue;
+    const title = document.createElement('h2');
+    title.textContent = label + ' · ' + jobs.length + ' jobs';
+    content.push(title, ...(type === 'FIELD' ? jobs.map(render) : groupedCards(jobs, render)));
   }
-  for (const stale of cards.values()) stale.remove();
+  list.replaceChildren(...content);
 }
 
-function refresh(root) {
+function refresh(root, planting) {
   const snapshot = getSnapshot();
   if (!snapshot) return;
   const tasks = schedule(snapshot);
-  const selects = [...root.querySelectorAll('select')];
+  const selects = [...root.querySelectorAll('.sf-filters select')];
   const filters = Object.fromEntries(selects.map(select => [select.name, select.value]));
+  Object.assign(filters, planting);
   filters.fast = root.querySelector('[data-fast]').getAttribute('aria-pressed') === 'true';
   const visible = filterTasks(tasks, filters);
-  const prior = priorWork(snapshot, filters.year);
+  const prior = filters.year ? priorWork(snapshot, filters.year) : years.flatMap(year => priorWork(snapshot, year));
   const history = root.querySelector('[data-prior]');
   history.hidden = !prior.length;
   history.querySelector('p').textContent = prior.map(row => [row.title, row.status, row.notes].join(' · ')).join(' / ');
   const done = visible.filter(task => task.status === 'Done').length;
-  const heading = selects.map(select => select.selectedOptions[0].textContent).join(' / ');
+  const heading = [...root.querySelectorAll('.plant-selects select'), ...selects].map(select => select.selectedOptions[0].textContent).join(' / ');
   root.querySelector('[data-completed]').textContent = `${done} / ${visible.length}`;
   root.querySelector('[data-count]').textContent = `${visible.length - done} open jobs`;
   root.querySelector('[data-empty]').hidden = Boolean(visible.length);
   root.querySelector('[data-print]').disabled = !visible.length;
   root.querySelector('[data-heading]').textContent = (filters.fast ? 'Fast-Start Wave 1 · ' : '') + heading;
   showTotals(root, tasks, Number(filters.year));
-  showJobs(root, tasks, visible, Number(filters.year));
+  showJobs(root, visible);
 }
 
-function dispatch(root, card, action, value) {
+function dispatch(root, planting, card, action, value) {
   const message = root.querySelector('[role=status]');
   try {
     const draft = card.querySelector('[data-draft]');
@@ -175,15 +192,21 @@ function dispatch(root, card, action, value) {
     message.textContent = 'Recorded on this device.';
   } catch (error) {
     message.textContent = error.message;
-    refresh(root);
+    refresh(root, planting);
   }
 }
 
-function resetToWave(root) {
+function resetToWave(root, planting) {
+  Object.assign(planting, { plantingType: '', phaseStage: '', plantingMonth: '' });
+  syncPlanting(root, planting);
   for (const select of root.querySelectorAll('select')) select.value = select.name === 'year' ? '2027' : '';
 }
 
-function bindActions(root) {
+function bindActions(root, planting) {
+  bindPlanting(root, planting, () => {
+    root.querySelector('[data-fast]').setAttribute('aria-pressed', 'false');
+    refresh(root, planting);
+  });
   root.onclick = event => {
     const button = event.target.closest('button');
     if (!button) return;
@@ -191,21 +214,21 @@ function bindActions(root) {
     if ('fast' in button.dataset) {
       const fast = button.getAttribute('aria-pressed') !== 'true';
       button.setAttribute('aria-pressed', String(fast));
-      if (fast) resetToWave(root);
-      refresh(root);
+      if (fast) resetToWave(root, planting);
+      refresh(root, planting);
     }
     if (button.dataset.year) {
       root.querySelector('[data-fast]').setAttribute('aria-pressed', 'false');
       root.querySelector('[name=year]').value = button.dataset.year;
-      refresh(root);
+      refresh(root, planting);
     }
-    if (button.dataset.action) dispatch(root, button.closest('article'), button.dataset.action);
+    if (button.dataset.action) dispatch(root, planting, button.closest('article'), button.dataset.action);
   };
   root.onchange = event => {
     const input = event.target;
     if (input.name === 'year') root.querySelector('[data-fast]').setAttribute('aria-pressed', 'false');
-    if (input.matches('select')) refresh(root);
-    if (input.matches('[data-step]')) dispatch(root, input.closest('article'), 'check', Number(input.dataset.step));
+    if (input.matches('.sf-filters select')) refresh(root, planting);
+    if (input.matches('[data-step]')) dispatch(root, planting, input.closest('article'), 'check', Number(input.dataset.step));
   };
   root.oninput = event => {
     if (event.target.name === 'amount') event.target.dataset.draft = 'true';
@@ -213,7 +236,7 @@ function bindActions(root) {
   root.onsubmit = event => {
     event.preventDefault();
     const input = event.target.elements.amount;
-    dispatch(root, input.closest('article'), 'cuttings', input.value);
+    dispatch(root, planting, input.closest('article'), 'cuttings', input.value);
   };
 }
 
@@ -228,10 +251,11 @@ export function mountView(container, ctx) {
     return;
   }
   populate(root, schedule(snapshot));
-  bindActions(root);
-  refresh(root);
+  const planting = { plantingType: 'PRODUCTION' };
+  bindActions(root, planting);
+  refresh(root, planting);
   const unsubscribe = subscribe(() => {
-    if (getSnapshot()) refresh(root);
+    if (getSnapshot()) refresh(root, planting);
     else dispose();
   });
   const observer = new MutationObserver(() => {
