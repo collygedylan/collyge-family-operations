@@ -12,33 +12,42 @@ export const plans = {
 };
 
 function entry(id, file, title, description, targetSlot, codes, lat, lng) {
-  return Object.freeze({ id: 'PHOTO-' + id, src: './assets/' + file, title, description, targetSlot,
-    blockCodes: Object.freeze(codes.split(' ')), lat, lng, status: 'PENDING' });
+  const src = './assets/' + file;
+  return Object.freeze({ id: 'PHOTO-' + id, src, title, description, targetSlot, hasBundledAsset: true,
+    blockCodes: Object.freeze(codes.split(' ')), lat, lng, status: 'APPROVED', approvedSource: src,
+    approvedBy: 'dylan_collyge', approvedAt: '2026-12-27T00:06:35Z' });
 }
 
 export const photoCatalog = Object.freeze([
-  entry('AERIAL', 'homestead-vision.jpg', 'Homestead vision', 'Aerial concept · Westville, Oklahoma',
+  entry('AERIAL', 'homestead-vision.jpg', 'Homestead vision', 'Black and white homestead with the sunken lumber terrace · Westville, Oklahoma',
     'HOME_HERO', 'ALL', 36.02255, -94.60875),
   entry('DRV', 'farm-driveway.jpg', 'Driveway & cherry loop', 'Grey asphalt S-curve, frameless pine-bark native beds and dwarf bush cherries.',
     'ZONE_DRAWER', '27.LS-DRV 27.CH-Z2', 36.02218, -94.60968),
   entry('GATE', 'entrance-solar-gate.jpg', '24-Ft Dual Black Solar Gate & S 4725 Rd Fence',
-    'Driveway entrance at the roadside fence. Verify the driveway reference pin before placement.',
+    'Two 12 ft matte-black swing gates between black 6×6 posts and 2×6 rails.',
     'ZONE_DRAWER', '27.LS-DRV 27.LS-RD', 36.02218, -94.60968),
   entry('XMAS', 'fence-solar-christmas.jpg', 'Solar Fence Christmas Lights & Year-Round Driveway Bollards',
-    'Seasonal fence lighting and permanent bollards along the drive. Verify the driveway reference pin before placement.',
+    'Dusk lighting on both sides of the gate and solar bollards along the drive.',
     'ZONE_DRAWER', '27.LS-RD 27.LS-DRV', 36.02218, -94.60968),
-  entry('HSE', 'farmhouse-front.jpg', '472620 · Farmhouse front', 'Crisp white brick and siding, matte-black 26-ga metal roof, concrete carport pad, sunroom slider and mulched foundation beds.',
+  entry('HSE', 'farmhouse-front.jpg', '472620 · Farmhouse front', 'White brick, matte-black metal roof, hydrangeas and lawn sprinklers.',
     'ZONE_DRAWER', '27.LS-HSE 27.PH-HSE', 36.02186, -94.61034),
   entry('POOL', 'sunken-terrace.jpg', 'Sunken pool terrace', 'Stacked 6×6 lumber retaining wall & wide lumber steps, fire pit, waterfall and 42 × 16 pavilion with crisp white siding and a matte-black 26-ga metal roof.',
     'POOL_BUILD', '27.PH-POOL 27.LS-POOL', 36.02171, -94.61038),
-  entry('GH', 'greenhouse-berries.jpg', 'Greenhouse & berries', 'Poly hoop house, 60 potted citrus on gravel, well shed and trellised berry rows beside unpaved S 4725 Rd.',
+  entry('GH', 'greenhouse-berries.jpg', 'Greenhouse & berries', 'Gothic greenhouse, white and black well house, three-bay shed and bush cherry loop.',
     'AGRONOMY_BLOCK', '27.BR-1B 27.CIT-GH 27.LS-RD', 36.02262, -94.60978),
   entry('NW', 'north-wedge-trees.jpg', 'Upper North Wedge', 'Leyland Cypress and Carolina Sapphire rows with 8 ft BigDog alleys.',
     'AGRONOMY_BLOCK', '27.CT-NW1 28.CT-NW2', 36.02338, -94.61042),
-  entry('SHOP', 'wood-shop.jpg', 'Wood shop', 'Grey corrugated metal at the south oak treeline, cedar lean-to and paved asphalt loop.',
+  entry('SHOP', 'wood-shop.jpg', 'Wood shop', '32×30 Wood Shop and paved asphalt loop at the south oak treeline.',
     'ZONE_DRAWER', 'BLD-SHP', 36.02182, -94.61003),
-  entry('SE', 'orchard-southeast.jpg', 'Southeast orchard & trees', 'Semi-dwarf orchard and five-year Christmas tree pasture tapering east · 2,750 conifers.',
-    'AGRONOMY_BLOCK', '28.OR-3A 28.CT-SE1 29.CT-SE2 30.CT-SE3 31.CT-SE4', 36.02158, -94.60762)
+  entry('SE', 'orchard-southeast.jpg', 'Southeast orchard & trees', 'Southeast fence, 20 ft pickup headland and perpendicular Wave-2 tree rows.',
+    'AGRONOMY_BLOCK', '28.OR-3A 28.CT-SE1 29.CT-SE2 30.CT-SE3 31.CT-SE4', 36.02158, -94.60762),
+  entry('HEADLAND', 'road-fence-headland.jpg', 'S 4725 Rd · 20 ft grass headland',
+    'Black 6×6 posts and 2×6 rails along Dad’s open lawn. The driveway pin is a reference for the roadside view.',
+    'ZONE_DRAWER', '27.LS-RD', 36.02218, -94.60968),
+  entry('BLUEPRINT', 'homestead-blueprint.jpg', plans['homestead-blueprint.jpg'], 'Master site plan and landscape beds.',
+    'VISION_HUB', 'ALL', 36.02255, -94.60875),
+  entry('ZONES', 'google-earth-zones.jpg', plans['google-earth-zones.jpg'], 'Google Earth red-line reference aerial.',
+    'VISION_HUB', 'ALL', 36.02255, -94.60875)
 ]);
 
 export const assignable = areas.flatMap(area => [area.code, ...area.lots.map(lot => lot.code)]);
@@ -69,16 +78,19 @@ export function source(photo) {
   return photo.driveUrl || photo.src || '';
 }
 
-function staged(base, record = {}, legacy) {
+function staged(base, record, legacy) {
+  if (!record && !legacy) return base;
+  record ??= {};
   const driveUrl = record.driveUrl || legacy;
   if (driveUrl && !driveId(driveUrl)) throw Error('Invalid Drive photo.');
   const lat = record.lat ?? base.lat;
   const lng = record.lng ?? base.lng;
   if (!point([lat, lng])) throw Error('Invalid camera pin.');
-  const photo = { ...base, driveUrl, lat, lng };
+  const photo = { ...base, driveUrl, lat, lng, status: 'PENDING',
+    approvedAt: undefined, approvedBy: undefined, approvedSource: undefined };
   if (record.status === 'APPROVED' && canReview(record.approvedBy) && Number.isFinite(Date.parse(record.approvedAt))
     && source(photo) && record.approvedSource === source(photo)) {
-    return { ...photo, status: 'APPROVED', approvedBy: record.approvedBy, approvedAt: record.approvedAt };
+    return { ...photo, status: 'APPROVED', approvedBy: record.approvedBy, approvedAt: record.approvedAt, approvedSource: source(photo) };
   }
   return photo;
 }
@@ -90,7 +102,7 @@ function extra(id, record) {
   const area = resolveZone(code).areas[0];
   const targetSlot = ['27.PH-POOL', '27.LS-POOL'].includes(code) ? 'POOL_BUILD' : area.quantity ? 'AGRONOMY_BLOCK' : 'ZONE_DRAWER';
   return { id, src, title: plans[record.file] ?? area.name, description: 'Added to ' + code, targetSlot,
-    blockCodes: [code], status: 'PENDING' };
+    blockCodes: [code], hasBundledAsset: Boolean(src), status: 'PENDING' };
 }
 
 const previousSlots = { AERIAL: 'vision', POOL: 'pool', GH: 'greenhouse', SHOP: 'woodshop' };

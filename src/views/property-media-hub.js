@@ -1,6 +1,6 @@
 import { mountView as mountPool } from './pool-hangout-panel.js';
 import { getSnapshot, syncNow, uploadPhotoToDrive } from '../core/cfo-data-client.js';
-import { badge, driveId, source, plans, farmPhotos, getApprovedPhotoForSlotOrBlock } from '../core/farm-photos-catalog.js';
+import { badge, driveId, photoCatalog, plans, farmPhotos, getApprovedPhotoForSlotOrBlock } from '../core/farm-photos-catalog.js';
 
 export { driveId };
 
@@ -23,33 +23,42 @@ function viewer(photo) {
   lightbox(dialog, photo);
 }
 
-// Pending catalog slots can have a planned filename before a local render ships.
-const bundled = new Set(['./assets/homestead-vision.jpg', ...Object.keys(plans).map(file => './assets/' + file)]);
+const bundled = new Set(photoCatalog.filter(item => item.hasBundledAsset).map(item => item.src));
+for (const file of Object.keys(plans)) bundled.add('./assets/' + file);
 
 export function mediaSources(photo) {
   if (!photo) return [];
   const id = driveId(photo.driveUrl);
   if (id) return ['https://drive.google.com/thumbnail?id=' + id + '&sz=w2048'];
-  return !photo.driveUrl && bundled.has(source(photo)) ? [photo.src] : [];
+  return !photo.driveUrl && bundled.has(photo.src) ? [photo.src] : [];
 }
 
 function loadPhoto(target, photo, display) {
   const [src] = mediaSources(photo);
-  if (target.dataset.source === src && target.childElementCount) return;
+  if (target.dataset.source === src && (target.childElementCount || target.hasAttribute('aria-busy'))) return;
+  if (target.tagName === 'BUTTON') {
+    target.disabled = true;
+    target.onclick = null;
+  }
+  target.removeAttribute('aria-busy');
   target.dataset.source = src || '';
   target.replaceChildren();
-  display(null);
-  if (!src) return;
+  if (!src) return display(null);
+  target.setAttribute('aria-busy', 'true');
   const image = new Image();
   image.alt = photo.title;
+  image.decoding = 'async';
   image.referrerPolicy = 'no-referrer';
   image.onload = () => {
     if (target.dataset.source !== src) return;
+    target.removeAttribute('aria-busy');
     target.replaceChildren(image);
     display(image);
   };
   image.onerror = () => {
-    if (target.dataset.source === src) display(null);
+    if (target.dataset.source !== src) return;
+    target.removeAttribute('aria-busy');
+    display(null);
   };
   image.src = src;
 }
@@ -58,6 +67,7 @@ export function photoPreview(button, photo, staging = false, ready) {
   button.type = 'button';
   button.style.cssText = photoStyle;
   button.setAttribute('aria-label', 'Enlarge ' + photo.title);
+  if (!button.childElementCount) button.disabled = true;
   loadPhoto(button, photo, image => {
     button.disabled = !image;
     button.hidden = !staging && !image;

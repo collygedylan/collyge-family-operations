@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'cfo-v12.26.26.16';
+const CACHE_VERSION = 'cfo-v12.26.26.17';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
@@ -12,6 +12,9 @@ const files = [
   './src/engine/inventory-par-engine.js', './src/engine/store-shipping-engine.js', './src/engine/woodshop-bom-engine.js',
   './src/views/ops-equipment-view.js',
   './assets/homestead-vision.jpg', './assets/pool-hangout-render.jpg', './assets/homestead-blueprint.jpg', './assets/google-earth-zones.jpg',
+  './assets/sunken-terrace.jpg', './assets/entrance-solar-gate.jpg', './assets/fence-solar-christmas.jpg',
+  './assets/farmhouse-front.jpg', './assets/greenhouse-berries.jpg', './assets/farm-driveway.jpg',
+  './assets/north-wedge-trees.jpg', './assets/wood-shop.jpg', './assets/orchard-southeast.jpg', './assets/road-fence-headland.jpg',
   './assets/homestead-vision.svg', './assets/pool-hangout-render.svg', './assets/homestead-blueprint.svg', './assets/google-earth-zones.svg',
   './src/core/block-owner-resolver.js', './src/engine/canonical-farm-row.js', './src/engine/publish-farm-evaluation.js',
   './src/core/farm-photos-catalog.js', './src/views/farm-photos-view.js',

@@ -32,6 +32,7 @@ const css = `
 .farm-photos .fp-actions {display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
 .farm-photos .fp-gps {font-variant-numeric:tabular-nums}
 .farm-photos :is(input,select,button) {min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.farm-photos [data-preview][aria-busy=true] {aspect-ratio:16/9}
 .farm-photos .fp-grid [data-preview]:disabled {opacity:1;cursor:default}
 .farm-photos a {display:inline-flex;align-items:center;min-height:42px;color:#ffadb6}
 .farm-photos [data-new][hidden] {display:none}
@@ -122,7 +123,7 @@ function card(view, photo, edit) {
   const labels = photo.blockCodes.map(code => `<span class="fp-label">${badge(code)}</span>`);
   article.innerHTML = `<div class="fp-line"><span class="fp-label" data-state="${photo.status}">${live ? '✓ Approved &amp; placed' : 'Pending Review'}</span>
     <small>${photo.driveUrl ? 'Drive upload' : photo.id}</small></div>
-    <h3></h3><button data-preview></button>${upload}<small data-detail></small><p></p>
+    <h3></h3><button data-preview disabled></button>${upload}<small data-detail></small><p></p>
     <div class="fp-line">${labels.join('')}</div><div><b>Places Into:</b> ${places(photo)}</div>
     ${pinFields(photo, edit)}<small data-audit></small>${actions(photo, edit)}`;
   article.querySelector('h3').textContent = photo.title;
@@ -170,7 +171,8 @@ async function dispatch(view, change, file) {
     const receipt = file && await uploadPhoto(file, 'Zones', change.photo?.id ?? 'Farm', view.ctx);
     await savePhoto({ ...change, driveUrl: receipt?.url }, view.ctx.signal);
     if (change.type === 'add') closeForm(view);
-    if (change.type === 'replace' || change.type === 'add') view.filter = 'pending';
+    if (['replace', 'add', 'unpublish', 'pin'].includes(change.type)) view.filter = 'pending';
+    if (change.type === 'approve') view.filter = 'live';
     const timing = receipt ? ' · JPEG ' + receipt.elapsed + ' ms' : '';
     const result = change.type === 'approve' ? 'Approved and placed.' : 'Saved to Pending Review.';
     status(view, result + timing);
@@ -256,7 +258,7 @@ export function mountView(container, ctx) {
   root.innerHTML = layout();
   container.replaceChildren(root);
   const view = { root, ctx, request: 0, grid: root.querySelector('.fp-grid'), form: root.querySelector('[data-new]'),
-    message: root.querySelector('.fp-status'), filter: 'pending' };
+    message: root.querySelector('.fp-status'), filter: 'all' };
   bindNew(view);
   root.onsubmit = event => {
     event.preventDefault();
