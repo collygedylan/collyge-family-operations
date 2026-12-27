@@ -7,25 +7,38 @@ const progressKey = 'cfo_pickup_plant_progress_json';
 const percent = (part, total) => total > 0 ? Number((part / total * 100).toFixed(1)) : 0;
 const buffered = (qty, factor) => Math.ceil(Number((qty * factor).toFixed(4)));
 
-function productionStatus(complete, remaining, canPropagate) {
-  if (complete) return 'COMPLETE_100_MAX_PRODUCTION';
-  if (!remaining) return 'ALL_ON_SITE_FINISH_PLANTING';
-  return canPropagate ? 'PROPAGATE_OR_PICKUP_MORE' : 'BUY_REMAINING_FOR_MAX';
+export function waitingToPlant({ pickedUpQty = 0, plantedQty = 0 }) {
+  return Math.max(0, pickedUpQty - plantedQty);
+}
+
+function goalAction(status, toReachGoalShort, toReachGoalLabel = toReachGoalShort) {
+  return { status, toReachGoalShort, toReachGoalLabel };
+}
+
+function productionStatus({ isComplete100, remainingForMax, canPropagate, onSiteQty, cuttingsToHarvest, buyBalance }) {
+  if (isComplete100) return goalAction('COMPLETE_100_MAX_PRODUCTION', '✓ 100% Planted', '✓ Goal Met');
+  if (!remainingForMax) return goalAction('ALL_ON_SITE_FINISH_PLANTING', '0 · All On-Site', 'Finish planting');
+  if (!canPropagate) return goalAction('BUY_REMAINING_FOR_MAX', 'Buy ' + buyBalance);
+  const status = 'PROPAGATE_OR_PICKUP_MORE';
+  if (onSiteQty) return goalAction(status, 'Cut ' + cuttingsToHarvest);
+  return goalAction(status, 'Buy Mothers / Cut ' + cuttingsToHarvest, 'Need ' + remainingForMax + ' (Prop OK)');
 }
 
 export function computePlantProgressAndCuttings({ maxGoalQty = 0, pickedUpQty = 0, plantedQty = 0, canPropagate }) {
-  const waitingToPlant = Math.max(0, pickedUpQty - plantedQty);
+  const waitingQty = waitingToPlant({ pickedUpQty, plantedQty });
   const remainingForMax = Math.max(0, maxGoalQty - Math.max(pickedUpQty, plantedQty));
   const isComplete100 = maxGoalQty > 0 && plantedQty >= maxGoalQty;
   const cuttingsToHarvest = canPropagate ? buffered(remainingForMax, 1.10) : 0;
+  const buyBalance = canPropagate ? 0 : remainingForMax;
   return {
-    waitingToPlant, remainingForMax, isComplete100,
+    fullProdGoalQty: maxGoalQty, onSiteQty: pickedUpQty, onSiteMotherQty: pickedUpQty, plantedQty,
+    waitingQty, waitingInPotsQty: waitingQty, waitingToPlant: waitingQty, remainingForMax, isComplete100,
+    ...productionStatus({ isComplete100, remainingForMax, canPropagate, onSiteQty: pickedUpQty, cuttingsToHarvest, buyBalance }),
     stagedRatio: `${plantedQty}/${pickedUpQty}`, stagedPct: percent(plantedQty, pickedUpQty),
     goalRatio: `${plantedQty}/${maxGoalQty}`, goalPlantedPct: Math.min(100, percent(plantedQty, maxGoalQty)),
-    status: productionStatus(isComplete100, remainingForMax, canPropagate),
     cuttingsToHarvest, linersToStick: canPropagate ? buffered(remainingForMax, 1.05) : 0,
     cuttingsPerMother: pickedUpQty > 0 ? Number((cuttingsToHarvest / pickedUpQty).toFixed(1)) : 0,
-    buyBalance: canPropagate ? 0 : remainingForMax
+    buyBalance
   };
 }
 

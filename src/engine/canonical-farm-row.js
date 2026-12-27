@@ -213,6 +213,9 @@ function effectiveLock(lock, ready, photos) {
 function fieldSpecs(source) {
   return {
     wholesaleContSize: source.wholesaleContSize ?? '', wholesaleItemSpec: source.wholesaleItemSpec ?? '',
+    isPottedContainerCrop: source.isPottedContainerCrop ?? false, finalContainerLabel: source.finalContainerLabel ?? '',
+    finalPotGallons: source.finalPotGallons ?? 0, pottingMediaPerPotCuFt: source.pottingMediaPerPotCuFt ?? 0,
+    pottingMediaType: source.pottingMediaType ?? '',
     spacing: source.spacing ?? '', rowWidthFt: source.rowWidthFt ?? 0, inRowSpacingFt: source.inRowSpacingFt ?? 0,
     bedLengthFt: source.bedLengthFt ?? 0, bedWidthFt: source.bedWidthFt ?? 0, tierPlacement: source.tierPlacement ?? '',
     mulchWoodType: source.mulchWoodType ?? '', mulchDepthIn: source.mulchDepthIn ?? 0, mulchMode: source.mulchMode ?? '',
@@ -242,12 +245,15 @@ function hydrate(row, context) {
   const { key, plant, live, evaluation, shared, sources, targetQty } = row;
   const metrics = quantities(row, context.orders.get(farmKey(key)) ?? 0);
   const plan = { ...planning(row), ...metrics, maxGoalQty: targetQty };
+  const progressPlan = computePlantProgressAndCuttings(plan);
+  const { fullProdGoalQty, onSiteQty, onSiteMotherQty, waitingQty, waitingInPotsQty, toReachGoalShort, toReachGoalLabel } = progressPlan;
   const photos = evidence(row, metrics.readyMatchQty, context.now);
   const evalOwner = context.owner(key.itemCode, key.blockCode);
   const completedLock = effectiveLock(evaluation.completedLock ?? live.completedLock, metrics.readyMatchQty, photos);
   return {
     ...plan, ...soil(row), targetQty, name: plant?.name ?? live.name ?? live.crop ?? key.itemCode,
-    progressPlan: computePlantProgressAndCuttings(plan), mulchVol: computeCardMulchVolume(plan),
+    progressPlan, fullProdGoalQty, onSiteQty, onSiteMotherQty, waitingQty, waitingInPotsQty, toReachGoalShort, toReachGoalLabel,
+    mulchVol: computeCardMulchVolume(plan),
     spec: evaluation.spec ?? live.spec ?? '', avNote: evaluation.avNote ?? live.avNote ?? '',
     photos, freshnessExpired: !photos.some(p => !p.freshnessExpired), evalOwner, ownerUsername: evalOwner.ownerUsername,
     completedLock, status: completedLock.locked ? '✅ COMPLETED' : 'OPEN',

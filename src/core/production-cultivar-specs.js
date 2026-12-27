@@ -41,8 +41,11 @@ const muscadine = strip(16, 3, chips, solid, grape.emitterSpec, 'Heavy Single Hi
 
 const defaults = {
   CITRUS: field(6, 4, {
-    mulchWoodType: 'Pine Bark Mini-Nuggets', mulchDepthIn: 2, mulchMode: 'pot', mulchMachineMethod: 'Hand top-dress'
-  }, solid, '1/4" spaghetti · 2 GPH stake'),
+    isPottedContainerCrop: true, finalContainerLabel: '25-Gal (#25) Pot', finalPotGallons: 25,
+    pottingMediaPerPotCuFt: 3.34, pottingMediaType: 'Well-Drained Citrus Bark/Peat/Perlite Potting Mix',
+    mulchWoodType: 'None — Potted in 25-Gal Containers', mulchDepthIn: 0, mulchMode: 'pot', trunkGapIn: 0,
+    mulchMachineMethod: 'None'
+  }, solid, '1/4" spaghetti -> 2 GPH PC Drip Stake in 25-gal pot'),
   BLUE: {
     ...field(10, 4, {
       mulchWoodType: '100% Pine Bark Fines/Mini-Nuggets', mulchDepthIn: 5, mulchMode: 'berm',

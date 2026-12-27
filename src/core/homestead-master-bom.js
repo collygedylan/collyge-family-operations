@@ -1,6 +1,7 @@
 import { getSnapshot, upsertRow } from './cfo-data-client.js';
 import { state } from './state.js';
 import { holidayDecor } from './holiday-decor-catalog.js';
+import { productionSpecs } from './production-cultivar-specs.js';
 
 export const progressKey = 'master_bom_progress_json';
 export const systems = {
@@ -9,7 +10,7 @@ export const systems = {
   YARD_IRRIGATION: ['Yard Irrigation', '46 core heads · 58 with Dad’s', 'Well House · 10–12 GPM. Run sequential zones with four rotors each. Quantities include the optional 472648 extension.'],
   WHITE_BLACK_EXTERIORS: ['White/Black Roofs', 'Six buildings & greenhouse', 'Quote each exterior package against field measurements. Greenhouse film is separate.'],
   TRELLIS_SYSTEM: ['Trellis system', 'Stage 1 · Brambles and vines', 'Use the crop card for wire heights, cross-arms and training layout.'],
-  FIELD_POLY_AND_MULCH_GEAR: ['Field poly & mulch gear', 'Stages 1–2 · Production and beds', 'Conifer tubing is per 800-tree wave. Price field gear and landscape service separately.'],
+  FIELD_POLY_AND_MULCH_GEAR: ['Pots, field poly & mulch gear', 'Stages 0–2 · Citrus, production and beds', 'Conifer tubing is per 800-tree wave. Price field gear and landscape service separately.'],
   TAG_PRINTING: ['Plant tag printing', 'Stage 0–1 · Home nursery', 'Choose thermal transfer with full resin or laser-rated polyester. Test one strip at actual size before printing a batch.'],
   HOLIDAYS: ['All-8-Holidays', 'Eight holiday sets', '1,520 LF frontage · 196 posts · 49 stations at every fourth post · 24 ft gate · 430 LF drive.']
 };
@@ -29,6 +30,16 @@ function exterior([id, name]) {
   return section('WHITE_BLACK_EXTERIORS', name, [
     [id + '-paint', 'White exterior finish', 1, 'package', 'Crisp white siding / exterior brick paint'],
     [id + '-roof', 'Matte-black metal roof', 1, 'package', '26-ga roofing']
+  ]);
+}
+
+function citrusSupplies() {
+  const { varieties, phaseStage } = productionSpecs.find(block => block.blockCode === '27.CIT-GH');
+  const pots = varieties.reduce((sum, [, , qty]) => sum + qty, 0);
+  const mix = varieties.reduce((sum, [, , qty, , , spec]) => sum + qty * spec.pottingMediaPerPotCuFt, 0);
+  return section('FIELD_POLY_AND_MULCH_GEAR', phaseStage, [
+    ['citrus-pots', '25-Gallon (#25) Heavy-Duty Citrus Containers w/ Handles', pots, 'pots', 'Black nursery pots · one per citrus plant'],
+    ['citrus-mix', 'Citrus Bark/Peat/Perlite Potting Mix', Math.ceil(mix), 'cu ft', '7.5 cu yd bulk order · well-drained mix']
   ]);
 }
 
@@ -101,6 +112,7 @@ export const items = Object.freeze([
     ['trellis-strainers', 'Wire strainers', 68, 'strainers', 'High-tensile wire tensioning'],
     ['trellis-arms', 'Raspberry T-bar cross-arms', 45, 'arms', '24″ cross-arms for removable catch wires']
   ]),
+  ...citrusSupplies(),
   ...section('FIELD_POLY_AND_MULCH_GEAR', 1, [
     ['field-poly', 'Non-conifer ½″ poly and inline drip', 15750, 'LF', 'Use solid poly or 17 mm PC inline drip per card'],
     ['wave-poly', 'Conifer ½″ solid poly', 4800, 'LF/wave', '800 trees × 6 ft per wave'],

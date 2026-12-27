@@ -1,4 +1,4 @@
-import { logPlantPickup, logPlantsPlanted } from '../engine/dynamic-cutting-engine.js';
+import { logPlantPickup, logPlantsPlanted, waitingToPlant } from '../engine/dynamic-cutting-engine.js';
 import { state } from './state.js';
 import { containers, harvestEstimate, readPlantTags, tagStatuses, tagTier } from './plant-tag-registry.js';
 import { plantGuide, today } from '../engine/agronomy-lifecycle-engine.js';
@@ -11,18 +11,17 @@ export const rejectedWoods = [
 ];
 
 const isTree = row => row.staggerWave === 'CONIFER' || /^(2[7-9]|3[01])\.CT-/.test(row.blockCode);
-const ringDiameter = row => row.mulchMode === 'pot' ? 20 / 12 : row.mulchRingDiamFt;
 const discArea = width => Math.PI * (width / 2) ** 2;
 
 export function mulchProfile(blockCode, row = plantGuide(blockCode)[0]) {
-  if (!row?.mulchDepthIn) return null;
-  const mode = ['ring', 'pot'].includes(row.mulchMode) ? 'ring' : 'strip';
+  if (row?.isPottedContainerCrop || !row?.mulchDepthIn) return null;
+  const mode = row.mulchMode === 'ring' ? 'ring' : 'strip';
   let guide = 'Keep mulch clear of stems and crowns. Pin inline drip on top.';
   if (isTree(row)) guide = 'Compare a 3′ strip with individual 3.5′ rings.';
   if (blockCode === '27.BR-BLU') guide = 'Acidic mulch pH 4.0–4.5. NEVER use hardwood mulch on blueberries.';
   if (mode === 'ring' && !isTree(row)) guide = 'Keep mulch clear of the trunk flare and graft.';
   return { wood: row.mulchWoodType, depthIn: row.mulchDepthIn, guide, spacingFt: row.inRowSpacingFt,
-    mode, gapIn: row.trunkGapIn, widthFt: row.mulchStripWidthFt || 3, diameterFt: ringDiameter(row) || 3.5 };
+    mode, gapIn: row.trunkGapIn, widthFt: row.mulchStripWidthFt || 3, diameterFt: row.mulchRingDiamFt || 3.5 };
 }
 
 function plantArea(row) {
@@ -31,27 +30,30 @@ function plantArea(row) {
     const total = row.bedGoalQty ?? plantGuide(row.blockCode).reduce((n, card) => n + card.maxGoalQty, 0);
     return row.bedLengthFt * row.bedWidthFt / (total || row.maxGoalQty || 1);
   }
-  if (['ring', 'pot'].includes(row.mulchMode) || isTree(row)) return discArea(ringDiameter(row));
+  if (row.mulchMode === 'ring' || isTree(row)) return discArea(row.mulchRingDiamFt);
   return row.mulchStripWidthFt * row.inRowSpacingFt;
 }
 
 function volumePairs(feet) {
   const result = {};
-  for (const [key, volume] of Object.entries(feet)) {
+  for (const [key, value] of Object.entries(feet)) {
+    const volume = key.endsWith('Potting') ? Number(value.toFixed(2)) : value;
     result[key + 'CuFt'] = volume;
     result[key + 'CuYd'] = volume / 27;
   }
-  return result;
+  return { ...result, pottingMediaCuFt: result.maxGoalPottingCuFt, pottingMediaCuYd: result.maxGoalPottingCuYd };
 }
 
-const perPlant = row => row.mulchDepthIn ? plantArea(row) * row.mulchDepthIn / 12 : 0;
+const perPlant = row => !row.isPottedContainerCrop && row.mulchDepthIn ? plantArea(row) * row.mulchDepthIn / 12 : 0;
 
 function cardFeet(row, ring) {
-  const strip = isTree(row) ? row.mulchStripWidthFt * row.inRowSpacingFt * row.mulchDepthIn / 12 : ring;
+  const strip = !row.isPottedContainerCrop && isTree(row) ? row.mulchStripWidthFt * row.inRowSpacingFt * row.mulchDepthIn / 12 : ring;
+  const media = row.isPottedContainerCrop ? row.pottingMediaPerPotCuFt : 0;
   const picked = row.pickedUpQty ?? 0;
-  const waiting = Math.max(0, picked - (row.plantedQty ?? 0));
+  const waiting = waitingToPlant(row);
   const goal = row.maxGoalQty ?? 0;
   return {
+    onSitePotting: picked * media, waitingPotting: waiting * media, maxGoalPotting: goal * media,
     pickedUp: picked * ring, waiting: waiting * ring, maxGoal: goal * ring,
     ring: goal * ring, strip: goal * strip, pickedUpRing: picked * ring, pickedUpStrip: picked * strip,
     waitingRing: waiting * ring, waitingStrip: waiting * strip
@@ -306,10 +308,8 @@ export function focusPlantTag(dialog, tagId) {
 }
 
 function nextStep(plan) {
-  if (plan.isComplete100) return '✅ 100% MAX PRODUCTION COMPLETE';
-  if (!plan.remainingForMax) return 'All plants on site · Finish planting';
-  if (plan.buyBalance) return `Buy ${plan.buyBalance} more to reach the goal.`;
-  return `Harvest ${plan.cuttingsToHarvest} cuttings · Stick ${plan.linersToStick} liners · ${plan.cuttingsPerMother} cuttings per mother`;
+  if (!plan.cuttingsToHarvest || !plan.onSiteQty) return plan.toReachGoalShort;
+  return `${plan.toReachGoalShort} cuttings · Stick ${plan.linersToStick} liners · ${plan.cuttingsPerMother} cuttings per mother`;
 }
 
 function mulchText(vol, name) {
@@ -318,13 +318,20 @@ function mulchText(vol, name) {
 
 function renderProgress(output, row) {
   const { progressPlan: plan, mulchVol: vol } = row;
+  const planted = row.isPottedContainerCrop ? 'In final pots' : 'Planted in ground';
   const lines = [
-    `${row.plantedQty} / ${row.pickedUpQty} Planted (${plan.stagedPct}%) · ${plan.waitingToPlant} waiting in pots`,
-    `${plan.goalRatio} Max Production Goal · ${plan.goalPlantedPct}%`, nextStep(plan),
+    `Full production goal · ${plan.fullProdGoalQty} · ${plan.goalPlantedPct}% planted`,
+    `Mothers/starters on site · ${plan.onSiteQty} · Waiting in pots · ${plan.waitingQty}`,
+    `${planted} · ${plan.stagedRatio} (${plan.stagedPct}% of on-site plants)`, nextStep(plan)
+  ];
+  if (row.isPottedContainerCrop) lines.push(
+    `${row.finalContainerLabel} · ${vol.maxGoalCuFt} cu ft mulch · ${row.pottingMediaPerPotCuFt} cu ft per pot`, row.pottingMediaType,
+    'On-site mix · ' + mulchText(vol, 'onSitePotting'), 'Full goal mix · ' + mulchText(vol, 'maxGoalPotting'),
+    row.polyLateralSize + ' + ' + row.emitterSpec);
+  else lines.push(
     `Gross mulch${isTree(row) ? ' · Rings' : ''} · ${vol.perPlantCuFt.toFixed(2)} cu ft per plant`,
     'Picked up · ' + mulchText(vol, 'pickedUp'), 'Waiting · ' + mulchText(vol, 'waiting'),
-    'Full goal · ' + mulchText(vol, 'maxGoal')
-  ];
+    'Full goal · ' + mulchText(vol, 'maxGoal'));
   if (row.mulchMode === 'bed') lines.push('Share of bed by cultivar goal.');
   if (isTree(row)) lines.push('Strips · Picked up · ' + mulchText(vol, 'pickedUpStrip'),
     'Waiting · ' + mulchText(vol, 'waitingStrip'), 'Full goal · ' + mulchText(vol, 'strip'));
@@ -364,17 +371,19 @@ function progressForm(host, row, editable) {
 
 export function mountPlantPanel(root, row, editable, save) {
   const profile = mulchProfile(row.blockCode, row);
-  root.hidden = !profile;
-  if (!profile) return;
+  root.hidden = !profile && !row.isPottedContainerCrop;
+  if (root.hidden) return;
   root.innerHTML = `<style>${panelCss}</style>
     <details name="plant-tools" data-progress><summary>Picked up, planted &amp; max goal</summary><output aria-live="polite"></output></details>
     <details name="plant-tools"><summary>🏷️ Plant Tag Intake &amp; Individual Plants</summary><div data-tags></div></details>
-    <details name="plant-tools"><summary>Mulch calculator</summary><p><b data-wood></b></p><p>${profile.guide}</p>
+    ${profile ? `<details name="plant-tools"><summary>Mulch calculator</summary><p><b data-wood></b></p><p>${profile.guide}</p>
       <div data-estimate></div><p><b>Rejected woods · Do not use</b></p>
-      <ul>${rejectedWoods.map(item => '<li>' + item + '</li>').join('')}</ul></details>`;
+      <ul>${rejectedWoods.map(item => '<li>' + item + '</li>').join('')}</ul></details>` : ''}`;
   progressForm(root.querySelector('[data-progress]'), row, editable);
-  root.querySelector('[data-wood]').textContent = profile.wood;
-  root.querySelector('[data-estimate]').append(mulchForm(profile, row));
+  if (profile) {
+    root.querySelector('[data-wood]').textContent = profile.wood;
+    root.querySelector('[data-estimate]').append(mulchForm(profile, row));
+  }
   const host = root.querySelector('[data-tags]');
   host.parentElement.hidden = row.plantingType !== 'PRODUCTION';
   if (host.parentElement.hidden) return;
