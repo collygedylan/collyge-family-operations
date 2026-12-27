@@ -1,4 +1,4 @@
-import { isHouseholdFinanceAuthorized } from './family-auth.js';
+import { canAccess, isHouseholdFinanceAuthorized, isManager } from './family-auth.js';
 import { point, resolveZone } from './zone-code-registry.js';
 
 const storefront = () => import('../views/storefront-view.js');
@@ -8,6 +8,12 @@ const banking = Object.freeze({
 });
 
 export const workspaces = Object.freeze([
+  { id: 'drive-mode', title: 'Drive Mode & AV', icon: 'sprout', refreshOnOpen: true,
+    load: () => import('../views/drive-av-view.js') },
+  { id: 'que', title: 'Que · Requests & Holds', icon: 'calendar', refreshOnOpen: true,
+    load: () => import('../views/que-workspace-view.js') },
+  { id: 'smart-field', title: 'Smart Field & GDD Guard', icon: 'sprout', refreshOnOpen: true,
+    load: () => import('../views/smart-field-guard-view.js') },
   { id: 'map-zones', title: 'Map, Zones & Irrigation', icon: 'map', refreshOnOpen: true,
     load: () => import('../views/map-zones-view.js') },
   { id: 'schedule', title: '5-Yr Planting & Field Schedule', icon: 'calendar',
@@ -20,7 +26,7 @@ export const workspaces = Object.freeze([
     load: () => import('../views/labor-view.js') },
   { id: 'finance', title: 'Cash Guard & Tax Vault', icon: 'shield',
     load: () => import('../views/finance-tax-view.js') },
-  { id: 'storefront', title: 'Online Store & Shipping', icon: 'store', load: storefront },
+  { id: 'storefront', title: 'Docks & Orders', icon: 'store', refreshOnOpen: true, load: storefront },
   { id: 'agronomy', title: 'Crops, Landscape & Agronomy', icon: 'sprout',
     load: () => import('../views/crop-agronomy-view.js') },
   { id: 'ops-equipment', title: 'Equipment & Ops Log', icon: 'hammer', refreshOnOpen: true,
@@ -31,8 +37,24 @@ export const workspaces = Object.freeze([
     load: () => import('../views/farm-photos-view.js') }
 ]);
 
+const manager = Object.freeze({
+  id: 'table-management', title: 'Managers · Table Management', icon: 'people', refreshOnOpen: true,
+  load: () => import('../views/table-management-view.js')
+});
+
+function allowed(id, username) {
+  if (id === 'household-banking') return isHouseholdFinanceAuthorized(username);
+  if (id === 'table-management') return isManager(username);
+  if (!username) return true;
+  const special = { 'materials-bom': 'view_inventory', storefront: 'manage_storefront', finance: 'view_tax_vault', 'smart-field': 'view_agronomy' };
+  return canAccess(username, special[id] ?? 'view_' + id.replaceAll('-', '_'));
+}
+
 export function visibleWorkspaces(username) {
-  return isHouseholdFinanceAuthorized(username) ? [...workspaces, banking] : workspaces;
+  const visible = workspaces.filter(item => allowed(item.id, username));
+  if (allowed(manager.id, username)) visible.push(manager);
+  if (allowed(banking.id, username)) visible.push(banking);
+  return visible;
 }
 
 function mapRoute(id) {
@@ -45,8 +67,13 @@ function mapRoute(id) {
   return { ...workspaces.find(item => item.id === 'map-zones'), zoneCode, camera };
 }
 
-export function resolveRoute(hash, username) {
+function routeFor(hash) {
   const id = hash.replace(/^#/, '');
+  if (id === 'av' || id === 'crop-stand-av') return { ...workspaces[0], mode: 'av' };
+  if (id === 'action-que') return workspaces.find(item => item.id === 'que');
+  if (id === 'docks' || id === 'docks-orders') {
+    return { ...workspaces.find(item => item.id === 'storefront'), title: 'Docks · Stand & Orders', refreshOnOpen: true };
+  }
   if (id === 'shop') return { id, title: 'Shop', public: true, load: storefront };
   if (id.startsWith('map-zones/')) return mapRoute(id);
   const plant = /^agronomy\/([A-Z0-9_]{1,48})$/.exec(id);
@@ -56,14 +83,25 @@ export function resolveRoute(hash, username) {
     return { id: 'manual', title: 'Assembly Manual', public: true, sku: manual[1],
       load: () => import('../views/manual-reader-view.js') };
   }
-  return visibleWorkspaces(username).find(item => item.id === id) ?? null;
+  if (id === manager.id) return manager;
+  if (id === banking.id) return banking;
+  return workspaces.find(item => item.id === id) ?? null;
+}
+
+export function resolveRoute(hash, username) {
+  const route = routeFor(hash);
+  if (!route || route.public) return route;
+  if (!allowed(route.id, username)) return null;
+  return username ? { ...route, viewer: username } : route;
 }
 
 export async function loadView(route) {
   try {
     const module = await route.load();
     if (typeof module.mountView !== 'function') throw new Error('Missing mountView');
-    return module.mountView;
+    if (!route.viewer || route.public || route.id === manager.id || route.id === banking.id) return module.mountView;
+    const { mountAuthorized } = await import('../views/user-role-access-panel.js');
+    return (el, ctx) => mountAuthorized(el, ctx, module.mountView, actor => allowed(route.id, actor));
   } catch (error) {
     if (error.code === 'ERR_MODULE_NOT_FOUND' || /failed to fetch dynamically imported module|importing a module script failed|error loading dynamically imported module/i.test(error.message)) {
       return null;

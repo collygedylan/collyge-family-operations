@@ -1,6 +1,6 @@
 import { selfFundingPlan } from '../src/engine/self-funding-phase-engine.js';
 import assert from 'node:assert/strict';
-import { fillEstimate } from '../src/core/pool-hangout-plan.js';
+import { fillEstimate, phases } from '../src/core/pool-hangout-plan.js';
 import * as agro from '../src/engine/agronomy-lifecycle-engine.js';
 import * as store from '../src/engine/store-shipping-engine.js';
 import * as tax from '../src/engine/finance-tax-engine.js';
@@ -17,7 +17,7 @@ import { quickTabs } from '../src/ui/mobile-nav.js';
 import { checkLoader, checkViews, checkMarkup, checkRelease, checkWorker, filesUnder, read } from './fast-regression-lock.mjs';
 import { loadView, resolveRoute, visibleWorkspaces, workspaces } from '../src/core/module-registry.js';
 import { bindKeys, nextValue } from '../src/ui/fast-keypad.js';
-import { accounts, isHouseholdFinanceAuthorized, normalizeUsername, validateEndpoint } from '../src/core/family-auth.js';
+import { canUnlock, setAccess, canAccess, accounts, isHouseholdFinanceAuthorized, normalizeUsername, validateEndpoint } from '../src/core/family-auth.js';
 import { parseArvestCsv, parsePlan } from '../src/services/bank-csv-importer.js';
 import { autoMatch } from '../src/engine/bill-auto-matcher.js';
 import { projectLedger } from '../src/engine/cashflow-ledger-engine.js';
@@ -33,89 +33,52 @@ import { counts, progress, setCount, stages } from '../src/views/property-plan-s
 import { toggleWater, waterState } from '../src/views/irrigation-diagram-svg.js';
 import { mountView } from '../src/views/map-zones-view.js';
 import { patchDrawer } from '../src/views/map-zone-drawer.js';
-import { listCanonicalFarmRows, resolveCanonicalFarmRow } from '../src/engine/canonical-farm-row.js';
+import { assignOwners, resolveCanonicalFarmRow } from '../src/engine/canonical-farm-row.js';
 import { publishFarmRowEvaluation } from '../src/engine/publish-farm-evaluation.js';
+import { driveRows } from '../src/views/drive-av-view.js';
+import { nextField } from '../src/views/item-detail-keypad-sheet.js';
+import * as que from '../src/engine/que-lifecycle-engine.js';
 const started = performance.now();
 const expectError = (run, message) => assert.throws(run, { message });
-const contracts = [['map-zones', 'map-zones', 'Map, Zones & Irrigation'], ['schedule', 'schedule', '5-Yr Planting & Field Schedule'], ['inventory', 'inventory-containers', 'Picking & Container Par'],
+function timed(ms, run, count = 1) {
+  const start = performance.now(), result = run();
+  assert((performance.now() - start) / count < ms, 'Slow operation: ' + run);
+  return result;
+}
+const contracts = [['drive-mode', 'drive-av', 'Drive Mode & AV'], ['que', 'que-workspace', 'Que · Requests & Holds'], ['smart-field', 'smart-field-guard', 'Smart Field & GDD Guard'],
+  ['map-zones', 'map-zones', 'Map, Zones & Irrigation'], ['schedule', 'schedule', '5-Yr Planting & Field Schedule'], ['inventory', 'inventory-containers', 'Picking & Container Par'],
   ['woodshop', 'woodshop', 'Wood Shop & QR Manuals'], ['labor', 'labor', 'Family Labor Tracker'], ['finance', 'finance-tax', 'Cash Guard & Tax Vault'],
-  ['storefront', 'storefront', 'Online Store & Shipping'], ['agronomy', 'crop-agronomy', 'Crops, Landscape & Agronomy'], ['ops-equipment', 'ops-equipment', 'Equipment & Ops Log'],
+  ['storefront', 'storefront', 'Docks & Orders'], ['agronomy', 'crop-agronomy', 'Crops, Landscape & Agronomy'], ['ops-equipment', 'ops-equipment', 'Equipment & Ops Log'],
   ['materials-bom', 'materials-bom', 'Materials, Solar, Irrigation & Holidays BOM'], ['farm-photos', 'farm-photos', '📸 Farm Photos']];
-function checkKeypad() {
-  assert.deepEqual([nextValue('1.2', '.'), nextValue('123', '⌫'), nextValue('', '.')], ['1.2', '12', '0.']);
-  const grid = new EventTarget(), output = { value: '' };
-  bindKeys(grid, output);
-  const down = Object.assign(new Event('pointerdown'), { isPrimary: true, button: 0 });
-  const start = performance.now();
-  for (let i = 0; i < 10000; i++) {
-    grid.textContent = i % 2 ? '⌫' : '8';
-    grid.dispatchEvent(down);
-    assert(output.value === (i % 2 ? '' : '8'), 'Incorrect keypad input');
-  }
-  const average = (performance.now() - start) / 10000;
-  assert(average < 8, 'Slow keypad input');
-  return average.toFixed(5);
-}
-async function checkShell() {
-  assert.equal(workspaces.length, contracts.length, 'Shared workspace count');
-  for (const [index, [id, file, title]] of contracts.entries()) {
-    const route = resolveRoute('#' + id);
-    assert(route === workspaces[index] && route.id === id && route.title === title && !route.public, 'Invalid workspace ' + id);
-    checkLoader(route, file);
-    assert(await loadView(route), 'Missing workspace ' + id);
-  }
-  const [manual, storefront, tree] = ['#manual/A-01', '#shop', '#agronomy/TREES_N'].map(hash => resolveRoute(hash));
-  assert(manual?.public && manual.sku === 'A-01' && storefront?.public, 'Invalid public routes');
-  for (const [route, view] of [[manual, 'manual-reader'], [storefront, 'storefront']]) checkLoader(route, view);
-  assert.equal(await loadView(storefront), await loadView(resolveRoute('#storefront')), 'Public shop route');
-  assert(!resolveRoute('#manual/../private') && !resolveRoute('#home') && !resolveRoute('#household-banking', 'bpston_collyge'), 'Unexpected route');
-  assert.match(agro.countdown(agro.plantGuide(tree.plantId)[0], '2025-03-31', '2025-04-01'), /2030-12-01/);
-  assert(await loadView(resolveRoute('#household-banking', accounts[0].username)));
-  checkMarkup(visibleWorkspaces(accounts[0].username));
-  const checking = [1, 2, 3].map(n => ({ account_id: 'test' + n, last4: String(n).padStart(4, '0'), starting_balance: n }));
-  const bill = { bill_id: 'test', name: 'Fixture', due_day: 1, expected_amount: 2, expected_account_last4: checking[0].last4 };
-  const plan = parsePlan(JSON.stringify({ Household_Accounts: checking, Household_Bills: [bill] }));
-  const transactions = await parseArvestCsv('Date,Description,Amount\n1/2/2027,Fixture,-2\n1/2/2027,Fixture,-2', checking[1].last4);
-  const [match] = autoMatch({ ...plan, transactions }, '2027-01').bills;
-  assert(transactions.length === 1 && match.paid_status === 'AUTO_MATCHED' && /Wrong account/.test(match.mismatch_note));
-  const [low, safe] = projectLedger(plan, '2027-01-01').accounts;
-  assert(low.days.length === 31 && low.min31DayBalance === -1 && low.availableToSpend === 0 && low.status.includes('BELOW FLOOR') && safe.status === 'SAFE');
-  assert.equal(await loadView({ load: () => Promise.reject(new TypeError('Failed to fetch dynamically imported module')) }), null);
-  assert.equal(await loadView({ load: async () => ({ mountView }) }), mountView, 'Available module did not load');
-}
 function withGlobals(test, ...keys) {
   const before = Object.getOwnPropertyDescriptors(globalThis);
-  const restore = key => before[key] ? Object.defineProperty(globalThis, key, before[key]) : delete globalThis[key];
-  return test().finally(() => keys.forEach(restore));
+  return test().finally(() => keys.forEach(k => before[k] ? Object.defineProperty(globalThis, k, before[k]) : delete globalThis[k]));
 }
 async function checkUpdates() {
-  assert.equal(runningVersion, checkRelease());
-  assert.deepEqual([...quickTabs(workspaces).map(tab => tab.id), quickTabs([])[2].id], ['home', 'map-zones', 'agronomy', 'inventory', 'schedule']);
+  assert.deepEqual([runningVersion, ...quickTabs().map(tab => tab.id)], [checkRelease(), 'home', 'drive-mode', 'que', 'map-zones']);
   const actions = [], owned = 'collyge-family-operations-1.0.0';
   let capturing = true, status;
   const release = createVersionCheck(() => capturing, value => { status = value; });
   globalThis.location = { reload: () => actions.push('reload') };
   globalThis.caches = { keys: async () => [owned, 'unrelated'], delete: async name => actions.push(name) };
-  const replies = [Response.json({ version: '01.01.00.01' }), Response.json({ version: 'invalid' }),
-    Response.json({ version: runningVersion }, { headers: { 'X-CFO-Offline': '1' } })];
+  const next = '01.01.99.01', replies = [next, 'invalid', null, runningVersion, runningVersion, next];
   globalThis.fetch = async (url, options) => {
-    assert.match(url, /^\.\/version\.json\?t=\d+$/);
-    assert.equal(options.cache, 'no-store');
-    return replies.shift() ?? Response.json({ version: runningVersion });
+    assert(/^\.\/version\.json\?t=\d+$/.test(url) && options.cache === 'no-store' && options.referrerPolicy === 'no-referrer');
+    const version = replies.shift();
+    return Response.json({ version: version ?? next }, { headers: version === null ? { 'X-CFO-Offline': '1' } : {} });
   };
   const checks = [release.check(), release.check()];
   await Promise.all(checks);
-  assert(checks[0] === checks[1] && !status.update && status.capturing);
+  assert(checks[0] === checks[1] && !status.update && status.capturing && status.live === next);
   await release.reload();
-  assert(!status.busy);
+  assert(!status.busy && replies.length === 5 && actions.length === 0);
   capturing = false;
-  release.refresh();
-  assert(status.update);
-  for (const [live, effects] of [[undefined, []], [runningVersion, [owned, 'reload']]]) {
-    await release.check();
-    assert(!status.update && status.live === live);
-    await release.reload();
-    assert.deepEqual(actions, effects);
+  await Promise.all([release.refresh(), release.refresh()]);
+  assert.deepEqual(actions.splice(0), [owned, 'reload']);
+  const cases = [['check', undefined], ['reload', undefined], ['check', runningVersion], ['reload', runningVersion, true], ['check', next, true]];
+  for (const [method, live, applied] of cases) {
+    await createVersionCheck(() => false, value => { status = value; })[method]();
+    assert.deepEqual([status.live, status.update, actions.splice(0)], [live, false, applied ? [owned, 'reload'] : []]);
   }
 }
 class TestStorage extends Map {
@@ -128,14 +91,9 @@ class TestStorage extends Map {
 function testReceipt({ tables, rejectBatch }, body) {
   const { action, tab, rows } = body;
   if (action === 'bootstrap') return { username: body.username, tables: structuredClone(tables) };
-  if (action === 'seed_if_empty' && !tab) {
-    Object.assign(tables, { Family_Users: structuredClone(accounts), App_Settings: blueprint().App_Settings });
-    return { written: rows?.length };
-  } else if (action === 'seed_if_empty') {
-    assert(!tables[tab].length, 'Nonempty tab was reseeded');
-    const localField = { Crop_Blocks: 'quantity', Containers_Supplies: 'par' }[tab];
-    if (localField) assert(rows.every(row => !(localField in row)), 'Unsupported field in ' + tab);
-  }
+  if (action === 'seed_if_empty' && !tab) return Object.assign(tables, { Family_Users: accounts, App_Settings: blueprint().App_Settings });
+  const localField = { Crop_Blocks: 'quantity', Containers_Supplies: 'par' }[tab];
+  if (action === 'seed_if_empty') assert(!tables[tab].length && (!localField || rows.every(row => !(localField in row))), 'Invalid seed for ' + tab);
   if (action === 'upload_photo') {
     assert.equal(tab, ({ product: 'Woodshop_SKUs', 'FARM_SCHEDULE_F_2026-07-01_receipt': 'Finance_Ledger' })[body.fileName.slice(0, -4)] ?? body.fileName.slice(0, -4));
     return { fileId: 'photo' };
@@ -158,7 +116,7 @@ const fakeTransport = (server, login) => async (url, options) => {
   }
   const body = JSON.parse(options.body);
   assert.deepEqual([options.method, options.redirect, Object.entries(options.headers)], ['POST', 'follow', [['Content-Type', 'text/plain;charset=utf-8']]]);
-  assert(body.username === 'boston_collyge' && body.passcode === login.passcode, 'Incorrect login');
+  assert(body.username === normalizeUsername(login.username) && body.passcode === login.passcode, 'Incorrect login');
   server.actions.push(body.action);
   return Response.json({ ok: true, ...testReceipt(server, body) });
 };
@@ -188,21 +146,16 @@ async function checkMapZones(tables) {
   assert(new Set(areas.map(a => a.id)).size === 20 && tables.Zones.every(z => areas.some(a => a.zoneId === z.id)), 'Missing map footprint');
   expectError(() => setCount('DAD_EXCLUSION', 'Planted', 1), 'Invalid block or stage');
   expectError(() => setCount('TREES_N', 'Planted', 1251), 'Enter 0 to 1250');
-  const start = performance.now();
-  stages.forEach((stage, i) => setCount('TREES_N', stage, i === 4 ? 625 : i + 1));
-  assert((performance.now() - start) / stages.length < 8, 'Slow field counter');
+  timed(8, () => stages.forEach((stage, i) => setCount('TREES_N', stage, i === 4 ? 625 : i + 1)), stages.length);
   const base = geometry({ App_Settings: [{ key: 'custom_map_geometry_json', value: '{"center":[36.0141,-94]}' }] }), moved = translateGeometry(base, [36.03, -94]);
-  const shift = ([x, y]) => [x + (36.03 - base.center[0]), y + (-94 - base.center[1])];
-  for (const [id, ring] of Object.entries(base.polygons)) assert.deepEqual(moved.polygons[id], ring.map(shift));
+  for (const [id, ring] of Object.entries(base.polygons)) assert.deepEqual(moved.polygons[id], ring.map(([x, y]) => [x + (36.03 - base.center[0]), y + (-94 - base.center[1])]));
   assert.throws(() => translateGeometry(base, [91, 0]), /valid map center/);
   saveGeometry(moved, '');
   assert.throws(() => saveGeometry(base, ''), /Saved boundaries changed/);
   const buttons = stages.map(() => ({ badge: {}, setAttribute() {}, querySelector() { return this.badge; } }));
   const fields = { progress: {}, select: { value: 'TREES_N' }, '[data-log]': {}, output: {}, '[data-variety]': {} };
   const dialog = { dataset: { stage: 'Planted' }, querySelector: key => fields[key], querySelectorAll: () => buttons };
-  const patchStart = performance.now();
-  patchDrawer(dialog, client.getSnapshot().Crop_Blocks);
-  assert(performance.now() - patchStart < 16, 'Slow drawer patch');
+  timed(16, () => patchDrawer(dialog, client.getSnapshot().Crop_Blocks));
   assert.deepEqual([buttons.map(item => item.badge.textContent), fields.progress], [[1, 2, 3, 4, 625], { value: 625, max: 1250 }], 'Field badges and target');
   assert.deepEqual(['ZONE_1A', 'DAD_EXCLUSION'].map(id => progress(client.getSnapshot().Crop_Blocks, id)), [50, null]);
   toggleWater('IRR_01', 'running');
@@ -222,12 +175,11 @@ async function checkSchedule(tables) {
   assert.deepEqual([jobsFor('November', '35–40 PSI'), jobsFor('June', 'Shear'), jobsFor('October', 'citrus')], [5, 19, 5]);
   assert(jobs.some(job => job.year === 2027 && job.zone === 'ZONE_3B' && job.title.includes('1.36 ac')));
   assert.deepEqual(jobs.filter(job => job.harvestJob).map(job => job.month + job.year), ['December2031']);
-  assert.deepEqual(plan.map(line => [line.deck, line.target]), [[60, 800], [60, 1600], [42, 2400], [42, 3200], [42, 4000]]);
   assert(jobs.every(job => job.badge && job.blockCode && job.guide), 'Missing field placement');
-  assert.deepEqual(plan.map(({ year }) => filterTasks(jobs, { year }).reduce((n, job) => n + job.trees, 0)), [800, 800, 800, 800, 800]);
+  const planned = ({ year, deck, target }) => [deck, target, filterTasks(jobs, { year }).reduce((n, job) => n + job.trees, 0)];
+  assert.deepEqual(plan.map(planned), [[60,800,800], [60,1600,800], [42,2400,800], [42,3200,800], [42,4000,800]]);
   const [tree] = filterTasks(jobs, { year: 2027, season: 'Spring', zone: 'ZONE_1A', status: 'Open' });
-  updateTask(tree.row.id, 'check', 2);
-  updateTask(tree.row.id, 'done');
+  for (const action of [['check', 2], ['done']]) updateTask(tree.row.id, ...action);
   expectError(() => updateTask(tree.row.id, 'check', 2), 'Reopen this job first.');
   assert.equal(conveyor(schedule(client.getSnapshot()))[4].total, 800);
   updateTask('PLAN_2028_PROP_B', 'cuttings', '123');
@@ -244,28 +196,35 @@ async function checkInventory(tables) {
   for (const value of [null, undefined, '', ' ']) assert([par(value, 60), par(0, value)].every(item => item.status === 'UNSET' && !item.orderQty));
   assert.deepEqual([8, 7, 5, 0].map(q => par(q, 5).status), ['HOLD', 'WATCH', 'REORDER', 'REORDER']);
   setCount('BLUE', 'Planted', 10);
-  const start = performance.now();
-  inventory.savePicking('BLUE', 1, 4);
-  assert(performance.now() - start < 8, 'Slow picking update');
+  timed(8, () => inventory.savePicking('BLUE', 1, 4));
   for (const stage of [0, 1]) inventory.moveLiners('BLUE', stage, 6);
   expectError(() => inventory.moveLiners('BLUE', 2, 3), 'Set On Hand for #1 pots first.');
-  const changes = [['POT_1', 'on_hand_qty', 8], ['POT_1', 'min_par_qty', 5], ['POT_1', 'unit_cost_usd', '2.50'],
-    ['POT_3', 'on_hand_qty', 4], [null, 'operating_balance_usd', 102], [null, 'minimum_cash_floor_usd', 100]];
-  for (const change of changes) inventory.saveField(...change);
+  for (const change of [['POT_1', 'on_hand_qty', 8], ['POT_1', 'min_par_qty', 5], ['POT_1', 'unit_cost_usd', '2.50'],
+    ['POT_3', 'on_hand_qty', 4], [null, 'operating_balance_usd', 102], [null, 'minimum_cash_floor_usd', 100]]) inventory.saveField(...change);
   for (const [stage, qty] of [[2, 3], [3, 2]]) inventory.moveLiners('BLUE', stage, qty);
   const key = { itemCode: 'CT_NW1', blockCode: 'CT-NW1' };
   tables.Crop_Blocks.push({ ...key, id: 'sub1' }, { ...key, blockCode: '27.CT-NW1', id: 'sub2' });
   await client.syncNow();
-  const startSave = performance.now(), spec = "5' H";
-  const row = publishFarmRowEvaluation({ ...key, spec, plantedQty: 7, matchPct: 50, markDone: true }, { username: accounts[4].username, tables: client.getSnapshot() }, client);
-  assert(performance.now() - startSave < 50 && row.completedLock.locked && !tables.Crop_Blocks.at(-1).status);
-  assert.deepEqual(listCanonicalFarmRows(client.getSnapshot(), key), [row]);
+  const actor = { ...accounts[4], online: true }, source = 'CT_NW1|27.CT-NW1|';
+  const [request, hold] = ['REQUEST', 'HOLD'].map(kind => que.createQueItem({ kind, source, request_qty: 99 }, actor));
+  const completed = () => que.refreshQue(actor).cards.filter(item => item.completedAt).map(item => item.id);
+  const spec = "5' H", row = timed(50, () => publishFarmRowEvaluation({ ...key, spec, plantedQty: 7, matchPct: 50, markDone: true }, actor, client));
+  assert(row.completedLock.locked && !tables.Crop_Blocks.at(-1).status);
+  for (const av of [false, true]) assert.deepEqual(driveRows(client.getSnapshot(), av).filter(r => r.itemCode === key.itemCode), [row]);
   assert.deepEqual([row.spec, row.readyMatchQty, ...client.getSnapshot().Crop_Blocks.slice(-2).map(r => counts(r).at(-1))], [spec, 4, 7, 7]);
   await client.syncNow();
-  assert.deepEqual(resolveCanonicalFarmRow(key, tables), row);
+  assert.deepEqual([resolveCanonicalFarmRow(key, tables), completed()], [row, []]);
+  for (const item of [hold, request]) que.recordQueDone(item.id, row, actor);
+  await client.syncNow();
+  assert.deepEqual(completed(), [request.id]);
+  que.completeTag(hold.id, actor);
+  assert.deepEqual(completed(), [request.id, hold.id]);
+  assert.deepEqual(accounts.map(a => canUnlock(row, a.username)), [true, true, false, false, false]);
+  const unlock = user => publishFarmRowEvaluation({ key, unlock: true }, user, client);
+  assert.throws(() => unlock(accounts[4]), /evaluator/);
+  assert(!unlock(accounts[1]).completedLock.locked);
   const report = inventory.parReport(tables);
-  assert.deepEqual(inventory.linerCounts(tables, 'BLUE'), [0, 3, 1, 2, 0]);
-  assert.deepEqual(report.items.slice(0, 2).map(row => row.on_hand_qty), [5, 2]);
+  assert.deepEqual([inventory.linerCounts(tables, 'BLUE'), report.items.slice(0, 2).map(row => row.on_hand_qty)], [[0, 3, 1, 2, 0], [5, 2]]);
   assert.deepEqual(report.orders.map(row => [row.id, row.orderQty, row.affordable]), [['POT_1', 1, false]]);
   assert.match(inventory.shoppingList(report), /^#1 pots × 1 [^\n]+\n[^\n]+Short by \$0\.50/);
   const berry = tables.Crop_Blocks.find(row => row.id === 'BLUE');
@@ -302,17 +261,14 @@ async function checkWoodshop(tables) {
 async function checkTax(tables) {
   const input = { date: '2026-07-01', line: '28', amount: 1 };
   const receipt = await uploadReceipt({ jpeg: new Blob([Uint8Array.of(255, 216, 255)]) }, tax.farm, input.date);
-  for (const bucket of [tax.farm, tax.shop, tax.personal]) {
-    const fields = bucket === tax.personal ? { detail: 'House paint', project: tax.projects[0] } : { detail: 'Materials' };
-    tax.saveExpense(tax.prepareExpense({ ...input, ...fields, bucket }), bucket === tax.farm ? receipt : null);
-  }
+  const expenses = [[tax.farm, 'Materials', receipt], [tax.shop, 'Materials', null], [tax.personal, 'House paint', null, tax.projects[0]]];
+  for (const [bucket, detail, photo, project] of expenses) tax.saveExpense(tax.prepareExpense({ ...input, detail, project, bucket }), photo);
   await client.syncNow();
   assert.throws(() => tax.prepareExpense({ ...input, bucket: tax.farm, detail: 'Waterfall' }), /personal/);
   const funding = total => selfFundingPlan({ Finance_Ledger: tables.Finance_Ledger, Store_Orders: [{ id: 'sale', status: 'Paid', total }, { id: 'pay', status: 'Paid', category: tax.personal, total: 50000 }] });
   assert.deepEqual([1602, 1603, 6003, 12670, 21336, 32003].map(n => funding(n).stages.filter(s => s.status === 'FUNDED_READY').length), [0, 1, 2, 3, 4, 5]);
   const csv = tax.cpaCsv(tables, 2026);
-  assert(!/PERSONAL_HOMESTEAD|House paint|pool pit/i.test(csv));
-  assert([tax.farm, tax.shop, 'drive.google.com/file/d/photo', '0.25'].every(token => csv.includes(token)));
+  assert(!/PERSONAL_HOMESTEAD|House paint|pool pit/i.test(csv) && [tax.farm, tax.shop, 'drive.google.com/file/d/photo', '0.25'].every(token => csv.includes(token)));
   assert.deepEqual(tax.taxReport(tables, 2026).business.map(row => row.bucket), [tax.farm, tax.shop]);
 }
 async function checkClient() {
@@ -334,7 +290,7 @@ async function checkClient() {
   assert(agro.weekTask(agro.plantGuide(feed.id)[0], feed.date, []).due);
   agro.record(feed, accounts[0].username);
   const photo = 'https://drive.google.com/file/d/photo/view', pending = farmPhotos();
-  assert(pending.length === 8 && pending.every(p => p.status === 'PENDING') && !placed(pending, 'HOME_HERO') && !placed(pending, '27.LS-DRV'));
+  assert(pending.length === 10 && pending.every(p => p.status === 'PENDING') && !placed(pending, 'HOME_HERO') && !placed(pending, '27.LS-DRV'));
   const live = [pending[0], { ...pending[1], driveUrl: photo }].map(p => ({ ...p, ...review(p, { type: 'approve' }, accounts[0].username) }));
   assert.throws(() => review(pending[0], { type: 'approve' }, accounts[2].username), /restricted/);
   appendService({ id: 'tractor', kind: 'Service', user: accounts[0].username, notes: 'Auger', date: '2025-03-01', hours: 45, interval: 5, days: 7 }, photo);
@@ -344,53 +300,97 @@ async function checkClient() {
   assert(serviceSummary(entries, '2025-03-08').due && entries[0].photo === photo);
   assert.deepEqual(mediaSources(placed(live, '27.LS-DRV')), ['https://drive.google.com/thumbnail?id=photo&sz=w2048']);
   const [applied, ...tests] = agro.readLogs(server.tables);
-  assert.deepEqual(applied, { ...feed, user: accounts[0].username });
+  assert.deepEqual([applied, ...tests.map(r => [r.id, r.ph])], [{ ...feed, user: accounts[0].username }, ...agro.plants.map(p => [p.id, p.phMin]).reverse()]);
   assert(!agro.weekTask(agro.plantGuide(feed.id)[0], feed.date, [applied]).due);
-  assert.deepEqual(tests.map(r => [r.id, r.ph]), agro.plants.map(p => [p.id, p.phMin]).reverse());
   const upload = folderKey => client.uploadPhotoToDrive({ folderKey, fileName: folderKey + '.jpg', mimeType: 'image/jpeg', base64: '/9j/' });
   await Promise.all(['product', 'Woodshop_SKUs', 'Zones', 'Schedule_Tasks'].map(upload));
   assert.deepEqual(mediaSources(placed(live, 'HOME_HERO')), ['./assets/homestead-vision.jpg']);
   assert.deepEqual([(await client.fetchPublicManual('TEST')).query, (await client.fetchPublicCatalog()).query], ['public_manual', 'public_catalog']);
+  const [admin, , jeff, karen] = accounts, targets = ['BLUE|27.BR-BLU', 'BLACK|27.BR-BLK'];
+  await client.signIn(Object.assign(login, { username: admin.username }));
+  assignOwners(admin, client, targets, karen.username);
+  assert(targets.every(key => resolveCanonicalFarmRow(key, client.getSnapshot()).ownerUsername === karen.username));
+  setAccess(admin, client, 'role', 'Parent Partner', 'view_que', 'N');
+  assert([jeff, karen].every(user => !resolveRoute('#que', user.username)));
+  setAccess(admin, client, 'user', jeff.username, 'view_que', 'Y');
+  assert(resolveRoute('#que', jeff.username) && !resolveRoute('#que', karen.username));
+  assert.throws(() => setAccess(admin, client, 'user', jeff.username, 'household_banking_vault', 'Y'), /cannot be changed/);
+  await client.syncNow();
   client.signOut();
   assert(!client.getSnapshot(), 'Sign out retained active data');
   return duration;
 }
 const white = /(?:body|main|section|article|form|div|page|wrapper|workspace|\.cfo-[\w-]+|root)[^{};]*\{[^{}]*\bbackground(?:-color)?\s*:\s*#(?:fff|ffffff|fffdf6)\b/i;
 const green = /(?:button|primary|submit)[^{}]*\{[^{}]*background(?:-color)?\s*:[^;}]*#(?:14532d|166534|198754|0f5132)\b/i;
-const styles = source => source.replace(/<(button|input|main|section|article|form|div)\b([^>]*\bstyle=[^>]*)>/gi, '$1 $2{$2}');
-const legacy = source => white.test(styles(source)) || green.test(styles(source));
+const legacy = source => [white, green].some(pattern => pattern.test(source.replace(/<(button|input|main|section|article|form|div)\b([^>]*\bstyle=[^>]*)>/gi, '$1 $2{$2}')));
 assert(['.page{background:#fff}', 'body { background: #ffffff }', '<section style="background:#fff">', '.cfo-guide{background:#fffdf6}'].every(legacy));
 assert(['14532d', '166534', '198754', '0f5132'].every(hex => legacy('button[type=submit]{background:#' + hex + '}') && legacy('<button style="background:#' + hex + '">')));
 assert(!legacy('.page{background:#121217;color:#fff}.badge{background:#166534}.qr{background:#fff}'));
 for (const file of filesUnder('src')) assert(!read(file).includes('36.0141'), file + ' stale south pasture');
 for (const file of filesUnder('src/views')) assert(!legacy(read(file)), file + ' legacy workspace colors');
+const earth = phases.find(p => p.code === '27.PH-EARTH').items;
+assert.deepEqual(['timbers', 'stiffeners', 'deadmen', 'screws', 'stringers', 'treads', 'rails', 'handrails', 'stone', 'drain'].map(k => parseInt(earth[k], 10)), [96, 26, 18, 650, 5, 12, 4, 4, 768, 150]);
 assert.deepEqual(fillEstimate(), { area: 2048, compacted: 7168, loose: 8960, yards: 8960/27, select: 7680, selectYards: 7680/27, loads: 19, cap: 1230, tons: 64, reserve: 50 });
 assert.deepEqual([1, 5].map(lift => fillEstimate(lift).loose), [2560, 12800]);
 for (const invalid of [0.9, 5.1, NaN]) assert.throws(() => fillEstimate(invalid), /lift/);
 assert.deepEqual(accounts.map(a => [a.username, a.role]), ['dylan', 'clarissa', 'jeff', 'karen', 'boston'].map(name => [name + '_collyge', 'FULL_APP_EQUAL']));
-assert.deepEqual([...accounts.map(a => a.username), 'bpston_collyge', 'unknown', null].filter(isHouseholdFinanceAuthorized), ['dylan_collyge', 'clarissa_collyge']);
+for (const test of [isHouseholdFinanceAuthorized, u => canAccess(u, 'household_banking_vault')]) assert.deepEqual([...accounts.map(a => a.username), 'bpston_collyge', 'unknown', null].filter(test), ['dylan_collyge', 'clarissa_collyge']);
 assert(normalizeUsername('bpston_collyge') === 'boston_collyge', 'Missing Boston alias');
 expectError(() => normalizeUsername('unknown'), 'invalid_member');
 for (const url of ['https://example.invalid/exec', validateEndpoint() + '?redirect=true']) expectError(() => validateEndpoint(url), 'invalid_endpoint');
 const { Crop_Blocks: blocks, Containers_Supplies: stock, Irrigation_Zones: water, ...rest } = blueprint();
 assert.deepEqual(['PRODUCTION', 'LANDSCAPE'].map(agro.quantity), [6103, 190]);
 for (const a of areas) assert.equal(agro.plants.filter(p => p.area === a).reduce((n, p) => n + p.qty, 0), a.quantity, a.code);
-assert(blocks.every(b => agro.plantGuide(b.id).reduce((n, p) => n + p.qty, 0) === b.quantity), 'Block allocation');
+assert(blocks.every(b => b.zone_id !== 'DAD_EXCLUSION' && agro.plantGuide(b.id).reduce((n, p) => n + p.qty, 0) === b.quantity), 'Block exclusion and allocation');
 for (const p of agro.plants) {
   assert(p.whereToPlant && p.spacing && p.rowLayout && p.mowerDeck && p.phMin < p.phMax && p.processSteps.length === 6 && p.processSteps.every(s => s.stage && s.task), p.id);
   assert(Array.isArray(p.weeklyFertilityPlan) && p.weeklyFertilityPlan.length === 6 && agro.programFor(p, 'active')?.npk, p.id);
   assert.deepEqual([p.phMin - .1, p.phMin, p.phMax, p.phMax + .1].map(x => agro.phStatus(p, x).inRange), [false, true, true, false]);
 }
-assert(Object.keys(rest).length === 8 && rest.Zones.length === 8, 'Missing blueprint tables or areas');
 assert.deepEqual([countPlants(blocks), plantTotals], [{ production: 6103, ornamental: 190 }, { trees: 4000, landscape: 190, all: 6293 }]);
 assert.deepEqual(rest.Zones.map(z => blocks.reduce((n, row) => row.zone_id === z.id ? n + row.quantity : n, 0)), [1250, 1508, 60, 180, 0, 355, 2750, 190], 'Zone counts');
-assert(blocks.every(row => row.zone_id !== 'DAD_EXCLUSION'), 'Exclusion zone planted');
 assert(water.length === 12 && water.every((row, i) => row.schedule.startsWith('Sequential ' + (i + 1) + ' of 12')), 'Irrigation sequence');
 assert(stock.length === 8 && stock.every(r => r.quantity == null && r.par === (r.id === 'POT_20' ? 60 : null)), 'Initial stock / par');
-assert(rest.Woodshop_SKUs.length === 5 && !rest.Finance_Ledger.length, 'Shop or finance seed');
+assert.deepEqual([Object.keys(rest).length, rest.Zones.length, rest.Woodshop_SKUs.length, rest.Finance_Ledger.length], [8, 8, 5, 0], 'Blueprint tables');
 const localMs = await withGlobals(checkClient, 'localStorage', 'fetch');
-await checkShell();
-const summary = `${checkViews()} modules | ${workspaces.length} workspaces | keypad logic mean ${checkKeypad()} ms`;
+assert.equal(workspaces.length, contracts.length, 'Shared workspace count');
+await Promise.all(contracts.map(async ([id, file, title], index) => {
+  const route = resolveRoute('#' + id);
+  assert(route === workspaces[index] && route.id === id && route.title === title && !route.public, 'Invalid workspace ' + id);
+  checkLoader(route, file);
+  assert(await loadView(route), 'Missing workspace ' + id);
+}));
+const [manual, storefront, tree] = ['#manual/A-01', '#shop', '#agronomy/TREES_N'].map(hash => resolveRoute(hash));
+assert(manual?.public && manual.sku === 'A-01' && storefront?.public, 'Invalid public routes');
+for (const [route, view] of [[manual, 'manual-reader'], [storefront, 'storefront']]) checkLoader(route, view);
+for (const [alias, id] of [['shop', 'storefront'], ['av', 'drive-mode']]) assert.equal(await loadView(resolveRoute('#' + alias)), await loadView(resolveRoute('#' + id)));
+assert(!resolveRoute('#manual/../private') && !resolveRoute('#home') && !resolveRoute('#household-banking', 'bpston_collyge'), 'Unexpected route');
+assert.match(agro.countdown(agro.plantGuide(tree.plantId)[0], '2025-03-31', '2025-04-01'), /2030-12-01/);
+assert((await Promise.all(['household-banking', 'table-management', 'docks', 'av'].map(id => loadView(resolveRoute('#' + id, accounts[0].username))))).every(Boolean));
+checkMarkup(visibleWorkspaces(accounts[0].username));
+const checking = [1, 2, 3].map(n => ({ account_id: 'test' + n, last4: String(n).padStart(4, '0'), starting_balance: n }));
+const bill = { bill_id: 'test', name: 'Fixture', due_day: 1, expected_amount: 2, expected_account_last4: checking[0].last4 };
+const plan = parsePlan(JSON.stringify({ Household_Accounts: checking, Household_Bills: [bill] }));
+const transactions = await parseArvestCsv('Date,Description,Amount\n1/2/2027,Fixture,-2\n1/2/2027,Fixture,-2', checking[1].last4);
+const [match] = autoMatch({ ...plan, transactions }, '2027-01').bills;
+assert(transactions.length === 1 && match.paid_status === 'AUTO_MATCHED' && /Wrong account/.test(match.mismatch_note));
+const [low, safe] = projectLedger(plan, '2027-01-01').accounts;
+assert(low.days.length === 31 && low.min31DayBalance === -1 && low.availableToSpend === 0 && low.status.includes('BELOW FLOOR') && safe.status === 'SAFE');
+assert.equal(await loadView({ load: () => Promise.reject(new TypeError('Failed to fetch dynamically imported module')) }), null);
+assert.equal(await loadView({ load: async () => ({ mountView }) }), mountView, 'Available module did not load');
+assert.deepEqual([nextValue('1.2', '.'), nextValue('123', '⌫'), nextValue('', '.')], ['1.2', '12', '0.']);
+assert.deepEqual(timed(8, () => ['spec', 'plantedQty', 'matchPct', 'soilPh', 'avNote'].map(nextField)), ['plantedQty', 'matchPct', 'soilPh', 'avNote', 'markDone']);
+const grid = new EventTarget(), output = { value: '' }, down = Object.assign(new Event('pointerdown'), { isPrimary: true, button: 0 });
+bindKeys(grid, output);
+const start = performance.now();
+for (let i = 0; i < 10000; i++) {
+  grid.textContent = i % 2 ? '⌫' : '8';
+  grid.dispatchEvent(down);
+  assert(output.value === (i % 2 ? '' : '8'), 'Incorrect keypad input');
+}
+const average = (performance.now() - start) / 10000;
+assert(average < 8, 'Slow keypad input');
+const summary = `${checkViews()} modules | ${workspaces.length} workspaces | keypad logic mean ${average.toFixed(5)} ms`;
 await checkWorker();
 await withGlobals(checkUpdates, 'location', 'caches', 'fetch');
 for (const p of agro.plants) assert.equal(resolveZone(resolveRoute('#map-zones/' + p.blockCode)?.zoneCode)?.areas[0], p.area, 'Missing registry code ' + p.blockCode);

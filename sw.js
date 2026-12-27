@@ -1,9 +1,16 @@
-const CACHE_VERSION = 'cfo-v12.26.26.15';
+const CACHE_VERSION = 'cfo-v12.26.26.16';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
   './src/engine/self-funding-phase-engine.js',
   './src/core/homestead-master-bom.js', './src/core/holiday-decor-catalog.js', './src/views/materials-bom-view.js',
+  './src/views/table-management-view.js', './src/views/user-role-access-panel.js',
+  './src/engine/weather-gdd-guard-engine.js', './src/views/smart-field-guard-view.js',
+  './src/engine/que-lifecycle-engine.js', './src/views/que-workspace-view.js',
+  './src/views/drive-av-view.js', './src/views/item-detail-keypad-sheet.js',
+  './src/ui/cfo-custom-controls.js', './src/ui/sync-progress-modal.js',
+  './src/engine/inventory-par-engine.js', './src/engine/store-shipping-engine.js', './src/engine/woodshop-bom-engine.js',
+  './src/views/ops-equipment-view.js',
   './assets/homestead-vision.jpg', './assets/pool-hangout-render.jpg', './assets/homestead-blueprint.jpg', './assets/google-earth-zones.jpg',
   './assets/homestead-vision.svg', './assets/pool-hangout-render.svg', './assets/homestead-blueprint.svg', './assets/google-earth-zones.svg',
   './src/core/block-owner-resolver.js', './src/engine/canonical-farm-row.js', './src/engine/publish-farm-evaluation.js',
@@ -30,7 +37,7 @@ self.addEventListener('install', event => {
 
 async function precache() {
   const cache = await caches.open(cacheName);
-  await cache.addAll(files.map(file => new Request(new URL(file, scope), { cache: 'reload' })));
+  await cache.addAll(files.map(file => new Request(new URL(file, scope), { cache: 'no-store', referrerPolicy: 'no-referrer' })));
   await self.skipWaiting();
 }
 
@@ -39,6 +46,8 @@ self.addEventListener('activate', event => {
 });
 
 async function activate() {
+  const installed = await caches.match(scope + 'version.json', { cacheName });
+  if (installed?.status !== 200) throw Error('Release cache incomplete.');
   const names = await caches.keys();
   const old = names.filter(name => name.startsWith(prefix) && name !== cacheName);
   await Promise.all(old.map(name => caches.delete(name)));
@@ -59,16 +68,23 @@ function shellKey(request) {
 }
 
 self.addEventListener('fetch', event => {
-  const key = shellKey(event.request);
+  const request = event.request;
+  const target = new URL(request.url);
+  const options = { cache: 'no-store', referrerPolicy: 'no-referrer' };
+  if (request.method === 'POST' && target.origin === 'https://script.google.com' && /^\/macros\/s\/[\w-]+\/exec$/.test(target.pathname)) {
+    event.respondWith(fetch(request, options));
+    return;
+  }
+  const key = shellKey(request);
   if (!key) return;
-  const network = fetch(event.request, { cache: 'no-store' })
+  const network = fetch(request, options)
     .then(response => ({ response }), error => ({ error }));
   event.waitUntil(network.then(({ response }) => storeResponse(key, response)));
   event.respondWith(networkFirst(network, key));
 });
 
 async function storeResponse(key, response) {
-  if (!response?.ok || response.redirected) return;
+  if (response?.status !== 200 || response.redirected) return;
   try {
     const copy = response.clone();
     const cache = await caches.open(cacheName);

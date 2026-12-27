@@ -6,6 +6,14 @@
   background: #09090b;
   color: #f8fafc;
 }
+.cfo-page.farm-photos {
+  --photo-clearance: calc(var(--header-height, 52px) + var(--banner-height, 0px) + env(safe-area-inset-top, 0px) + 12px);
+  padding-block-start: max(16px, env(safe-area-inset-top, 0px));
+}
+.cfo-page.farm-photos, .farm-photos :is(article, form, button, a, input, select) {
+  scroll-margin-block-start: var(--photo-clearance);
+}
+.farm-photos [data-upload] { width: 100%; min-height: 44px; border-color: #903343; background: #40141e; }
 @supports (overflow: clip) {
   .cfo-page { overflow-x: clip; }
 }
@@ -209,11 +217,11 @@ button[aria-pressed=true], .cfo-btn-primary, .cfo-dashboard form button[type=sub
 .cfo-modal-dark {
   width: min(100%, 490px);
   max-height: 92dvh;
-  margin: auto auto 0;
+  margin: auto;
   background: #121217f2;
   backdrop-filter: blur(18px);
   border: 1px solid var(--edge);
-  border-radius: 20px 20px 0 0;
+  border-radius: 18px;
   padding: 16px 16px max(18px, env(safe-area-inset-bottom));
   overflow: auto;
 }
@@ -241,7 +249,6 @@ button[aria-pressed=true], .cfo-btn-primary, .cfo-dashboard form button[type=sub
   from { transform: translateY(32px); opacity: .5; }
   to { transform: translateY(0); opacity: 1; }
 }
-.pool-shortcut { display:inline-flex;align-items:center;min-height:44px;margin-top:8px;color:#ffded1;font-weight:700;font-size:14px; }
 .pool-takeoff { display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:14px;line-height:1.5;overflow-wrap:anywhere; }
 .pool-takeoff .take-head,.pool-takeoff .take-ends { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px; }
 .pool-takeoff output,.take-head b,.take-phase summary b { color:#ffa1a5;font-variant-numeric:tabular-nums; }
@@ -266,3 +273,86 @@ button[aria-pressed=true], .cfo-btn-primary, .cfo-dashboard form button[type=sub
 .zone-sheet [data-build] { margin-top:12px;white-space:normal; }
 .zone-sheet .pool-takeoff .cfo-grid-2 { grid-template-columns:minmax(0,1fr); }
 @media(min-width:920px){.zone-sheet .pool-takeoff .cfo-grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Shared shell controls and operational cards */
+dialog.cfo-picker, dialog.cfo-glass-dialog, .shell-sheet, #signin, #installer {
+  margin:auto;
+  border:1px solid #ffffff22;
+  background:linear-gradient(145deg,#26090df5,#100d12f7 55%,#09090bf5);
+  backdrop-filter:blur(24px);
+  border-radius:18px;
+  box-shadow:0 24px 80px #0009, inset 0 1px #ffffff0d;
+  max-height:90dvh;
+}
+dialog.cfo-picker {
+  position:fixed;
+  margin:0;
+  inset:auto;
+  padding:6px;
+  border-radius:14px;
+  overscroll-behavior:contain;
+}
+dialog.cfo-picker::backdrop { background:#0004; }
+.cfo-picker button {
+  display:flex; width:100%; min-height:40px; justify-content:space-between;
+  padding:9px 12px; background:none; text-align:left; border:0; border-radius:9px;
+}
+.cfo-picker button[aria-current=true], .cfo-picker button:enabled:hover { background:#70142777; color:#ffc2c5; }
+.cfo-picker button[aria-current=true]::after { content:"✓"; color:#ff8490; }
+.cfo-picker button:focus-visible { outline-offset:-1px; }
+select:not([multiple]) { cursor:pointer; }
+.cfo-glass-dialog { padding:22px; width:min(420px,94vw); }
+.sync-head,.sync-foot { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.sync-head output { color:#ff929c; font-size:22px; font-weight:750; font-variant-numeric:tabular-nums; }
+.sync-foot { margin-top:18px; }
+.sync-foot button,.sync-foot button.primary { flex:1; margin:0; }
+#cfo-sync-progress-modal ol { list-style:none; margin:0; padding:0; }
+#cfo-sync-progress-modal li {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:10px; align-items:center;
+  padding:11px 0; border-bottom:1px solid var(--edge);
+  color:#b1a4ae; font-size:clamp(10px,2.7vw,12px); font-weight:650; letter-spacing:.025em;
+}
+#cfo-sync-progress-modal i {
+  font-style:normal; display:grid; place-items:center; border:1px solid #ffffff24;
+  width:25px; height:25px; border-radius:50%; font-variant-numeric:tabular-nums;
+}
+#cfo-sync-progress-modal [data-step=active] { color:var(--text-primary); }
+#cfo-sync-progress-modal [data-step=active] i { background:#be123c; box-shadow:0 0 12px #be123c66; }
+#cfo-sync-progress-modal [data-step=done] { color:#ffacb6; }
+#cfo-sync-progress-modal [data-step=done] i { background:#7c152766; border-color:#ff899344; }
+#cfo-sync-progress-modal progress { --fill:#fa3e59; height:7px; }
+#cfo-sync-progress-modal p { min-height:40px; }
+.field-map .zone-sheet .zone-heading:has(#global-header-inline-back) { grid-template-columns:auto minmax(0,1fr) auto; }
+.op-list { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+.op-head { display:flex; gap:8px; align-items:center; }
+.cfo-op-card, .cfo-dashboard .cfo-op-card {
+  min-height:76px; background:var(--glass); backdrop-filter:blur(14px);
+  gap:5px; border:1px solid #ffffff18; border-radius:13px; padding:7px 10px;
+  font-variant-numeric:tabular-nums; align-content:center;
+}
+.pool-shortcut { margin-left:auto; font-size:12px; letter-spacing:.01em; color:#f79ba9; padding:5px 0; }
+.op-head { font-size:13px; line-height:1.2; font-weight:650; }
+.op-owner::after { content:'▾'; }
+.cfo-dashboard .op-head a { color:var(--text-primary); text-decoration:none; }
+.cfo-dashboard .op-head .op-zone { font-size:11px; color:var(--rose); flex:none; }
+.op-owner,.cfo-dashboard .op-owner {
+  min-height:26px; margin-left:auto; padding:4px 8px; color:#ffb6bf; background:#e122411c;
+  border:1px solid #f23b5529; border-radius:18px; font-size:11px; flex:none;
+}
+.cfo-six-metrics { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); margin:0; }
+.cfo-six-metrics div { text-align:center; border-left:1px solid #ffffff14; }
+.cfo-six-metrics div:first-child { border:0; }
+.cfo-six-metrics dt { color:#bdb4bf; font-size:10px; font-weight:600; }
+.cfo-six-metrics dd { margin:0; font-size:14px; font-weight:700; line-height:1.2; }
+@media(min-width:920px) {
+  .op-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:460px) {
+  .op-head { gap:5px; font-size:12px; }
+  .cfo-dashboard .op-owner { font-size:10px; padding:4px 5px; white-space:nowrap; gap:3px; }
+  .cfo-dashboard .op-head .op-zone { font-size:10px; }
+}
+@media(max-width:359px) {
+  .op-head { font-size:11px; gap:4px; }
+  .cfo-dashboard .cfo-op-card { padding-inline:6px; }
+}

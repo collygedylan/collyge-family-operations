@@ -1,3 +1,5 @@
+import { accounts, requireCapability, requireManager } from '../core/family-auth.js';
+import { areas } from '../core/zone-code-registry.js';
 import { blockCodeOf, ownerResolver, readFarmSetting } from '../core/block-owner-resolver.js';
 import { shop } from '../core/seed-schedule-and-shop.js';
 import { plants } from './agronomy-lifecycle-engine.js';
@@ -41,6 +43,17 @@ function evaluationRows(tables) {
   });
 }
 
+function hydrateEvidence(record, tables) {
+  if (!record.photoPages) return record;
+  const photos = record.photoPages.flatMap(key => {
+    if (!/^farm_evidence_[\w-]+$/.test(key)) throw Error('Invalid photo page.');
+    const page = readFarmSetting(tables, key, null);
+    if (!Array.isArray(page)) throw Error('Missing photo metadata. Run sync before editing.');
+    return page;
+  });
+  return { ...record, photos };
+}
+
 export function evaluations(tables) {
   const result = new Map();
   for (const record of evaluationRows(tables)) {
@@ -49,7 +62,7 @@ export function evaluations(tables) {
     const id = farmKey(key);
     const previous = result.get(id);
     if (!previous || (previous.updatedAt ?? '') <= (record.updatedAt ?? '')) {
-      result.set(id, { ...previous, ...record, ...key });
+      result.set(id, { ...previous, ...hydrateEvidence(record, tables), ...key });
     }
   }
   return result;
@@ -130,7 +143,9 @@ function quantities(row, orders) {
   const standReservedQty = Number(stand) + orders;
   const reservedQty = Number(evaluation.reservedQty ?? live.reservedQty ?? live.reserved_qty ?? standReservedQty);
   const matchPct = Number(evaluation.matchPct ?? live.matchPct ?? live.match_pct ?? 0);
-  const readyMatchQty = Math.round((matchPct / 100) * plantedQty);
+  const estimated = Math.round((matchPct / 100) * plantedQty);
+  const packed = evaluation.plantedQty === plantedQty ? evaluation.readyAfterPacking : null;
+  const readyMatchQty = packed ?? estimated;
   return { ...key, plantedQty, standReservedQty, reservedQty, availableQty: plantedQty - reservedQty, matchPct, readyMatchQty };
 }
 
@@ -163,12 +178,19 @@ function evidence(row, ready, now) {
   return [...photos.values()];
 }
 
+function effectiveLock(lock, ready, photos) {
+  if (!lock?.locked) return lock ?? { locked: false, lockedBy: null, lockedAt: null };
+  if (ready > 0 && (!photos.length || photos.some(photo => !photo.freshnessExpired))) return lock;
+  // Retain the receipt for Que even when stock or photo age reopens the row.
+  return { ...lock, locked: false };
+}
+
 function hydrate(row, context) {
   const { key, plant, live, evaluation, shared, sources, targetQty } = row;
   const metrics = quantities(row, context.orders.get(farmKey(key)) ?? 0);
   const photos = evidence(row, metrics.readyMatchQty, context.now);
   const evalOwner = context.owner(key.itemCode, key.blockCode);
-  const completedLock = evaluation.completedLock ?? live.completedLock ?? { locked: false, lockedBy: null, lockedAt: null };
+  const completedLock = effectiveLock(evaluation.completedLock ?? live.completedLock, metrics.readyMatchQty, photos);
   return {
     ...metrics, ...soil(row), targetQty, name: plant?.name ?? live.name ?? live.crop ?? key.itemCode,
     category: plant?.category ?? (row.sku ? 'WOODSHOP' : 'PRODUCTION'),
@@ -230,4 +252,66 @@ export function listCanonicalFarmRows(state, filter = {}) {
 
 export function resolveCanonicalFarmRow(key, state) {
   return select(listCanonicalFarmRows(state), identity(key));
+}
+
+export function assignmentRows(tables) {
+  const rows = new Map();
+  const blocks = new Set();
+  for (const { itemCode, blockCode, name, category } of listCanonicalFarmRows(tables)) {
+    const id = itemCode + '|' + blockCode;
+    blocks.add(blockCode);
+    rows.set(id, { id, itemCode, blockCode, name, category });
+  }
+  for (const area of areas) {
+    if (blocks.has(area.code) || area.code === 'EX-DAD') continue;
+    const id = '|' + area.code;
+    rows.set(id, { id, itemCode: '', blockCode: area.code, name: area.name, category: 'BLOCK' });
+  }
+  return [...rows.values()].sort((a, b) => a.blockCode.localeCompare(b.blockCode) || a.name.localeCompare(b.name));
+}
+
+function assignmentId(entry) {
+  const item = String(entry.itemCode ?? entry.item_code ?? '').trim().toUpperCase();
+  return item + '|' + blockCodeOf(entry.blockCode ?? entry.block_code);
+}
+
+function mergeAssignments(previous, changes) {
+  const ids = new Set(changes.map(assignmentId));
+  if (Array.isArray(previous)) return [...previous.filter(row => !ids.has(assignmentId(row))), ...changes];
+  const next = { ...previous };
+  for (const [id, value] of Object.entries(previous)) {
+    const parts = id.split(/[:|/]+/);
+    const blockCode = parts.pop();
+    const row = { itemCode: parts[0], blockCode, ...(typeof value === 'object' ? value : {}) };
+    if (ids.has(assignmentId(row))) delete next[id];
+  }
+  for (const change of changes) next[assignmentId(change)] = change.ownerUsername;
+  return next;
+}
+
+function saveOwners(client, ids, ownerUsername) {
+  const setting = 'table_assignments_json';
+  if (!accounts.some(account => account.username === ownerUsername)) throw Error('Select a family member.');
+  const tables = client.getSnapshot();
+  const selected = new Set(ids);
+  const rows = assignmentRows(tables).filter(item => selected.has(item.id));
+  if (!rows.length || rows.length !== selected.size) throw Error('Check the selected rows and try again.');
+  const changes = rows.map(({ itemCode, blockCode }) => ({ itemCode, blockCode, ownerUsername }));
+  const value = JSON.stringify(mergeAssignments(readFarmSetting(tables, setting, {}), changes));
+  if (value.length > 49000) throw Error('Assignments exceed the Sheets cell limit.');
+  client.upsertRow('App_Settings', { key: setting, value });
+}
+
+export function assignOwners(actor, client, ids, ownerUsername) {
+  requireManager(actor);
+  saveOwners(client, ids, ownerUsername);
+}
+
+export function assignFarmBlock(row, ownerUsername, actor, client) {
+  if (actor.preview) throw Error('Sign in to assign a block.');
+  const tables = client.getSnapshot();
+  requireCapability(actor.username, 'edit_any_row', tables);
+  const current = resolveCanonicalFarmRow(row, tables);
+  if (!current || current.completedLock.locked || current.ownerUsername !== row.ownerUsername) throw Error('Review the latest row first.');
+  saveOwners(client, [assignmentId(current)], ownerUsername);
 }

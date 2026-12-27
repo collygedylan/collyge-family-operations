@@ -36,7 +36,7 @@ function levels() {
       <output data-grade></output><button class="cfo-btn-primary">Save readings</button>
     </form>
     <b>Sightline target</b>
-    <p>Finished pad 3.0–3.5 ft (36–42″) below upper pool coping. Five 7.5″ rises give 37.5″. Check the planned +7″ to +9″ seated eye clearance against actual water level.</p>
+    <p>Finished pad 3.0–3.5 ft (36–42″) below upper pool coping. Six 7″ rises span 42″. Confirm uniform rise and 11″ treads against the measured drop. Check the planned +7″ to +9″ seated eye clearance against actual water level.</p>
   </section>`;
 }
 
@@ -45,7 +45,8 @@ function layout() {
     <div data-funding style="overflow-wrap:anywhere"></div>
     <progress max="${itemIds.length}" value="0" aria-label="Build completion"></progress>
     <div role="status" aria-live="polite" data-receipt></div>
-    <p>Planning takeoff · verify dimensions, quantities and construction details on site before work.</p>
+    <p><strong>122 LF pressure-treated 6×6 retaining wall</strong> · Centered 6 ft lumber stairs with six steps.</p>
+    <p>Planning quantities only. Confirm loads, elevations and details with a site engineer before ordering or building.</p>
     <div class="cfo-grid-2">${calculator()}${levels()}</div>
     <h3>Materials &amp; construction</h3>${phases.map(phaseCard).join('')}`;
 }

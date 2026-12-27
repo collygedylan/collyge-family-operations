@@ -6,17 +6,28 @@ export const baseline = 3.5;
 export const pad = { length: 64, width: 32 };
 export const phases = [
   {
-    code: '27.PH-EARTH', title: 'Walls & drainage',
+    code: '27.PH-EARTH', title: 'Heavy lumber wall, stairs & drainage',
     items: {
       locate: 'Confirm 811 locate and private utilities before excavation',
       laser: 'Record laser readings and confirm finished elevations',
-      review: 'Review soil, wall, drainage and compaction design with site professionals',
+      review: 'Have a site engineer review soil, pool loads, anchorage, stair framing, drainage and compaction before ordering',
       fill: 'Confirm select clay/chert fill and ¾″ crusher-run limestone cap quantities',
-      wall: '55–65 tons Oklahoma buff sandstone · 128 LF dry-stack wall · 1½″/ft planned batter',
-      stone: '768 ft³ (40 tons) #57 washed drainage stone',
+      timbers: '96 × 6×6 × 12′ UC4B ground-contact pressure-treated timbers · 122 LF net · 7 exposed courses + 1 buried toe-key course · stagger joints',
+      stiffeners: '26 × 6×6 × 8′ ground-contact PT stiffener and stair-cheek posts · 36″–42″ embedment · 5–6 ft spacing',
+      deadmen: '18 × 6×6 × 8′ ground-contact PT T-deadman tie-backs · 4 ft into compacted fill at mid-wall height · 8 ft spacing',
+      screws: '650 × 10″–12″ × ⅜″ structural timber screws · GRK RSS / TimberLOK · 24″ O.C. per course plus deadman joints',
+      opening: 'Centered 6 ft wide built-in lumber staircase · 6 steps · approximately 7″ rise × 11″ tread',
+      stringers: '5 × 2×12 × 10′ PT stair stringers · 18″ O.C.',
+      treads: '12 × 2×6 × 12′ PT or cedar tread boards · 2 boards per step',
+      rails: '4 × 4×4 × 8′ PT rail posts',
+      handrails: '4 × 2×6 × 10′ caps / handrails',
+      angles: 'Exterior structural stair-angle brackets · confirm count and fastener compatibility',
+      stone: '768 ft³ (40 tons) #57 washed drainage stone · 12″–18″ chimney directly behind timbers',
       grid: '2 rolls biaxial geogrid',
-      textile: '2 rolls 6 oz geotextile fabric',
-      drain: '150 LF of 4″ French drain · confirm south daylight outlet',
+      textile: '2 rolls 6 oz non-woven geotextile filter fabric',
+      drain: '150 LF of 4″ perforated PVC French drain · daylight south',
+      torches: '10 matte-black tiki torches',
+      board: 'Refresh deep-end diving board pad · verify pool and board compatibility before use',
       grade: 'Verify drainage, compacted lift and coping sightline'
     }
   },
@@ -43,12 +54,12 @@ export const phases = [
       rafters: '24 rafters · 2×8×20′',
       ties: '48 H2.5A hurricane ties',
       purlins: '30 purlins · 2×4×16′',
-      roof: '15 black 26-gauge metal roof panels · 20′ each',
+      roof: '15 matte-black 26-ga metal roof panels · 20′ each',
       barrier: 'Radiant barrier',
       sills: '16 pressure-treated sill plates · 2×4×16′',
       studs: '75 studs · 2×4×10′',
       plates: '24 top plates · 2×4×16′',
-      siding: '24 sheets white LP SmartSide board-and-batten',
+      siding: '24 sheets crisp white LP SmartSide board-and-batten',
       floor: 'Raised office floor · 2×6 pressure-treated frame and ¾″ AdvanTech subfloor',
       door: '36″ × 80″ insulated door',
       windows: '2 Low-E windows · 36″ × 48″',
@@ -62,8 +73,9 @@ export const phases = [
   {
     code: '27.PH-HSE', title: '472620 farmhouse & four Nest cameras',
     items: {
-      brick: 'Finish crisp white exterior brick paint',
-      fence: 'Spray fence dark charcoal / bronze',
+      brick: 'Crisp white siding and painted brick',
+      houseRoof: 'Matte-black 26-ga metal roof',
+      fence: 'Matte-black fence and dual solar gate',
       slider: 'Measure carport-to-sunroom opening · 60″ × 80″ or 72″ × 80″ vinyl sliding glass door',
       propane: 'Propane gravel pad and louvered screen · verify service access and clearances',
       entryCam: 'Google Nest · driveway entry · solar',
@@ -102,6 +114,8 @@ export function readProgress(snapshot) {
   const raw = snapshot?.App_Settings.find(row => row.key === progressKey)?.value;
   if (!raw) return { done: [], lift: baseline, laser: null };
   const data = JSON.parse(raw);
+  // Retire the old stone checklist item without marking any timber work complete.
+  if (Array.isArray(data?.done)) data.done = data.done.filter(id => id !== 'wall');
   if (!Array.isArray(data?.done) || !data.done.every(id => itemIds.includes(id)) || !Number.isFinite(data.lift)) {
     throw Error('Check the saved pool plan before editing.');
   }

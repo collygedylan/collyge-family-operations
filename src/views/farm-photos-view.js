@@ -21,7 +21,7 @@ const css = `
 .farm-photos .fp-label {display:inline-block;border-radius:20px;font-size:12px;padding:5px 10px;background:#551425;color:#ffdbdc}
 .farm-photos .fp-label[data-state=PENDING] {background:#432e1b;color:#ffd49a}
 .farm-photos .fp-label[data-state=APPROVED] {background:#153737;color:#99efda}
-.farm-photos .fp-status:not(:empty) {position:sticky;top:calc(var(--header-height) + var(--banner-height,0px));z-index:3;
+.farm-photos .fp-status:not(:empty) {position:sticky;top:var(--photo-clearance);z-index:3;
   padding:12px;border:1px solid #823348;border-radius:10px;background:#301722}
 .farm-photos .fp-status[data-error=true] {color:#ffb6bc}
 .farm-photos .fp-grid {display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));align-items:start}
@@ -110,21 +110,19 @@ function actions(photo, edit) {
   if (!edit) return '<small>Read only · Dylan and Clarissa review placements.</small>';
   const approve = '<button class="cfo-btn-primary" disabled data-review="approve">✓ Approve &amp; Place in Zone</button>';
   const undo = '<button data-review="unpublish">↩ Unpublish / Back to Review</button>';
-  return `<div class="fp-actions">
-    ${photo.status === 'APPROVED' ? undo : approve}
-    <button data-upload>📷 Upload / Replace Photo</button><input type="file" accept="image/*" hidden>
-  </div>`;
+  return `<div class="fp-actions">${photo.status === 'APPROVED' ? undo : approve}</div>`;
 }
 
 function card(view, photo, edit) {
   const article = document.createElement('article');
   article.className = 'cfo-card';
   article.photo = photo;
+  const upload = edit ? '<button data-upload>📷 Upload / Replace Photo</button><input type="file" accept="image/*" hidden>' : '';
   const live = photo.status === 'APPROVED';
   const labels = photo.blockCodes.map(code => `<span class="fp-label">${badge(code)}</span>`);
   article.innerHTML = `<div class="fp-line"><span class="fp-label" data-state="${photo.status}">${live ? '✓ Approved &amp; placed' : 'Pending Review'}</span>
     <small>${photo.driveUrl ? 'Drive upload' : photo.id}</small></div>
-    <h3></h3><button data-preview></button><small data-detail></small><p></p>
+    <h3></h3><button data-preview></button>${upload}<small data-detail></small><p></p>
     <div class="fp-line">${labels.join('')}</div><div><b>Places Into:</b> ${places(photo)}</div>
     ${pinFields(photo, edit)}<small data-audit></small>${actions(photo, edit)}`;
   article.querySelector('h3').textContent = photo.title;

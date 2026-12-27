@@ -1,8 +1,11 @@
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import {
-  addPaidOrder, closedOrders, customerCatalog, dimensions, dollars, fulfill, headers, openOrders, parcelDefaults,
+  addPaidOrder, docks, lotOptions, customerCatalog, dimensions, dollars, fulfill, headers, openOrders, parcelDefaults,
   pirateShipCsv, products, required, saveListing, storeLive, toggleStore
 } from '../engine/store-shipping-engine.js';
+
+import { planPill } from '../engine/que-lifecycle-engine.js';
+import { today } from '../engine/inventory-par-engine.js';
 
 const css = `
 .cfo-store p:empty{display:none}
@@ -17,7 +20,13 @@ const css = `
 .cfo-store .price{font-size:22px;color:#ff9292}
 .cfo-store .group{margin:20px 0 10px;padding-left:10px;border-left:4px solid var(--crimson-primary)}
 .cfo-store img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px}
-.cfo-store .record{border-top:1px solid var(--edge);padding:10px 0}
+.cfo-store .dock{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-height:84px;text-align:left;justify-items:start;padding:14px;border-radius:14px;background:var(--glass)}
+.cfo-store .dock b{font-size:16px;overflow-wrap:anywhere}
+.cfo-store .dock small{font-size:12px;color:#d6c9cc}
+.cfo-store .dock span{font-size:12px;padding:4px 9px;border-radius:14px;background:#73162b;color:#fff}
+.cfo-store [data-order]{overflow-wrap:anywhere}
+.cfo-store :is(form,label,select,.flow){min-width:0}
+.cfo-store .flow[hidden]{display:none}
 `;
 
 function catalogCard(item) {
@@ -129,6 +138,8 @@ function orderForm() {
       ${labelInput('Name')}
       <div class="pair">${labelInput('Email')}${labelInput('Phone')}</div>
       <label class="cfo-field">Fulfillment<select name="mode"><option value="ship">Ship</option><option value="pickup">Pickup or visit</option></select></label>
+      <label class="cfo-field">Pickup / ship date<input type="date" name="dropDate" value="${today()}" required></label>
+      <label class="cfo-field" data-lot>Block &amp; lot<select name="lot" required></select></label>
       <label class="cfo-field" data-slot>Pickup / reservation details<input name="slot"></label>
       <div class="flow" data-shipping>
         ${headers.slice(1, 4).map(labelInput).join('')}
@@ -137,7 +148,7 @@ function orderForm() {
         <div class="pair">${dimensions.map(labelInput).join('')}</div>
       </div>
       <label class="check"><input type="checkbox" name="confirmed" required>Payment confirmed</label>
-      <button class="cfo-btn-primary">Add to queue</button>
+      <button class="cfo-btn-primary">Record paid order</button>
     </form>
   </details></article>`;
 }
@@ -152,17 +163,11 @@ function adminLayout() {
         <div class="cfo-kpi-tile"><dt>Pickups</dt><dd data-pickups></dd></div>
       </dl>
       <div role="status"></div>
-      <div class="cfo-grid-2">
-        <div class="flow">${listingForm()}${orderForm()}</div>
-        <div class="flow">
-          <article class="cfo-card">
-            <h2>Open orders</h2>
-            <button class="cfo-btn-primary" data-export>📦 Export Open Orders CSV for Pirate Ship</button>
-          </article>
-          <div class="flow" data-queue></div>
-          <article class="cfo-card"><details><summary>Tracking &amp; pickups</summary><div data-history></div></details></article>
-        </div>
-      </div>
+      <div class="pair"><a class="cfo-btn-secondary" href="#smart-field">Smart Field &amp; GDD Guard →</a>
+        <button data-history>Tracking &amp; pickups</button></div>
+      <div class="flow" data-docks></div>
+      <button data-export>📦 Export Open Orders CSV for Pirate Ship</button>
+      <div class="cfo-grid-2">${orderForm()}${listingForm()}</div>
     </div>`;
 }
 
@@ -191,24 +196,102 @@ function setDefaults(form) {
   dimensions.forEach((field, index) => { form.elements[field].value = parcel[index] ?? ''; });
   form.elements.mode.value = parcel.length ? 'ship' : 'pickup';
   form.elements.mode.options[0].disabled = !parcel.length;
+  const lots = lotOptions(getSnapshot(), sku);
+  form.elements.lot.replaceChildren(new Option('Choose source…', ''), ...lots.map(item => new Option(item.label, item.value)));
+  form.elements.lot.disabled = form.querySelector('[data-lot]').hidden = !lots.length;
   configureDelivery(form);
 }
 
-function queueCard({ row, info }) {
+function orderCard({ row, info }, dock, history) {
   const card = document.createElement('article');
   card.className = 'cfo-card';
   card.dataset.order = row.id;
-  card.innerHTML = `<span class="cfo-pill">${info.pickup ? 'Pickup' : 'Ship'}</span><h3></h3><b></b><p></p><form>
-    ${info.pickup ? '' : `<label class="cfo-field">Carrier tracking number<input name="tracking" required></label>
-    <label class="check"><input type="checkbox" name="boxed">Carton already deducted at build</label>`}
-    <button class="cfo-btn-primary">${info.pickup ? 'Confirm collection' : 'Stamp tracking & ship'}</button>
-  </form>`;
+  const address = info.address ?? {};
+  const destination = dock === 2 ? headers.slice(2, 8).map(key => address[key]).filter(Boolean).join(', ') : info.slot;
+  const box = dock === 2 ? dimensions.map(key => key + ' ' + (address[key] ?? '—')).join(' · ') : '';
+  const lot = [info.blockCode, info.itemCode, info.lotCode].filter(Boolean).join(' · ');
+  const stamp = [row.status, info.tracking, info.completed].filter(Boolean).join(' · ');
+  card.innerHTML = '<span class="cfo-pill"></span><h3></h3><b></b><p></p>';
+  card.querySelector('span').textContent = stamp;
   card.querySelector('h3').textContent = row.customer + ' · ' + row.id;
   card.querySelector('b').textContent = `${row.quantity} × ${row.sku_id} · ${dollars(row.total)}`;
-  const address = info.address ?? {};
-  const destination = info.pickup ? info.slot : headers.slice(2, 8).map(key => address[key]).filter(Boolean).join(', ');
-  card.querySelector('p').textContent = [destination, address.Email, address.Phone].filter(Boolean).join('\n');
+  card.querySelector('p').textContent = [lot, box, destination, address.Email, address.Phone].filter(Boolean).join('\n');
+  if (history) return card;
+  const form = document.createElement('form');
+  if (dock === 2) form.innerHTML = `<label class="cfo-field">Carrier tracking number<input name="tracking" required></label>
+    <label class="check"><input type="checkbox" name="boxed">Cartons already deducted at build</label>`;
+  const lots = lotOptions(getSnapshot(), row.sku_id);
+  if (!lot && lots.length) {
+    const select = document.createElement('select');
+    select.name = 'lot';
+    select.required = true;
+    select.append(new Option('Choose source…', ''), ...lots.map(item => new Option(item.label, item.value)));
+    form.append(select);
+  }
+  if (lots.length) form.append('Packing deducts each unit from planted and ready stock. LOC MATCH % stays unchanged.');
+  const pack = document.createElement('button');
+  pack.className = 'cfo-btn-primary';
+  pack.textContent = '✓ Pack & Deduct 1-for-1';
+  form.append(pack);
+  card.append(form);
   return card;
+}
+
+function stats(n, noun, units) {
+  return n + ' ' + noun + (n === 1 ? '' : noun === 'batch' ? 'es' : 's') + ' · ' + units + (units === 1 ? ' unit' : ' units');
+}
+function tile(target, name, label, data, revenue, color) {
+  const button = document.createElement('button');
+  button.className = 'dock';
+  button.dataset.level = target;
+  button.innerHTML = '<span></span><b></b><small></small>';
+  const badge = button.querySelector('span');
+  badge.textContent = label;
+  if (color) badge.style.background = color;
+  button.querySelector('b').textContent = name + ' →';
+  button.querySelector('small').textContent = data + ' · ' + dollars(revenue);
+  return button;
+}
+
+function renderDocks(root, snapshot) {
+  const history = root.dataset.history === 'yes';
+  const channels = docks(snapshot, history);
+  const dock = channels.find(item => String(item.id) === root.dataset.dock);
+  const host = root.querySelector('[data-docks]');
+  root.querySelector('[data-history]').textContent = history ? 'Back to open orders' : 'Tracking & pickups';
+  const previous = new Map(Array.from(host.querySelectorAll('[data-order]'), el => [el.dataset.order, el]));
+  host.replaceChildren();
+  if (!dock) {
+    for (const channel of channels) {
+      const summary = stats(channel.batches.length, 'batch', channel.units);
+      host.append(tile(channel.id, channel.title, 'DOCK ' + channel.id, summary, channel.revenue));
+    }
+    return;
+  }
+  const batch = dock.batches.find(entry => entry.date === root.dataset.batch);
+  const back = document.createElement('button');
+  back.dataset.level = batch ? dock.id : '';
+  back.textContent = '← ' + dock.title + (batch ? ' · ' + batch.date : ' · All docks');
+  host.append(back);
+  if (batch) {
+    for (const order of batch.orders) {
+      const old = previous.get(order.row.id);
+      const card = orderCard(order, dock.id, history);
+      host.append(old?.isEqualNode(card) ? old : card);
+    }
+    return;
+  }
+  if (!dock.batches.length) host.append('No orders for this channel.');
+  for (const entry of dock.batches) {
+    const { date, orders, units } = entry;
+    const pill = date === 'Undated' ? { label: date } : planPill(date);
+    host.append(tile(date, date, pill.label, stats(orders.length, 'order', units), entry.revenue, pill.color));
+    if (dock.id !== 2 || history) continue;
+    const csv = document.createElement('button');
+    csv.dataset.export = date;
+    csv.textContent = '📦 Export Batch CSV for Pirate Ship';
+    host.append(csv);
+  }
 }
 
 function refresh(root) {
@@ -219,36 +302,22 @@ function refresh(root) {
   button.textContent = 'Storefront Live: ' + (live ? 'ON' : 'OFF');
   button.setAttribute('aria-pressed', String(live));
   const orders = openOrders(snapshot);
-  const queue = root.querySelector('[data-queue]');
-  const cards = new Map([...queue.children].map(card => [card.dataset.order, card]));
-  for (const order of orders) {
-    if (!cards.has(order.row.id)) queue.append(queueCard(order));
-    cards.delete(order.row.id);
-  }
-  for (const stale of cards.values()) stale.remove();
-  const count = orders.filter(order => !order.info.pickup).length;
+  renderDocks(root, snapshot);
+  const count = orders.filter(order => order.dock === 2).length;
   const status = root.querySelector('[data-setting]');
   status.textContent = live ? 'On' : 'Off';
   status.classList.toggle('safe', live);
-  const kits = new Set(snapshot.Woodshop_SKUs.map(row => row.id));
-  root.querySelector('[data-published]').textContent = products(snapshot).filter(item => item.published && kits.has(item.id)).length;
+  root.querySelector('[data-published]').textContent = products(snapshot).filter(item => item.published && item.kit).length;
   root.querySelector('[data-ship]').textContent = count;
   root.querySelector('[data-pickups]').textContent = orders.length - count;
-  root.querySelector('[data-export]').disabled = !count;
-  const history = closedOrders(snapshot).map(({ row, info }) => {
-    const node = document.createElement('p');
-    node.className = 'record';
-    node.textContent = [row.id, row.status, info.tracking, info.completed].filter(Boolean).join(' · ');
-    return node;
-  });
-  root.querySelector('[data-history]').replaceChildren(...history);
+  root.querySelector('button[data-export=""]').disabled = !count;
 }
 
-function download() {
-  const csv = pirateShipCsv(getSnapshot());
+function download(date) {
+  const csv = pirateShipCsv(getSnapshot(), date);
   const anchor = document.createElement('a');
   anchor.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  anchor.download = 'Pirate-Ship-' + new Date().toISOString().slice(0, 10) + '.csv';
+  anchor.download = 'Pirate-Ship-' + (date || today()) + '.csv';
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
 }
@@ -261,7 +330,15 @@ function submit(form) {
     form.reset();
     return setDefaults(form);
   }
-  fulfill(form.closest('[data-order]').dataset.order, data.tracking ?? '', Boolean(data.boxed));
+  fulfill(form.closest('[data-order]').dataset.order, data.tracking ?? '', Boolean(data.boxed), data.lot);
+}
+
+function navigate(root, button) {
+  if (button.hasAttribute('data-history')) root.dataset.history = root.dataset.history === 'yes' ? 'no' : 'yes';
+  const level = button.dataset.level ?? '';
+  if (level.length < 2) root.dataset.dock = level;
+  root.dataset.batch = level.length > 1 ? level : '';
+  renderDocks(root, getSnapshot());
 }
 
 function bindAdmin(root) {
@@ -286,8 +363,11 @@ function bindAdmin(root) {
   };
   root.onclick = event => {
     try {
-      if (event.target.matches('[data-export]')) download();
-      if (event.target.matches('[data-live]')) {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.matches('[data-export]')) download(button.dataset.export);
+      if (button.matches('[data-history],[data-level]')) navigate(root, button);
+      if (button.matches('[data-live]')) {
         const live = toggleStore();
         notify(root, `Store set ${live ? 'ON' : 'OFF'} locally. Verify the public shop after sync.`);
       }
@@ -305,24 +385,15 @@ export function mountView(container, ctx) {
     root.classList.add('cfo-dashboard');
     return customerView(root);
   }
-  if (!getSnapshot()) {
-    root.textContent = 'Open a family session for shipping.';
-    return;
-  }
+  if (!getSnapshot()) return root.append('Open a family session for shipping.');
   root.innerHTML = adminLayout();
   bindAdmin(root);
   refresh(root);
   const unsubscribe = subscribe(() => getSnapshot() ? refresh(root) : dispose());
-  const observer = new MutationObserver(() => {
-    if (!root.isConnected) dispose();
-  });
   function dispose() {
-    observer.disconnect();
     unsubscribe();
-    ctx?.signal?.removeEventListener('abort', dispose);
     root.remove();
   }
-  observer.observe(document.body, { subtree: true, childList: true });
   ctx?.signal?.addEventListener('abort', dispose, { once: true });
   return dispose;
 }

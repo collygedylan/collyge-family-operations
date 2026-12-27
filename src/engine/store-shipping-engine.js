@@ -1,6 +1,12 @@
-import { batchUpsert, fetchPublicCatalog, getSnapshot, upsertRow } from '../core/cfo-data-client.js';
+import * as client from '../core/cfo-data-client.js';
+import { requireCapability } from '../core/family-auth.js';
+import { state } from '../core/state.js';
+import { today } from './inventory-par-engine.js';
+import { evaluations, farmKey, listCanonicalFarmRows, resolveCanonicalFarmRow } from './canonical-farm-row.js';
+import { publishFarmRowEvaluation } from './publish-farm-evaluation.js';
 import { designs, shopData } from './woodshop-bom-engine.js';
 
+const { batchUpsert, fetchPublicCatalog, getSnapshot, upsertRow } = client;
 const extras = {
   'FARM-BERRIES': 'Seasonal berry box',
   'FARM-ORCHARD': 'Orchard harvest box',
@@ -13,7 +19,7 @@ export const dimensions = headers.slice(10, 14);
 export const required = ['Name', 'Address 1', 'City', 'State', 'Zip', 'Country', ...dimensions];
 const marker = /(?:^|\n)\[Store (ON|OFF)\] ([^\n]*)/;
 const stripe = /^https:\/\/buy\.stripe\.com\/[a-zA-Z0-9_-]+$/;
-const idPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/;
+const idPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
 export function dollars(value) {
@@ -72,6 +78,7 @@ function marked(row, live, link) {
 }
 
 export function saveListing(input) {
+  requireCapability(state.username, 'manage_storefront');
   const snapshot = getSnapshot();
   const row = listings(snapshot).find(item => item.id === input.sku);
   if (!row) throw Error('Choose a product.');
@@ -89,6 +96,7 @@ export function saveListing(input) {
 }
 
 export function toggleStore() {
+  requireCapability(state.username, 'manage_storefront');
   const snapshot = getSnapshot();
   const next = !storeLive(snapshot);
   const rows = snapshot.Woodshop_SKUs.filter(row => known(row.id));
@@ -118,9 +126,14 @@ function orderInfo(row) {
   return info;
 }
 
+function orderEntry(row) {
+  const info = orderInfo(row);
+  return { row, info, dock: channel(row, info) };
+}
+
 export function openOrders(snapshot) {
   return snapshot.Store_Orders.filter(row => /^(paid|open|to_pack)$/i.test(row.status))
-    .map(row => ({ row, info: orderInfo(row) }));
+    .map(orderEntry);
 }
 
 export function parcelDefaults(snapshot, sku) {
@@ -139,7 +152,72 @@ function shippingFields(input) {
   return values;
 }
 
+const channels = ['52×58 Roadside Stand', 'Pirate Ship Wood Shop Parcels', 'Choose-&-Cut / U-Pick Reservations'];
+const cropGroups = {
+  'FARM-BERRIES': /^27\.BR-/,
+  'FARM-ORCHARD': /^(28\.OR-|27\.CH-|27\.CIT-)/,
+  'RESERVE-TREES': /^(27|28|29|30|31)\.CT-/,
+  'RESERVE-UPICK': /^(27\.BR-|28\.OR-|27\.CH-)/
+};
+
+function channel(row, info) {
+  if (row.sku_id.startsWith('RESERVE-')) return 3;
+  if (info.pickup || row.sku_id.startsWith('FARM-')) return 1;
+  return 2;
+}
+
+function calendarDate(date) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date))) return false;
+  return new Date(date).toISOString().slice(0, 10) === date;
+}
+
+function dropDay(info) {
+  const date = info.dropDate || info.slot?.slice(0, 10);
+  return calendarDate(date) ? date : 'Undated';
+}
+
+function totals(orders) {
+  const units = orders.reduce((n, order) => n + Number(order.row.quantity), 0);
+  const cents = orders.reduce((n, order) => n + Math.round(Number(order.row.total) * 100), 0);
+  return { units, revenue: cents / 100 };
+}
+
+export function docks(snapshot, history = false) {
+  const orders = history ? closedOrders(snapshot) : openOrders(snapshot);
+  return channels.map((title, index) => {
+    const id = index + 1;
+    const entries = orders.filter(order => order.dock === id);
+    const groups = new Map();
+    for (const entry of entries) {
+      const date = dropDay(entry.info);
+      if (!groups.has(date)) groups.set(date, []);
+      groups.get(date).push(entry);
+    }
+    const batches = [...groups].map(([date, orders]) => ({ date, orders, ...totals(orders) }));
+    batches.sort((a, b) => a.date.localeCompare(b.date));
+    return { id, title, batches, ...totals(entries) };
+  });
+}
+
+export function lotOptions(snapshot, sku) {
+  const group = cropGroups[sku];
+  if (!group) return [];
+  return listCanonicalFarmRows(snapshot).filter(row => group.test(row.blockCode)).map(row => ({
+    value: farmKey(row), label: [row.blockCode, row.name, row.lotCode, row.readyMatchQty + ' ready'].filter(Boolean).join(' · ')
+  }));
+}
+
+function lotFor(snapshot, sku, key) {
+  if (Object.hasOwn(designs, sku)) return {};
+  if (!key) throw Error('Select a crop block and lot.');
+  const row = resolveCanonicalFarmRow(key, snapshot);
+  if (!row || farmKey(row) !== key || !cropGroups[sku]?.test(row.blockCode)) throw Error('Check the source lot.');
+  const { itemCode, blockCode, lotCode } = row;
+  return { itemCode, blockCode, lotCode };
+}
+
 export function addPaidOrder(input) {
+  requireCapability(state.username, 'manage_storefront');
   const snapshot = getSnapshot();
   const id = input.id.trim();
   const customer = input.Name.trim();
@@ -150,7 +228,10 @@ export function addPaidOrder(input) {
   const pickup = input.mode === 'pickup';
   if (!pickup && !Object.hasOwn(designs, input.sku)) throw Error('Farm goods and reservations are pickup only.');
   const address = pickup ? { Email: input.Email, Phone: input.Phone } : shippingFields(input);
-  const notes = JSON.stringify({ pickup, address, slot: pickup ? input.slot : '', recorded: new Date().toISOString() });
+  const dropDate = input.dropDate ?? today();
+  if (!calendarDate(dropDate)) throw Error('Choose a valid ship or pickup date.');
+  const lot = lotFor(snapshot, input.sku, input.lot);
+  const notes = JSON.stringify({ pickup, address, ...lot, dropDate, slot: pickup ? input.slot : '', recorded: new Date().toISOString() });
   upsertRow('Store_Orders', { id, customer, sku_id: input.sku, quantity, total, status: 'Paid', notes });
 }
 
@@ -160,10 +241,12 @@ function cell(value) {
   return '"' + safe.replaceAll('"', '""') + '"';
 }
 
-export function pirateShipCsv(snapshot) {
+export function pirateShipCsv(snapshot, date) {
+  requireCapability(state.username, 'manage_storefront');
+  requireCapability(state.username, 'export_pirate_ship');
   const lines = [headers.join(',')];
-  for (const { row, info } of openOrders(snapshot)) {
-    if (info.pickup) continue;
+  for (const { row, info, dock } of openOrders(snapshot)) {
+    if (dock !== 2 || (date && dropDay(info) !== date)) continue;
     const address = shippingFields({ ...info.address, Name: row.customer });
     const fields = { ...address, 'Order ID': row.id, SKU: row.sku_id };
     lines.push(headers.map(key => cell(fields[key])).join(','));
@@ -187,10 +270,11 @@ function kitDeduction(snapshot, order) {
   return { tab: 'Woodshop_SKUs', row, updated };
 }
 
-function cartonDeduction(snapshot) {
+function cartonDeduction(snapshot, units) {
   const row = snapshot.Containers_Supplies.find(entry => entry.id === 'CARTON');
   if (!String(row?.quantity ?? '').trim()) throw Error('Set carton stock in Inventory first.');
-  const quantity = positive(row.quantity, 'available cartons', true) - 1;
+  const quantity = positive(row.quantity, 'available cartons', true) - units;
+  if (quantity < 0) throw Error('Not enough cartons for this shipment.');
   return { tab: 'Containers_Supplies', row, updated: { ...row, quantity } };
 }
 
@@ -207,23 +291,48 @@ function applyShipment(changes) {
   }
 }
 
-export function fulfill(id, tracking, alreadyBoxed = false) {
+function fieldDeduction(snapshot, row, info, source) {
+  const key = info.itemCode ? farmKey({ ...info, lotCode: info.lotCode ?? '' }) : source;
+  const lot = lotFor(snapshot, row.sku_id, key);
+  const current = resolveCanonicalFarmRow(lot, snapshot);
+  const units = positive(row.quantity, 'quantity', true);
+  const prior = evaluations(snapshot).get(farmKey(lot));
+  if (prior?.lastPackId === row.id) {
+    return { receipt: { ...lot, readyBefore: prior.readyAfterPacking + units, readyAfter: prior.readyAfterPacking } };
+  }
+  const remaining = current.readyMatchQty - units;
+  if (remaining < 0 || current.plantedQty < units) throw Error('Not enough Ready Match units for this lot.');
+  const shipment = { id: row.id, source: farmKey(lot), units };
+  const receipt = { ...lot, readyBefore: current.readyMatchQty, readyAfter: remaining, matchPct: current.matchPct };
+  return { receipt, shipment, key: lot };
+}
+
+export function fulfill(id, tracking = '', alreadyBoxed = false, source) {
+  requireCapability(state.username, 'manage_storefront');
   const snapshot = getSnapshot();
   const order = openOrders(snapshot).find(entry => entry.row.id === id);
-  if (!order) throw Error('This order is no longer open.');
+  if (!order || order.info.completed) throw Error('This order is no longer open.');
   const { row, info } = order;
   const code = tracking.trim();
-  if (!info.pickup && !/^[a-zA-Z0-9][a-zA-Z0-9 -]{2,99}$/.test(code)) throw Error('Enter the carrier tracking number.');
+  const shipped = order.dock === 2;
+  if (shipped && !/^[a-zA-Z0-9][a-zA-Z0-9 -]{2,99}$/.test(code)) throw Error('Enter the carrier tracking number.');
+  const units = positive(row.quantity, 'quantity', true);
+  const kit = Object.hasOwn(designs, row.sku_id);
   const changes = [];
-  if (Object.hasOwn(designs, row.sku_id)) changes.push(kitDeduction(snapshot, row));
-  if (!info.pickup && !alreadyBoxed) changes.push(cartonDeduction(snapshot));
-  const status = info.pickup ? 'Collected' : 'Shipped';
-  const notes = JSON.stringify({ ...info, tracking: code, completed: new Date().toISOString(), alreadyBoxed });
+  if (kit) changes.push(kitDeduction(snapshot, row));
+  const cartons = shipped && !alreadyBoxed ? units : 0;
+  if (cartons) changes.push(cartonDeduction(snapshot, cartons));
+  const field = kit ? null : fieldDeduction(snapshot, row, info, source);
+  const status = shipped ? 'Shipped' : 'Collected';
+  const completed = new Date().toISOString();
+  const notes = JSON.stringify({ ...info, ...field?.receipt, tracking: code, completed, alreadyBoxed, cartons, units });
   changes.push({ tab: 'Store_Orders', row, updated: { ...row, notes, status } });
+  if (notes.length > 49000) throw Error('Order notes exceed the Sheets limit.');
+  if (field?.shipment) publishFarmRowEvaluation({ key: field.key, shipment: field.shipment }, state, client);
   applyShipment(changes);
 }
 
 export function closedOrders(snapshot) {
   return snapshot.Store_Orders.filter(row => ['Shipped', 'Collected'].includes(row.status))
-    .map(row => ({ row, info: orderInfo(row) })).sort((a, b) => String(b.info.completed).localeCompare(a.info.completed));
+    .map(orderEntry).sort((a, b) => String(b.info.completed).localeCompare(a.info.completed));
 }

@@ -1,16 +1,18 @@
-import { farmPhotos, photoStats } from '../core/farm-photos-catalog.js';
 import { APP_NAME } from '../core/env-config.js';
-import { setOffline, state, summary } from '../core/state.js';
+import { setOffline, state } from '../core/state.js';
 import { accounts, getVaultPin, householdLogin, isHouseholdFinanceAuthorized } from '../core/family-auth.js';
 import { schedule } from '../engine/planting-schedule-engine.js';
-import { countPlants } from '../core/seed-blueprint-data.js';
+import { plantTotals } from '../core/zone-code-registry.js';
+import { serviceLogs } from '../views/ops-equipment-view.js';
+import { operationalSummary, runSync } from './sync-progress-modal.js';
+import { syncCard, updateTiles, wireCustomControls, renderCustomDropdown } from './cfo-custom-controls.js';
 import { getSnapshot, restoreDevice, resumeQueue, subscribe, syncNow } from '../core/cfo-data-client.js';
 import { createLoginModal, syncMessage } from './login-modal.js';
 import { loadView, resolveRoute } from '../core/module-registry.js';
 import { openKeypad } from './fast-keypad.js';
 import { renderVision } from '../views/property-media-hub.js';
 import { wireInstaller } from './pwa-install-modal.js';
-import { createVersionCheck, runningVersion } from '../core/version-check.js';
+import { cameraActive, createVersionCheck, runningVersion } from '../core/version-check.js';
 import { wireNavigation } from './mobile-nav.js';
 
 const byId = id => document.getElementById(id);
@@ -20,7 +22,7 @@ const back = byId('global-header-inline-back');
 const member = byId('member');
 const badge = byId('connection');
 const previewPlan = document.createElement('details');
-const release = createVersionCheck(() => state.cameraCaptureInFlight === true, renderRelease);
+const release = createVersionCheck(() => state.cameraCaptureInFlight, renderRelease);
 const markRoute = wireNavigation();
 let active;
 
@@ -41,7 +43,7 @@ function renderRelease({ live, message, busy, capturing, update }) {
 
 async function refreshFamilyViews(route) {
   if (route && !route.refreshOnOpen) return;
-  if (document.hidden || !navigator.onLine || !state.username || state.preview || state.syncing || state.cameraCaptureInFlight) return;
+  if (document.hidden || !navigator.onLine || !state.username || state.preview || state.syncing || cameraActive(state.cameraCaptureInFlight)) return;
   try {
     await syncNow();
   } catch (error) {
@@ -72,49 +74,23 @@ function wireRelease() {
     if (document.hidden) release.refresh();
     else {
       release.check();
-      refreshFamilyViews(resolveRoute(location.hash, activeUser()));
+      refreshFamilyViews(shellRoute());
     }
   });
   release.check();
 }
 
 function showSyncNote(note) {
-  byId('sync-note').textContent = 'Live v' + runningVersion + ' · ' + note;
-}
-
-function cropTotal(rows, status) {
-  const matching = rows.filter(row => String(row.status).toLowerCase() === status);
-  if (matching.some(row => !Number.isFinite(row.quantity))) return '—';
-  return matching.reduce((sum, row) => sum + row.quantity, 0).toLocaleString('en-US');
-}
-
-function homeMetrics() {
-  const values = summary();
-  const tables = getSnapshot();
-  if (!tables) return values;
-  const crops = tables.Crop_Blocks;
-  const containers = tables.Containers_Supplies;
-  const targets = containers.filter(row => Number.isFinite(row.par));
-  if (crops.length && values.planted === '—') values.planted = cropTotal(crops, 'planted');
-  if (crops.length && values.pickable === '—') values.pickable = cropTotal(crops, 'pickable');
-  if (containers.length && values.containers === '—') {
-    values.containers = targets.length + '/' + containers.length + ' set';
-  }
-  return values;
+  byId('sync-note').textContent = note;
 }
 
 function connectionNote() {
-  if (state.syncing) return 'Syncing Google Sheets…';
-  if (state.preview) {
-    const totals = countPlants(getSnapshot().Crop_Blocks);
-    return 'Offline preview · ' + totals.production.toLocaleString('en-US') + ' production plants · '
-      + totals.ornamental + ' ornamentals · ' + getSnapshot().Irrigation_Zones.length + ' irrigation zones. Edits stay here.';
-  }
-  if (state.pending) return state.pending + ' pending edits on this device. Sync Sheets to retry.';
+  if (state.syncing) return 'Syncing Sheets…';
+  if (state.preview) return 'Offline preview · Edits stay on this device';
+  if (state.pending) return state.pending + ' edits pending · Run sync to retry';
   if (state.syncError) return syncMessage(state.syncError);
-  const time = state.lastSync?.toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'short' });
-  return time ? 'Last synced ' + time + '. Dashes indicate unset values.'
-    : 'Sign in to sync Sheets or open the offline preview.';
+  const time = state.lastSync?.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return time ? 'Last sync · ' + time : 'Sign in to sync Google Sheets';
 }
 
 function planSection(title, rows, describe) {
@@ -157,54 +133,66 @@ function wirePreview() {
   previewPlan.style.cssText = 'margin:-8px 0 24px;padding:16px;background:var(--bg-carbon);border-radius:14px';
   previewPlan.append(summary);
   previewPlan.ontoggle = showPlan;
-  byId('sync-note').after(previewPlan);
+  home.querySelector('.metrics').after(previewPlan);
 }
 
-function showPhotoStatus() {
-  const hero = home.querySelector('.hero');
-  let photos = [];
+function shellRoute() {
+  return resolveRoute(location.hash, activeUser());
+}
+
+function showOperations() {
+  const tables = getSnapshot();
+  const data = operationalSummary(tables);
   try {
-    photos = farmPhotos(getSnapshot());
+    if (tables) data.equipment = serviceLogs(tables).length;
   } catch (error) {
-    byId('sync-note').textContent += ' Photo review unavailable. ' + error.message;
+    data.issues.push(error.message);
   }
-  const { pending, approved } = photoStats(photos);
-  for (const label of document.querySelectorAll('[data-photo-stats]')) {
-    label.textContent = photos.length ? pending + ' Pending Review · ' + approved + ' Live' : 'Review unavailable';
+  const note = data.issues.length ? connectionNote() + ' · ' + data.issues.join(' · ') : connectionNote();
+  showSyncNote(note);
+  for (const label of document.querySelectorAll('#menu-links [data-photo-stats]')) {
+    label.textContent = data.photos ? data.pending + ' Pending Review · ' + data.approved + ' Live' : 'Review unavailable';
   }
-  renderVision(hero, photos);
+  updateTiles(home, data, plantTotals.all, Boolean(isHouseholdFinanceAuthorized(activeUser()) && getVaultPin()));
+  renderVision(home.querySelector('.hero'), data.photos ?? []);
 }
 
 function renderSummary() {
   release.refresh();
   previewPlan.hidden = !state.preview;
   if (!state.preview) previewPlan.open = false;
-  for (const [id, value] of Object.entries(homeMetrics())) byId(id).textContent = value;
-  showSyncNote(connectionNote());
-  showPhotoStatus();
-  badge.classList.toggle('live', state.online);
-  const status = state.online ? 'Live' : 'Offline';
+  const route = shellRoute();
+  markRoute(route, activeUser());
+  if (!route) showOperations();
+  const live = state.online && !state.syncError && !state.pending && !state.syncing;
+  badge.classList.toggle('live', live);
+  const status = live ? 'Live' : state.pending ? 'Pending' : 'Offline';
   badge.querySelector('b').textContent = state.syncing ? 'Syncing' : status;
   badge.setAttribute('aria-label', 'Google Sheets ' + badge.querySelector('b').textContent);
   const account = accounts.find(item => item.username === state.username);
   const fallback = state.preview ? 'Preview' : 'Sign in';
   member.querySelector('span').textContent = account?.display_name.split(' ')[0] ?? fallback;
   member.disabled = state.syncing;
-  byId('sync').disabled = state.syncing;
 }
 
 function wireSync() {
   wirePreview();
   const showLogin = createLoginModal(byId('signin'), renderRoute);
-  member.onclick = showLogin;
-  byId('sync').onclick = async () => {
-    release.check();
+  wireCustomControls();
+  member.onclick = () => {
     if (!state.username) return showLogin();
-    try {
-      await syncNow();
-    } catch (error) {
-      showSyncNote(syncMessage(error.message));
-    }
+    const choices = accounts.map(user => ({ label: user.display_name, value: user.username }));
+    renderCustomDropdown(member, choices, username => {
+      showLogin();
+      byId('credentials').elements.username.value = username;
+      byId('credentials').elements.passcode.focus();
+    }, state.username, 'Switch family member');
+  };
+  byId('sync').onclick = () => {
+    if (!state.username) return showLogin();
+    if (cameraActive(state.cameraCaptureInFlight)) return showSyncNote('Finish camera capture first.');
+    release.check();
+    runSync();
   };
   let frame;
   subscribe(() => {
@@ -217,7 +205,7 @@ function wireSync() {
   });
   window.addEventListener('online', () => {
     const frame = home.querySelector('[data-vision]');
-    if (frame) delete frame.dataset.sources;
+    if (frame) delete frame.dataset.source;
     renderSummary();
     resumeQueue();
   });
@@ -270,10 +258,10 @@ function renderRoute() {
   active?.abort();
   active = new AbortController();
   const username = activeUser();
-  const route = resolveRoute(location.hash, username);
-  if (!route && location.hash === '#household-banking') history.replaceState(null, '', '#home');
+  const route = shellRoute();
+  if (!route && location.hash && location.hash !== '#home') history.replaceState(null, '', '#home');
   markRoute(route, username);
-  if (route) showPhotoStatus();
+  if (route && !route.public) showOperations();
   refreshFamilyViews(route);
   release.refresh();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
@@ -293,7 +281,7 @@ async function registerWorker() {
   if (!('serviceWorker' in navigator)) return;
   const hadController = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (hadController && !state.cameraCaptureInFlight) location.reload();
+    if (hadController) release.check();
   });
   try {
     await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' });
@@ -302,29 +290,64 @@ async function registerWorker() {
   }
 }
 
-function wirePool() {
-  const link = document.createElement('a');
-  link.href = '#map-zones/27.PH-POOL';
-  link.className = 'pool-shortcut';
-  link.textContent = '27.PH-POOL · Explore the terrace ↗';
-  const photos = document.createElement('a');
-  photos.href = '#farm-photos';
-  photos.className = 'pool-shortcut';
-  photos.style.marginLeft = '14px';
-  photos.textContent = '📸 Farm Photos';
-  home.querySelector('.hero').append(link, photos);
+function drawerBack() {
+  const drawer = panel.querySelector('.zone-sheet[open]');
+  const takeoff = drawer?.querySelector('[data-takeoff]:not([hidden])');
+  if (takeoff) {
+    takeoff.hidden = true;
+    drawer.querySelector('[data-build]').hidden = false;
+    drawer.scrollTop = 0;
+    return true;
+  }
+  if (drawer) drawer.close();
+  return Boolean(drawer);
+}
+
+function goBack() {
+  if (drawerBack()) return;
+  const route = shellRoute();
+  const cancelPhoto = panel.querySelector('.farm-photos [data-new]:not([hidden]) [data-cancel]');
+  if (cancelPhoto) return cancelPhoto.click();
+  const tabs = panel.querySelector('.cfo-tab-bar[aria-label]:not([role=radiogroup])');
+  const first = tabs?.querySelector('button');
+  const selected = tabs?.querySelector('button[aria-pressed=true]');
+  if (!route?.plantId && first && selected && first !== selected) {
+    first.click();
+    first.scrollIntoView({ block: 'center', inline: 'nearest' });
+    return;
+  }
+  if (route?.zoneCode || route?.plantId) return location.replace('#' + route.id);
+  if (route?.sku && state.username) return location.replace('#woodshop');
+  location.replace('#home');
+}
+
+function wireBack() {
+  back.onclick = goBack;
+  const brand = document.querySelector('.bar .brand');
+  const place = () => {
+    const top = panel.querySelector('.zone-sheet[open] .zone-heading');
+    if (top && back.parentElement !== top) top.prepend(back);
+    if (!top && back.parentElement !== brand.parentElement) brand.before(back);
+  };
+  const observer = new MutationObserver(place);
+  observer.observe(panel, { subtree: true, attributeFilter: ['open'] });
+  window.addEventListener('hashchange', () => brand.before(back));
 }
 
 function start() {
   const date = new Date();
   byId('today').dateTime = date.toISOString();
-  byId('today').textContent = date.toLocaleDateString('en-US', { dateStyle: 'full' });
-  back.onclick = () => location.replace('#home');
+  byId('today').textContent = date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const policy = document.createElement('meta');
+  policy.name = 'referrer';
+  policy.content = 'no-referrer';
+  document.head.append(policy);
+  wireBack();
   byId('print').onclick = () => window.print();
   for (const button of document.querySelectorAll('.dismiss')) {
     button.onclick = () => button.closest('dialog').close();
   }
-  wirePool();
+  syncCard(home);
   wireInstaller(byId('install'), byId('installer'));
   wireSync();
   wireRelease();

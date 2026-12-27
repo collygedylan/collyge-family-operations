@@ -1,10 +1,10 @@
-export const runningVersion = '12.26.26.15';
+export const runningVersion = '12.26.26.16';
 
 async function serverVersion() {
   const response = await fetch('./version.json?t=' + Date.now(), {
-    cache: 'no-store', signal: AbortSignal.timeout(8000)
+    cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000)
   });
-  if (!response.ok || response.headers.has('X-CFO-Offline')) {
+  if (response.status !== 200 || response.headers.has('X-CFO-Offline')) {
     throw new Error('Cannot reach the release server.');
   }
   const { version } = await response.json();
@@ -14,61 +14,115 @@ async function serverVersion() {
   return version;
 }
 
-async function clearShellCaches() {
-  if (!globalThis.caches) return;
+function releaseNumber(version) {
+  const [month, day, year, build] = version.split('.').map(Number);
+  const date = new Date(Date.UTC(2000 + year, month - 1, day));
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) throw Error('Invalid release date.');
+  return date.getTime() + build;
+}
+
+export function cameraActive(inFlight) {
+  return Boolean(globalThis.__CFO_CAMERA_ACTIVE__ || inFlight);
+}
+
+async function clearShellCaches(job) {
+  if (!globalThis.caches || job.cleared) return true;
   const names = await caches.keys();
-  const shell = names.filter(name => name.startsWith('collyge-family-operations-'));
-  await Promise.all(shell.map(name => caches.delete(name)));
+  if (job.capturing()) return false;
+  const prefix = 'collyge-family-operations-';
+  // Activation can finish before the page check. Keep the newly installed offline shell.
+  const fresh = job.live !== runningVersion ? prefix + 'cfo-v' + job.live : null;
+  const stale = names.filter(name => name.startsWith(prefix) && name !== fresh);
+  await Promise.all(stale.map(name => caches.delete(name)));
+  job.cleared = true;
+  return true;
+}
+
+async function verify(job) {
+  job.live = undefined;
+  const version = await serverVersion();
+  const newer = releaseNumber(version) > releaseNumber(runningVersion);
+  job.live = version;
+  job.queued = newer || (job.manual && job.live === runningVersion);
+  job.message = newer ? 'Update available.' : 'You’re up to date.';
+}
+
+async function apply(job) {
+  if (!job.queued || job.capturing()) return;
+  const ready = await clearShellCaches(job);
+  if (!ready || job.capturing()) return;
+  location.reload();
+  job.queued = false;
+  job.reloading = true;
+  job.message = 'Loading the latest release…';
 }
 
 export function createVersionCheck(isCapturing, render) {
-  let live;
-  let message = '';
-  let pending;
-  let reloading = false;
+  const job = { capturing: () => cameraActive(isCapturing()), message: '' };
+  let pending, watcher;
 
-  function refresh() {
-    const capturing = isCapturing();
+  function present() {
+    const capturing = job.capturing();
     render({
-      live, message, busy: Boolean(pending) || reloading, capturing,
-      update: Boolean(live && live !== runningVersion && !capturing)
+      live: job.live, message: job.message, busy: Boolean(pending || job.reloading),
+      capturing, update: Boolean(job.queued && !capturing)
     });
   }
 
-  function check() {
-    if (pending || reloading) return pending;
-    message = 'Checking for updates…';
-    pending = serverVersion().then(version => {
-      live = version;
-      message = version === runningVersion ? 'You’re up to date.' : 'Update available.';
-    }).catch(error => {
-      live = undefined;
-      message = 'Check failed. ' + error.message;
-    }).finally(() => {
-      pending = undefined;
-      refresh();
-    });
-    refresh();
+  function refresh() {
+    if (job.queued && !pending && !job.capturing()) return start();
+    present();
     return pending;
   }
 
-  async function reload() {
-    if (reloading || isCapturing()) return refresh();
-    await check();
-    if (!live || reloading || isCapturing()) return;
-    reloading = true;
-    message = 'Loading the latest release…';
-    refresh();
-    try {
-      await clearShellCaches();
-      if (!isCapturing()) return location.reload();
-      message = 'Finish camera capture before reloading.';
-    } catch (error) {
-      message = 'Reload failed. ' + error.message;
-    }
-    reloading = false;
-    refresh();
+  function stopWatching() {
+    clearInterval(watcher);
+    watcher = undefined;
+    globalThis.removeEventListener?.('pagehide', stopWatching);
   }
 
-  return { check, refresh, reload };
+  function resume() {
+    if (!job.capturing()) refresh();
+  }
+
+  function settle() {
+    pending = undefined;
+    job.manual = false;
+    if (job.queued && !watcher) {
+      // Some external camera pickers only change the global flag. No network polling.
+      watcher = setInterval(resume, 250);
+      globalThis.addEventListener?.('pagehide', stopWatching, { once: true });
+      watcher.unref?.();
+    }
+    return refresh();
+  }
+
+  function start(manual = false) {
+    if (job.reloading) return;
+    if (manual) job.manual = true;
+    if (pending) return pending;
+    stopWatching();
+    pending = runUpdate(job).finally(settle);
+    present();
+    return pending;
+  }
+
+  return { check: () => start(), reload: () => start(true), refresh };
+}
+
+async function runUpdate(job) {
+  try {
+    if (job.queued) {
+      // Let picker change handlers hand off to compression and upload first.
+      await new Promise(resolve => setTimeout(resolve, 0));
+    } else {
+      job.message = 'Checking for updates…';
+      await verify(job);
+    }
+    await apply(job);
+  } catch (error) {
+    job.message = (job.queued ? 'Reload failed. ' : 'Check failed. ') + error.message;
+    job.queued = false;
+    job.cleared = false;
+  }
 }
