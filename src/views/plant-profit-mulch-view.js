@@ -2,56 +2,32 @@ import { mountTagStudio } from '../services/tag-print-studio.js';
 import { harvestEstimate } from '../core/plant-tag-registry.js';
 import { listCanonicalFarmRows } from '../engine/canonical-farm-row.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
-import { rejectedWoods } from '../core/mulch-calculator-engine.js';
+import { planStrip, plantingCss } from './drive-av-view.js';
+import { rejectedWoods, summarizeMulchByBlockAndPhase } from '../core/mulch-calculator-engine.js';
 import { today } from '../engine/agronomy-lifecycle-engine.js';
 import { phases } from '../engine/planting-schedule-engine.js';
 import {
-  laborTypes, inputTypes, channels, createStopwatch, mulchPlan, profitSnapshot, saveCropLog
+  laborTypes, inputTypes, channels, createStopwatch, profitSnapshot, saveCropLog
 } from '../engine/plant-profitability-engine.js';
 
 const styles = `
-.profit-hub {display:grid;grid-template-columns:minmax(0,1fr);gap:14px;color:#f8eff3;font-size:14px}
-.profit-hub :is(form,article,details,section,div,label,select,input) {min-width:0}
-.profit-hub :is(button,input,select) {margin:0;min-height:43px;width:100%;padding:8px;font-size:14px}
-.profit-hub :is(input,select) {font-size:16px;text-overflow:ellipsis}
-.profit-hub button {line-height:1.25;font-weight:700}
-.profit-hub button:is([aria-pressed=true],.primary) {border-color:#f34a61;background:linear-gradient(125deg,#cd1633,#921326);color:#fff}
-.profit-hub button:disabled {opacity:.45}
-.profit-hub :is(.stack,form,label) {display:grid;gap:10px;align-content:start}
-.profit-hub label {font-size:12px;font-weight:650;color:#e6ccd3;gap:5px}
-.profit-hub :is(.pairs,.cols,.tabs,.figures) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.profit-hub .tabs {padding:5px;gap:4px;border:1px solid #39232b;border-radius:15px;background:#141216}
-.profit-hub .tabs button {font-size:12px;border-radius:10px}
-.profit-hub .cols {grid-template-columns:minmax(0,1fr)}
-.profit-hub .tabs button[aria-pressed=false] {background:none;border-color:transparent}
-.profit-hub :is(h2,h3,p,dl) {margin:0}
-.profit-hub h2 {font-size:18px;letter-spacing:-.02em}
-.profit-hub h3 {font-size:15px;color:#ffc8d1}
-.profit-hub :is(p,small,li) {font-size:13px;line-height:1.5;color:#cdbfc7;overflow-wrap:anywhere}
-.profit-hub [data-message]:empty {display:none}
-.profit-hub [data-message] {padding:10px;border-radius:10px;background:#31202a;color:#ffe2bc}
-.profit-hub .clock {padding:16px;border-radius:12px;border:1px solid #652330;background:linear-gradient(135deg,#350c15,#170d12);text-align:center}
-.profit-hub [data-time] {display:block;color:#fff2ed;font-variant-numeric:tabular-nums;font-size:clamp(32px,8vw,48px);font-weight:750;letter-spacing:.04em}
-.profit-hub .figures {gap:6px;margin:8px 0}
-.profit-hub .figures div {background:#201b22;border-radius:9px;padding:9px;overflow-wrap:anywhere}
-.profit-hub dt {font-size:11px;color:#d6c1cb}
-.profit-hub dd {margin:5px 0 0;font-size:15px;font-weight:750;font-variant-numeric:tabular-nums}
-.profit-hub summary {cursor:pointer;overflow-wrap:anywhere;font-weight:700;line-height:1.5}
-.profit-hub summary small {display:block;font-weight:500;margin:3px 0}
-.profit-hub .gain {color:#93edc3}
-.profit-hub .loss {color:#ff96a4}
-.profit-hub .record {border-top:1px solid #ffffff24;padding:10px 0}
-.profit-hub [hidden] {display:none}
-@media(max-width:739px) {
-  .profit-hub [data-target],.profit-hub [data-log=labor] {padding:10px;gap:6px}
-  .profit-hub .clock {padding:6px}
-  .profit-hub [data-log=labor] h2 {display:none}
-}
-@media(min-width:740px) {
-  .profit-hub :is(.figures,.tabs) {grid-template-columns:repeat(4,minmax(0,1fr))}
-  .profit-hub .cols {grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
-  .profit-hub .tabs button {font-size:14px}
-}
+.profit-hub{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;color:#f8eff3;font-size:14px}.profit-hub :is(form,article,details,section,div,label,select,input){min-width:0}
+.profit-hub :is(button,input,select){margin:0;min-height:43px;width:100%;padding:8px;font-size:14px}.profit-hub :is(input,select){font-size:16px;text-overflow:ellipsis}
+.profit-hub button{line-height:1.25;font-weight:700}.profit-hub button:is([aria-pressed=true],.primary){border-color:#f34a61;background:linear-gradient(125deg,#cd1633,#921326);color:#fff}.profit-hub button:disabled{opacity:.45}
+.profit-hub :is(.stack,form,label){display:grid;gap:10px;align-content:start}.profit-hub label{font-size:12px;font-weight:650;color:#e6ccd3;gap:5px}.profit-hub :is(.pairs,.cols,.tabs,.figures){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.profit-hub .tabs{padding:5px;gap:4px;border:1px solid #39232b;border-radius:15px;background:#141216}.profit-hub .tabs button{font-size:12px;border-radius:10px}.profit-hub .cols{grid-template-columns:minmax(0,1fr)}.profit-hub .tabs button[aria-pressed=false]{background:none;border-color:transparent}
+.profit-hub :is(h2,h3,p,dl){margin:0}.profit-hub h2{font-size:18px;letter-spacing:-.02em}.profit-hub h3{font-size:15px;color:#ffc8d1}.profit-hub :is(p,small,li){font-size:13px;line-height:1.5;color:#cdbfc7;overflow-wrap:anywhere}
+.profit-hub [data-message]:empty{display:none}.profit-hub [data-message]{padding:10px;border-radius:10px;background:#31202a;color:#ffe2bc}
+.profit-hub .clock{padding:16px;border-radius:12px;border:1px solid #652330;background:linear-gradient(135deg,#350c15,#170d12);text-align:center}.profit-hub [data-time]{display:block;color:#fff2ed;font-variant-numeric:tabular-nums;font-size:clamp(32px,8vw,48px);font-weight:750;letter-spacing:.04em}
+.profit-hub .figures{gap:6px;margin:8px 0}.profit-hub .figures div{background:#201b22;border-radius:9px;padding:9px;overflow-wrap:anywhere}.profit-hub dt{font-size:11px;color:#d6c1cb}.profit-hub dd{margin:5px 0 0;font-size:15px;font-weight:750;font-variant-numeric:tabular-nums}
+.profit-hub summary{cursor:pointer;overflow-wrap:anywhere;font-weight:700;line-height:1.5}.profit-hub summary small{display:block;font-weight:500;margin:3px 0}.profit-hub .gain{color:#93edc3}.profit-hub .loss{color:#ff96a4}
+.profit-hub .record{border-top:1px solid #ffffff24;padding:10px 0}.profit-hub [hidden]{display:none}
+@media(max-width:739px){.profit-hub [data-target],.profit-hub [data-log=labor]{padding:10px;gap:6px}.profit-hub .clock{padding:6px}.profit-hub [data-log=labor] h2{display:none}}
+@media(min-width:740px){.profit-hub :is(.figures,.tabs){grid-template-columns:repeat(4,minmax(0,1fr))}.profit-hub .cols{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.profit-hub .tabs button{font-size:14px}}
+.profit-hub .takeoff{width:100%;table-layout:fixed;border-spacing:0;border:1px solid #56333b;border-radius:12px;overflow:hidden;font-size:13px;font-variant-numeric:tabular-nums}
+.takeoff caption{text-align:left;padding:10px 0;font-size:16px;color:#ffd5db;font-weight:700}.takeoff :is(th,td){padding:10px;text-align:right;overflow-wrap:anywhere;border-bottom:1px solid #ffffff14}.takeoff th:first-child{text-align:left;width:32%}
+.takeoff thead{background:#39222d;color:#ffdbe2}.takeoff tbody tr:nth-child(odd){background:#ffffff05}.takeoff td{font-weight:650;color:#f9e2b9}.takeoff small{display:block;font-weight:450;color:#d1c4ce}
+@media(max-width:520px){.profit-hub .takeoff{font-size:12px}.takeoff :is(th,td){padding:7px 3px}.takeoff th:first-child{width:29%}.profit-hub .takeoff small{font-size:11px}}
 `;
 const tabs = ['⏱️ Field Stopwatch & Log', '📈 Plant & Cultivar P&L', '🪵 Mulch Spec & Application', '🏷️ Tag Inventory & Print'];
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
@@ -117,7 +93,7 @@ function layout(actor) {
   const sorting = [['netProfit', 'Net profit'], ['profitPerLaborHour', 'Profit / labor hr'],
     ['weedingMin', 'Lowest weeding time'], ['costPerPlant', 'Cost / plant']];
   const stage = [['', 'All phases'], ...phases.map((label, i) => [i, label])];
-  return `<style>${styles}</style><nav class="tabs" aria-label="Plant operations">
+  return `<style>${styles}${plantingCss}</style><nav class="tabs" aria-label="Plant operations">
     ${tabs.map((name, i) => `<button data-tab="${i}" aria-pressed="${i === 0}">${name}</button>`).join('')}</nav>
     <div data-message aria-live="polite"></div>${logPanel(actor.username ?? 'Offline preview')}
     <section class="stack" data-panel="1" hidden>
@@ -129,14 +105,15 @@ function layout(actor) {
       <div class="cfo-card stack" data-plan>${select('Planting phase', 'phase', stage)}
         ${select('Conifer coverage', 'conifers', [['strip', '3′ continuous strip'], ['ring', '3.5′ tree rings']])}
         <div class="pairs">${field('Price per cu yd ($)', 'pricePerYard', 0)}${field('Depth override (in)', 'depthIn', '', 'number', false)}</div>
-        <small>Leave depth blank for crop defaults. Rings use 3.5′ diameter, strips use 3′ width. Verify spacing before ordering.</small>
+        <small>Leave depth blank for crop defaults. Each cell shows cu ft above cu yd. Waiting plants are included in picked up.</small>
         <div data-volume></div></div>
-      <article class="cfo-card stack"><h2>Application plan</h2>
-        <p>Use the 30 HP tractor loader and utility trailer for small areas. Spread with 10-tine mulch forks.
-        Use the tow-behind row mulcher on long strips. Lay mulch first, then pin drip tubing on top.</p>
+      <div class="stack" data-beds></div>
+      <article class="cfo-card stack"><h2>One-person application · Zero shoveling</h2>
+        <p><b>Production rows</b> · Load the tow-behind side-discharge row mulcher with the tractor loader. Run down the 8-ft alleys, directing mulch into the selected rings or strips.</p>
+        <p><b>Landscape beds</b> · Schedule a commercial mulch blower truck for 3,600 LF. Mark the eight beds and apply 3″ of dark shredded bark. Pin drip tubing on top of the mulch.</p>
         <p>Leave a 3″–4″ bare donut around the trunk flare and graft. Never use hardwood on blueberries.</p>
         <h3>Keep out of the pile</h3><ul>${rejectedWoods.map(wood => '<li>' + wood + '</li>').join('')}</ul></article>
-      <div class="stack" data-beds></div></section>
+      </section>
     <section class="stack" data-panel="3" hidden>
       <div id="tag-print-studio" data-tag-print-studio></div><div data-inventory></div>
     </section>`;
@@ -153,12 +130,13 @@ function metrics(row) {
     ['ROI', row.roiPct == null ? '—' : decimal(row.roiPct) + '%'], ['Break-even year', row.projectedBreakEvenYear ?? '—']]);
 }
 
-function scoreCard(row, sort) {
+function scoreCard(row, sort, lots) {
   const value = sort === 'weedingMin' ? decimal(row.weedingMin) + ' min' : money(row[sort]);
   const section = document.createElement('details');
   section.className = 'cfo-card';
   section.innerHTML = `<summary>${escape(row.name)} · <span class="${tone(row[sort])}">${value}</span>
     <small>${escape(row.blockCode)} · ${row.active} active · ${row.tagged.length} tagged · ${row.plantCount || row.targetQty} ${row.plantCount ? 'recorded' : 'planned'}</small></summary>`;
+  section.querySelector('summary').append(...lots.map(lot => planStrip([lot])));
   section.ontoggle = () => {
     if (!section.open || section.childElementCount > 1) return;
     const records = row.tagged.map(tag => `<details class="record"><summary>${escape(tag.tagId)} · ${money(tag.netProfit)} net</summary>
@@ -179,16 +157,16 @@ function scoreboard(view) {
   find('[data-summary]').innerHTML = figures([['Gross sales', money(sum('grossRevenue'))],
     ['Materials', money(sum('totalMaterialCost'))], ['Labor', money(sum('totalLaborCost'))],
     ['Net profit', money(sum('netProfit')), tone(sum('netProfit'))]]);
-  find('[data-score]').replaceChildren(...rows.map(row => scoreCard(row, sort)));
+  const catalog = Map.groupBy(listCanonicalFarmRows(getSnapshot()), r => r.itemCode);
+  find('[data-score]').replaceChildren(...rows.map(row => scoreCard(row, sort, catalog.get(row.itemCode) ?? [])));
   if (!rows.length) find('[data-score]').textContent = 'No matching cultivars.';
 }
-
 function inventory({ groups, find }) {
   const crops = groups.filter(group => group.plantingType === 'PRODUCTION' || group.tagged.length);
-  const catalog = new Map(listCanonicalFarmRows(getSnapshot()).map(row => [row.itemCode, row.cropGroup]));
+  const catalog = Map.groupBy(listCanonicalFarmRows(getSnapshot()), row => row.itemCode);
   const tags = crops.flatMap(group => group.tagged.map(tag => {
     const year = tag.estHarvestYear ?? harvestEstimate(tag, tag.containerSize, tag.plantedDate).estHarvestYear;
-    return { ...tag, cultivar: group.name, cropGroup: catalog.get(group.itemCode), phaseStage: group.phaseStage, estHarvestYear: year };
+    return { ...tag, cultivar: group.name, cropGroup: catalog.get(group.itemCode)?.[0].cropGroup, phaseStage: group.phaseStage, estHarvestYear: year };
   }));
   mountTagStudio(find('#tag-print-studio'), tags, phases);
   const count = crops.reduce((sum, row) => sum + row.tagged.length, 0);
@@ -200,33 +178,61 @@ function inventory({ groups, find }) {
   });
   find('[data-inventory]').innerHTML = figures([['Tagged', decimal(count)], ['Untagged target', decimal(missing)]])
     + '<a href="#drive-mode">Open Drive Mode for tag intake ↗</a>' + rows.join('');
+  for (const [i, card] of find('[data-inventory]').querySelectorAll('article').entries()) {
+    for (const lot of catalog.get(crops[i].itemCode) ?? []) card.append(planStrip([lot]));
+  }
 }
-
-function bedRow(bed) {
-  const { profile, estimate } = bed;
-  const quantity = estimate ? decimal(estimate.cubicYards) + ' cu yd · ' + money(estimate.bulkCost) : 'No field volume';
-  const placement = estimate ? bed.depthIn + '″ deep · ' + bed.mode + ' · ' : '';
-  return `<article class="cfo-card stack"><h3>${escape(bed.blockCode)} · ${bed.count} plants</h3>
-    <b>${bed.wood}</b><p>${placement}${profile.guide}</p><strong>${quantity}</strong></article>`;
+function volumeTable(label, entries, keys) {
+  const cells = vol => keys.map(k => `<td>${decimal(vol[k + 'CuFt'])}<small>${decimal(vol[k + 'CuYd'])}</small></td>`).join('');
+  return `<table class="takeoff"><caption>${label} · cu ft / cu yd</caption>
+    <thead><tr><th scope="col">Group</th><th scope="col">Picked up</th><th scope="col">Waiting</th><th scope="col">100% max</th></tr></thead>
+    <tbody>${entries.map(([name, vol]) => `<tr><th scope="row">${escape(name)}</th>${cells(vol)}</tr>`).join('')}</tbody></table>`;
 }
-
-function planner({ groups, find }) {
+function woodOrder(row) {
+  if (row.plantingType === 'LANDSCAPE') return 'Dark Shredded Bark';
+  if (row.mulchWoodType.includes('Hardwood')) return 'Arborist Hardwood Chips';
+  return '100% Pine Bark';
+}
+function totalVolume(entries) {
+  const total = {};
+  for (const volume of entries) {
+    for (const [key, value] of Object.entries(volume)) total[key] = (total[key] ?? 0) + value;
+  }
+  return total;
+}
+function phaseName([key, vol]) {
+  const [type, stage] = key.split(':');
+  return [title(type) + ' · Phase ' + stage, vol];
+}
+function planTables(rows, keys, host) {
+  const { byBlock, byPhase } = summarizeMulchByBlockAndPhase(rows);
+  const blocks = Object.entries(byBlock).sort(([a], [b]) => a.localeCompare(b));
+  const stages = Object.entries(byPhase).sort(([a], [b]) => a.localeCompare(b)).map(phaseName);
+  const woods = Map.groupBy(blocks, ([code]) => woodOrder(rows.find(row => row.blockCode === code)));
+  const orders = [...woods].map(([wood, list]) => [wood, totalVolume(list.map(([, vol]) => vol))]);
+  host.innerHTML = volumeTable('By phase', stages, keys) + volumeTable('Wood order', orders, keys)
+    + '<small>Order assumes pine bark for conifers and hardwood for cane berries. Keep pine fines and mini-nuggets separate.</small>'
+    + volumeTable('By block', blocks, keys);
+  return totalVolume(Object.values(byBlock));
+}
+function planner({ find }) {
   const input = Object.fromEntries([...find('[data-plan]').querySelectorAll('input,select')].map(e => [e.name, e.value]));
-  const host = find('[data-beds]');
-  const output = find('[data-volume]');
+  const host = find('[data-beds]'), output = find('[data-volume]');
   try {
-    const { blocks, totals } = mulchPlan(groups, input);
-    output.innerHTML = totals ? figures([['Cubic yards', decimal(totals.cubicYards)], ['Tandem · 15 yd³', totals.tandemLoads],
-      ['Semi · 80 yd³', totals.semiLoads], ['Bulk estimate', money(totals.bulkCost)]]) : 'No field mulch for this selection.';
-    const sections = Map.groupBy(blocks, bed => bed.phaseStage);
-    host.innerHTML = [...sections].map(([phase, beds]) =>
-      '<h2>' + phases[phase] + '</h2><div class="cols">' + beds.map(bedRow).join('') + '</div>').join('');
+    const price = Number(input.pricePerYard), depth = Number(input.depthIn);
+    if (price < 0 || (input.depthIn && depth <= 0)) throw Error('Check price and mulch depth.');
+    const rows = listCanonicalFarmRows(getSnapshot()).filter(r => r.mulchDepthIn && (!input.phase || r.phaseStage === Number(input.phase)));
+    const keys = input.conifers === 'ring' ? ['pickedUpRing', 'waitingRing', 'ring'] : ['pickedUpStrip', 'waitingStrip', 'strip'];
+    const totals = planTables(depth ? rows.map(r => ({ ...r, mulchDepthIn: depth })) : rows, keys, host);
+    const yards = totals[keys[2] + 'CuYd'];
+    const volume = key => decimal(totals[key + 'CuFt']) + ' cu ft / ' + decimal(totals[key + 'CuYd']) + ' cu yd';
+    output.innerHTML = figures([['Picked up', volume(keys[0])], ['Waiting', volume(keys[1])], ['100% max goal', volume(keys[2])], ['On-site estimate', money(totals[keys[0] + 'CuYd'] * price)],
+      ['Loads · 15 / 80 cu yd', Math.ceil(yards / 15) + ' / ' + Math.ceil(yards / 80)], ['Full goal estimate', money(yards * price)]]);
   } catch (error) {
     host.replaceChildren();
     output.textContent = error.message;
   }
 }
-
 function targets({ groups, find }) {
   const scope = find('[name=scope]').value;
   const picker = find('[name=targetKey]');

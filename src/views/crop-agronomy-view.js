@@ -5,56 +5,33 @@ import {
   calendarWeeks, countdown, matchesGroup, placement, quickFilters, phStatus, plantReport, plants, readLogs, record, syncAgronomy, targetRange, timeline, today, weekOf
 } from '../engine/agronomy-lifecycle-engine.js';
 import { harvestActivity, matchesPlanting } from '../engine/planting-schedule-engine.js';
-import { bindPlanting, groupedCards, plantingControls, subtitle } from './drive-av-view.js';
+import { listCanonicalFarmRows } from '../engine/canonical-farm-row.js';
+import { bindPlanting, groupedCards, plantingControls, planStrip, subtitle } from './drive-av-view.js';
 
 const css = `
-.agro .harvest {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-top:10px}
-.agro .harvest button{display:grid;gap:4px;padding:6px 1px;font-size:12px;min-width:0;line-height:1.15}
-.agro .harvest b{font-size:16px;color:#ffafb8}
-.agro .harvest [aria-pressed=true]{border-color:#ff919e;background:#82142b}
-.agro .harvest [aria-pressed=true] b{color:white}
-@media(min-width:750px){.agro .harvest{grid-template-columns:repeat(12,minmax(0,1fr))}}
-.agro .stake{padding:10px;background:#37151e;border-left:3px solid #f43f5e;font-size:14px;line-height:1.5}
-.agro .location{width:fit-content;padding:5px 10px;border-radius:20px;background:#86142c;color:#fff}
-.agro .tools{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:18px 0}
-.agro .tools label{flex:1 1 150px;width:auto;min-width:0}
-.agro [data-list]{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-.agro [data-list]:not([data-week]) .week{display:none}
-.agro [data-week] details:has(.review){border-color:#92401d}
-.agro details.cfo-card{padding:0;scroll-margin-top:calc(var(--header-height) + var(--banner-height,0px) + 16px)}
-.agro details.cfo-card[open]{border-color:#723038}
-.agro summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 12px;align-items:center;padding:16px}
-.agro summary::after{content:"+";color:#ff8585;font-size:22px;grid-column:2;grid-row:1}
-.agro details[open] summary::after{content:"−"}
-.agro summary > *{grid-column:1/-1}
-.agro summary > span:first-child{grid-column:1}
-.agro summary .location{font-size:13px;letter-spacing:.08em}
-.agro .name{font-size:clamp(17px,3vw,22px);letter-spacing:-.02em}
-.agro .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.agro :is(.body,.stack,.week){display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start}
-.agro .body{padding:0 16px 16px}
-.agro .week{border-top:1px solid var(--edge);padding-top:10px;font-weight:400;font-size:14px}
-.agro [data-countdown]{color:#fda4af;font-weight:650;font-variant-numeric:tabular-nums}
-.agro .calendar p{padding:8px;border-left:3px solid var(--edge)}
-.agro .calendar [aria-current=true]{border-color:var(--crimson-glow);background:#dc26261c;color:var(--text-primary)}
-.agro .inset{background:var(--bg-obsidian);border-radius:12px;padding:14px}
-.agro .check{display:flex;align-items:start;gap:10px;padding:6px 0;border-bottom:1px solid var(--edge)}
-.agro .check b{display:block;margin-bottom:3px}
-.agro .check:has(:checked) b{color:#ff9999}
-.agro .range{position:relative;height:9px;background:#363641;border-radius:9px;margin:6px 0}
-.agro .range span{display:block;position:absolute;height:100%;border-radius:9px;background:var(--crimson-glow)}
-.agro .range i{position:absolute;top:-4px;height:17px;width:3px;background:var(--text-primary);border-radius:3px}
-.agro .week .review{color:#fcd34d}
-.agro .alert{color:#ffabab}
-.agro .result{font-size:14px;font-weight:650}
-.agro .result:empty{display:none}
-.agro .calendar b{color:#e3e7ee}
-.agro .history{max-height:220px;overflow:auto}
-.agro .history p{padding:9px 0;border-bottom:1px solid var(--edge)}
+.agro .harvest{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-top:10px}.agro .harvest button{display:grid;gap:4px;padding:6px 1px;font-size:12px;min-width:0;line-height:1.15}.agro .harvest b{font-size:16px;color:#ffafb8}
+.agro .harvest [aria-pressed=true]{border-color:#ff919e;background:#82142b}.agro .harvest [aria-pressed=true] b{color:white}@media(min-width:750px){.agro .harvest{grid-template-columns:repeat(12,minmax(0,1fr))}}
+.agro .stake{padding:10px;background:#37151e;border-left:3px solid #f43f5e;font-size:14px;line-height:1.5}.agro .location{width:fit-content;padding:5px 10px;border-radius:20px;background:#86142c;color:#fff}
+.agro .tools{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:18px 0}.agro .tools label{flex:1 1 150px;width:auto;min-width:0}
+.agro [data-list]{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.agro [data-list]:not([data-week]) .week{display:none}.agro [data-week] details:has(.review){border-color:#92401d}
+.agro details.cfo-card{padding:0;scroll-margin-top:calc(var(--header-height) + var(--banner-height,0px) + 16px)}.agro details.cfo-card[open]{border-color:#723038}
+.agro summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 12px;align-items:center;padding:16px}.agro summary::after{content:"+";color:#ff8585;font-size:22px;grid-column:2;grid-row:1}.agro details[open] summary::after{content:"−"}
+.agro summary > *{grid-column:1/-1}.agro summary > span:first-child{grid-column:1}.agro summary .location{font-size:13px;letter-spacing:.08em}
+.agro .name{font-size:clamp(17px,3vw,22px);letter-spacing:-.02em}.agro .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.agro :is(.body,.stack,.week){display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start}.agro .body{padding:0 16px 16px}.agro .week{border-top:1px solid var(--edge);padding-top:10px;font-weight:400;font-size:14px}
+.agro [data-countdown]{color:#fda4af;font-weight:650;font-variant-numeric:tabular-nums}.agro .calendar p{padding:8px;border-left:3px solid var(--edge)}.agro .calendar [aria-current=true]{border-color:var(--crimson-glow);background:#dc26261c;color:var(--text-primary)}
+.agro .inset{background:var(--bg-obsidian);border-radius:12px;padding:14px}.agro .check{display:flex;align-items:start;gap:10px;padding:6px 0;border-bottom:1px solid var(--edge)}.agro .check b{display:block;margin-bottom:3px}.agro .check:has(:checked) b{color:#ff9999}
+.agro .range{position:relative;height:9px;background:#363641;border-radius:9px;margin:6px 0}.agro .range span{display:block;position:absolute;height:100%;border-radius:9px;background:var(--crimson-glow)}.agro .range i{position:absolute;top:-4px;height:17px;width:3px;background:var(--text-primary);border-radius:3px}
+.agro .week .review{color:#fcd34d}.agro .alert{color:#ffabab}.agro .result{font-size:14px;font-weight:650}.agro .result:empty{display:none}.agro .calendar b{color:#e3e7ee}
+.agro .history{max-height:220px;overflow:auto}.agro .history p{padding:9px 0;border-bottom:1px solid var(--edge)}
 `;
 function layout() {
   const groups = { WEEK: 'Weekly Fertility & pH Log', ...quickFilters };
-  const options = Object.keys(groups).filter(k => k !== 'LANDSCAPE').map(key => `<option value="${key}">${groups[key]}</option>`);
+  const options = Object.keys(groups).filter(k => k !== 'LANDSCAPE').map(key => {
+    const qty = plants.filter(p => p.category === 'PRODUCTION' && matchesGroup(p, key)).reduce((n, p) => n + p.qty, 0);
+    const label = key === 'WEEK' ? groups[key] : groups[key].replace(/\s*\([^)]*\)$/, '') + ' (' + qty.toLocaleString('en-US') + ')';
+    return `<option value="${key}">${label}</option>`;
+  });
   return `<style>${css}</style>${plantingControls()}
     <section class="cfo-card" data-strip><b>Harvest &amp; Cash-Flow Continuity</b>
       <p>Varieties picking or in cold storage · Tap again to clear</p><div class="harvest"></div></section>
@@ -119,7 +96,8 @@ function cardFor(plant) {
   card.className = 'cfo-card';
   card.innerHTML = `<summary>
     <span class="location">${plant.badge}</span>
-    <span class="name">${plant.name}</span><small>${subtitle(plant)}</small>
+    <span class="name">${plant.wholesaleContSize} ${plant.name}</span><small>${subtitle(plant)}</small>
+    <span data-blueprint></span>
     <span class="stake"><b>📍 Where to Plant on Property</b><br><span data-placement></span></span>
     <a class="cfo-btn-primary" href="#map-zones/${plant.blockCode}">📍 Highlight Zone on Map</a>
     <span class="meta"><span class="cfo-pill" data-ph></span><small>Target pH ${targetRange(plant)}</small><small data-progress></small></span>
@@ -140,7 +118,7 @@ function cardFor(plant) {
     <div class="cfo-grid-2">${checklist(plant)}${calendar(plant)}</div>
     <h3>Field history</h3><div class="history"></div>
   </div>`;
-  return { card, plant, search: [plant.name, plant.id, plant.cropGroup, plant.zoneId, plant.blockCode, plant.whereToPlant].join(' ').toLowerCase() };
+  return { card, plant, search: [plant.name, plant.wholesaleContSize, plant.wholesaleItemSpec, plant.id, plant.cropGroup, plant.zoneId, plant.blockCode, plant.whereToPlant].join(' ').toLowerCase() };
 }
 function historyLine(row, plant) {
   const node = document.createElement('p');
@@ -246,7 +224,22 @@ function filter(state) {
   const rows = [...cards.keys()];
   harvestStrip(state, rows);
   const visible = rows.filter(p => !state.month || harvestActivity(p, state.month));
-  state.root.querySelector('[data-list]').replaceChildren(...groupedCards(visible, plant => cards.get(plant)));
+  const byCode = Map.groupBy(listCanonicalFarmRows(getSnapshot()), row => row.itemCode);
+  const lots = plant => byCode.get(plant.id).filter(row => row.blockCode === plant.blockCode);
+  const nodes = groupedCards(visible, plant => {
+    const card = cards.get(plant);
+    const plans = lots(plant).map(row => planStrip([row]));
+    card.querySelector('[data-blueprint]').replaceChildren(...plans);
+    return card;
+  }, lots);
+  const list = state.root.querySelector('[data-list]');
+  const same = nodes.length === list.childElementCount && nodes.every((node, i) => node.matches('h3') || list.children[i] === node);
+  if (!same) list.replaceChildren(...nodes);
+  else {
+    for (const [i, node] of nodes.entries()) {
+      if (node.matches('h3')) list.children[i].replaceWith(node);
+    }
+  }
   state.root.querySelector('[data-count]').textContent = visible.length ? visible.length + ' cards' : 'No matches';
 }
 function select(state, reset) {
@@ -258,7 +251,6 @@ function select(state, reset) {
   state.tab = group.value;
   state.month = 0;
   state.root.querySelector('[data-list]').toggleAttribute('data-week', state.tab === 'WEEK');
-  filter(state);
   refresh(state);
 }
 function notice(root, message, error = false) {
@@ -279,6 +271,7 @@ function refresh(state) {
   if (ctx.state?.preview) session.textContent += ' · Changes stay on this device.';
   else if (data && user) session.textContent += ' · Sync before switching devices. Avoid simultaneous edits to this shared log.';
   try {
+    filter(state);
     const photos = farmPhotos(data);
     for (const { card, plant } of state.items) placePhoto(card.querySelector('[data-placed]'), photos, plant.blockCode);
     const logs = data ? readLogs(data) : [];
