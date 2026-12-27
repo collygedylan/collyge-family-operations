@@ -1,10 +1,11 @@
+import { checkWatchdogHealth, observeHealth, watchdogSnapshot } from '../core/runtime-watchdog.js';
 import * as client from '../core/cfo-data-client.js';
 import { accounts, isManager, requireManager, roleOf } from '../core/family-auth.js';
 import { ownerResolver } from '../core/block-owner-resolver.js';
 import { assignOwners, assignmentRows } from '../engine/canonical-farm-row.js';
 import { mountView as mountAccess } from './user-role-access-panel.js';
 
-const tabs = ['📋 Assigned Blocks & SKUs', '👥 Family Directory', '🔐 User & Role Access'];
+const tabs = ['📋 Assigned Blocks & SKUs', '👥 Family Directory', '🔐 User & Role Access', '🛡️ Watchdog & Health'];
 const style = `
 .managers { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; color:#f7eff2 }
 .managers .mg-tabs { display:flex; gap:4px; background:#09090bc9; border:1px solid #ffffff12; padding:4px; border-radius:14px }
@@ -43,6 +44,7 @@ const style = `
 .managers .mg-matrix button[aria-pressed=mixed] { background:#452c18; color:#ffd291 }
 .managers .mg-lock { color:#ffb6c2; background:#350f1d; font-size:11px; line-height:1.4; font-weight:700; padding:9px }
 @media(max-width:620px) {
+  .managers > .mg-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
   .managers .mg-assign :is(td,th):nth-child(n+4) { display:none }
   .managers .mg-sku { display:block; font-size:10px; color:#bdadb6; margin-top:3px }
   .managers .mg-assign :is(td,th):first-child { width:32px }
@@ -193,6 +195,37 @@ function directory(panel) {
   };
 }
 
+function healthPanel(panel) {
+  panel.innerHTML = `<div class="mg-toolbar">
+    <strong data-health role="status"></strong><button type="button">Check backend</button>
+    </div><div class="mg-status">This session only · Recovered events and cancellations do not block release.
+    Three repeated RPC failures block until recovery.</div>
+    <div class="mg-scroll"><table aria-label="Watchdog incidents"><thead><tr>
+    <th>Last seen</th><th>Incident / screen</th><th>Hits</th><th>Status</th></tr></thead><tbody></tbody></table></div>`;
+  const button = panel.querySelector('button');
+  const status = panel.querySelector('[data-health]');
+  const body = panel.querySelector('tbody');
+  button.onclick = checkWatchdogHealth;
+  return () => {
+    const { color, blocking, incidents, health, canCheck } = watchdogSnapshot();
+    status.textContent = color + ' ' + blocking + ' blocking · ' + health;
+    button.disabled = !canCheck;
+    body.replaceChildren();
+    if (!incidents.length) {
+      const cell = body.insertRow().insertCell();
+      cell.colSpan = 4;
+      cell.textContent = 'No incidents recorded';
+    }
+    for (const item of incidents) {
+      const row = body.insertRow();
+      row.insertCell().textContent = new Date(item.at).toLocaleTimeString();
+      row.insertCell().textContent = item.kind + ' · ' + item.route;
+      row.insertCell().textContent = item.count;
+      row.insertCell().textContent = item.resolved ? 'Resolved' : 'Open';
+    }
+  };
+}
+
 export function mountView(container, ctx) {
   requireManager(ctx.state);
   const root = document.createElement('section');
@@ -219,12 +252,15 @@ export function mountView(container, ctx) {
     button.textContent = name;
     button.onclick = () => {
       for (const tab of bar.children) tab.setAttribute('aria-pressed', String(tab === button));
-      update = [assignments, directory, mountAccess][index](panel, ctx);
+      update = [assignments, directory, mountAccess, healthPanel][index](panel, ctx);
       refresh();
     };
     bar.append(button);
   });
   container.replaceChildren(root);
   bar.firstChild.click();
+  observeHealth(() => {
+    if (panel.querySelector('[data-health]')) refresh();
+  }, ctx.signal);
   ctx.signal.addEventListener('abort', client.subscribe(refresh), { once: true });
 }

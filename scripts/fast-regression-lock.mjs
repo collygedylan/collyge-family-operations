@@ -73,8 +73,40 @@ function childNodes(node) {
   return result;
 }
 
+const restricted = /(?:brain|comms|watchdog|webrtc-call|incoming-call|push-notification)/i;
+
+function staticText(node) {
+  if (node.type === 'Literal') return String(node.value);
+  if (node.type === 'Identifier') return node.name;
+  if (node.type === 'TemplateElement') return node.value.cooked ?? node.value.raw;
+  if (node.type === 'BinaryExpression' && node.operator === '+') return staticText(node.left) + staticText(node.right);
+  return '';
+}
+
+function countTest(field, value) {
+  const name = field.type === 'MemberExpression' ? field.property : field;
+  return staticText(name) === 'count' && value.type === 'Literal' && value.value === 1;
+}
+
+function contracts(node, file, at, parent) {
+  if (!file.startsWith('src/') && file !== 'sw.js') return;
+  if (restricted.test(file) && /household_/i.test(staticText(node))) throw Error(at + ' private table reference');
+  if (node.type !== 'BinaryExpression' || !['===', '=='].includes(node.operator)) return;
+  if (!countTest(node.left, node.right) && !countTest(node.right, node.left)) return;
+  const label = parent?.type === 'ConditionalExpression' && [parent.consequent, parent.alternate]
+    .every(branch => branch.type === 'Literal' && typeof branch.value === 'string' && branch.value);
+  const result = parent?.consequent?.argument;
+  const passthrough = parent?.type === 'IfStatement' && parent.consequent.type === 'ReturnStatement'
+    && result?.type === 'Identifier' && /^(evaluation|row|item|record)$/.test(result.name);
+  const assignment = parent?.consequent?.expression;
+  const unitLabel = assignment?.left?.name === 'unit' && assignment.right.type === 'ConditionalExpression'
+    && typeof assignment.right.consequent.value === 'string';
+  if (!label && !passthrough && !unitLabel) throw Error(at + ' single-row blocker in ' + parent.type);
+}
+
 function visit(node, file, depth, parent) {
   const at = file + ':' + node.loc.start.line;
+  contracts(node, file, at, parent);
   const chained = node.type === 'IfStatement' && parent?.alternate === node;
   const callback = functions.has(node.type) && parent?.arguments?.includes(node);
   if (functions.has(node.type)) {
@@ -89,12 +121,36 @@ function visit(node, file, depth, parent) {
 
 function inspect(source, file) {
   inspectText(source, file);
-  if (/\.[cm]?js$/.test(file)) visit(parse(source, file), file, 0);
+  if (file.startsWith('src/')) assert.doesNotMatch(source, /persimmon/i, file + ' stale planting data');
+  if (!/\.[cm]?js$/.test(file)) return;
+  const ast = parse(source, file);
+  if (file.startsWith('src/views/')) assert(hasMount(ast), file + ' missing mountView');
+  visit(ast, file, 0);
 }
 
-function expectRejection(source, reason) {
+function testContracts() {
+  const file = 'src/core/runtime-watchdog.js';
+  const view = 'src/views/demo.js';
+  expectRejection('export const mountView = false', 'missing mountView', view);
+  inspect('export function mountView(root, ctx) {}', view);
+  expectRejection('const crop = "Persimmon"', 'stale planting', file);
+  for (const sample of ['data.Household_Test', "data['Household' + '_Test']", 'data[`household_${id}`]']) {
+    expectRejection(sample, 'private table', file);
+  }
+  for (const sample of ['if(count === 1) throw Error()', 'const stop = 1 == row.count', 'reject(item["count"] === 1)']) {
+    expectRejection(sample, 'single-row', file);
+  }
+  inspect('function single(count, evaluation) { if (count === 1) return evaluation; }', file);
+  expectRejection('function refuse(count) { if (count === 1) return false; }', 'single-row', file);
+  inspect('if (count === 1) unit = plain ? "each" : format(unit);', file);
+  expectRejection('if (count === 1) button.disabled = true;', 'single-row', file);
+  inspect('if (count < 1) throw Error(); render(count === 1 ? "row" : "rows");', file);
+  inspect('const report = "count === 1"; const area = "household";', file);
+}
+
+function expectRejection(source, reason, file = 'fixture.js') {
   try {
-    inspect(source, 'fixture.js');
+    inspect(source, file);
   } catch (error) {
     if (error.message.includes(reason)) return;
     throw error;
@@ -260,7 +316,7 @@ export function checkRelease() {
   assert.equal(channel, 'production');
   assert.equal(new Date(builtAt).toISOString(), builtAt);
   const shell = read('src/ui/app-shell.js');
-  for (const file of ['version-check.js', 'mobile-nav.js']) {
+  for (const file of ['version-check.js', 'mobile-nav.js', 'runtime-watchdog.js']) {
     assert(shell.includes(file) && worker.includes(file), 'Missing shell dependency ' + file);
   }
   const styles = './src/ui/workspace-components.css';
@@ -270,6 +326,7 @@ export function checkRelease() {
 
 function runLock() {
   testLimits();
+  testContracts();
   testRelease();
   checkRelease();
   const files = [...filesUnder('src'), ...filesUnder('scripts'),

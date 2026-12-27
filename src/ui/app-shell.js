@@ -1,3 +1,4 @@
+import { initRuntimeWatchdog, reportIncident } from '../core/runtime-watchdog.js';
 import { APP_NAME } from '../core/env-config.js';
 import { setOffline, state } from '../core/state.js';
 import { accounts, getVaultPin, householdLogin, isHouseholdFinanceAuthorized } from '../core/family-auth.js';
@@ -27,6 +28,7 @@ const badge = byId('connection');
 const previewPlan = document.createElement('details');
 const release = createVersionCheck(() => state.cameraCaptureInFlight, renderRelease);
 const markRoute = wireNavigation();
+const watchdog = initRuntimeWatchdog(state, () => release.refresh());
 let updateComms;
 const vault = document.createElement('a');
 let active;
@@ -52,6 +54,7 @@ async function refreshFamilyViews(route) {
   try {
     await syncNow();
   } catch (error) {
+    if (!state.syncError) reportIncident('rpc');
     showSyncNote(syncMessage(error.message));
   }
 }
@@ -174,6 +177,7 @@ function renderSummary() {
   const route = shellRoute();
   markRoute(route, activeUser());
   updateComms(route);
+  watchdog();
   if (!route) showOperations();
   const live = state.online && !state.syncError && !state.pending && !state.syncing;
   badge.classList.toggle('live', live);
@@ -260,19 +264,23 @@ async function mountRoute(route, signal) {
       panel.prepend(heading);
     }
     await mount(container, ctx);
+    if (!signal.aborted) panel.dataset.mounted = route.id;
   } catch (error) {
+    if (!signal.aborted) reportIncident('mount');
     if (!signal.aborted) showMessage(panel, route, 'Could not open this workspace (' + error.name + ').');
   }
 }
 
 function renderRoute() {
   active?.abort();
+  delete panel.dataset.mounted;
   active = new AbortController();
   const username = activeUser();
   const route = shellRoute();
   if (!route && location.hash && location.hash.split('?', 1)[0] !== '#home') history.replaceState(null, '', '#home');
   markRoute(route, username);
   updateComms(route);
+  watchdog();
   if (route && !route.public) showOperations();
   refreshFamilyViews(route);
   release.refresh();

@@ -28,11 +28,13 @@ jobs:
         run: node scripts/fast-regression-lock.mjs
       - name: All-module smoke
         run: node scripts/all-module-smoke-gate.mjs
+      - name: Chromium critical paths
+        timeout-minutes: 5
+        run: node scripts/chromium-critical-path-gate.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
           path: '.'
-          include-hidden-files: true
 
   deploy:
     needs: build
