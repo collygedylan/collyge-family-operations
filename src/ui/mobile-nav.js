@@ -24,20 +24,130 @@ function workspaceLink({ id, icon, title }) {
   return link;
 }
 
+const coreTiles = [
+  ['map-zones', 'Map & Zones', 'map'],
+  ['agronomy', 'Agronomy', 'sprout'],
+  ['schedule', 'Monthly Plan', 'calendar'],
+  ['smart-field', 'GDD Guard', 'shield'],
+  ['profit-mulch', 'Profit & Tags', 'banknote'],
+  ['materials-bom', 'Materials BOM', 'box'],
+  ['map-zones/27.PH-POOL', 'Pool Hangout', 'waves'],
+  ['holiday-decor', 'Holidays', 'tree'],
+  ['farm-photos', 'Farm Photos', 'camera'],
+  ['woodshop', 'Wood Shop', 'hammer'],
+  ['finance', 'Cash & Labor', 'people'],
+  ['table-management', 'Table Mgmt', 'table']
+];
+
+const symbols = {
+  waves: 'M2 9q2-3 5 0t5 0 5 0 5 0M2 15q2-3 5 0t5 0 5 0 5 0M2 21q2-3 5 0t5 0 5 0 5 0',
+  tree: 'M12 2 5 11h3l-5 7h18l-5-7h3zM12 18v4',
+  camera: 'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+  table: 'M3 4h18v16H3zM3 10h18M3 15h18M10 10v10'
+};
+
+export function describeHomeTiles() {
+  const hints = {
+    '#profit-mulch': 'Pricing & mulch',
+    '#materials-bom': 'Build supplies',
+    '#map-zones/27.PH-POOL': '27.PH-POOL',
+    '#holiday-decor': 'Decor & storage',
+    '#table-management': 'Manage tables'
+  };
+  for (const tile of document.querySelectorAll('#workspaces a')) {
+    const note = tile.querySelector('small');
+    if (!note) continue;
+    if (!tile.hasAttribute('href')) note.textContent = tile.title;
+    else if (note.textContent.trim() === '—' && hints[tile.hash]) note.textContent = hints[tile.hash];
+  }
+}
+
+function homeTile([id, title, icon], ids) {
+  const link = workspaceLink({ id, title, icon });
+  if (symbols[icon]) {
+    link.querySelector('.glyph').innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + symbols[icon] + '"/></svg>';
+  }
+  if (!ids.has(id.split('/')[0])) {
+    link.removeAttribute('href');
+    link.setAttribute('aria-disabled', 'true');
+    link.title = id === 'table-management' ? 'Managers only' : 'Access required';
+  }
+  return link;
+}
+
 function quickLink({ id, label, icon }) {
   const link = document.createElement('a');
   link.href = '#' + id;
+  link.title = label;
   link.innerHTML = '<svg aria-hidden="true"><use href="#' + icon + '"/></svg>';
   link.append(label);
   return link;
 }
 
+function commandRail(sheet) {
+  const rail = document.createElement('nav');
+  rail.id = 'command-rail';
+  rail.setAttribute('aria-label', 'Operations');
+  const more = document.getElementById('open-menu').cloneNode(true);
+  more.removeAttribute('id');
+  more.onclick = () => sheet.showModal();
+  rail.append(more);
+  document.querySelector('main').before(rail);
+  const commands = [
+    quickTabs()[0], { id: 'drive-mode', label: 'Drive Mode', icon: 'sprout' },
+    { id: 'av', label: 'Crop & Stand AV', icon: 'basket' },
+    { id: 'que', label: 'Action Que', icon: 'calendar' },
+    { id: 'storefront', label: 'Docks & Orders', icon: 'store' },
+    { id: 'map-zones', label: 'Map & Zones', icon: 'map' },
+    { id: 'inventory', label: 'Container Par', icon: 'box' },
+    { id: 'labor', label: 'Family Labor', icon: 'people' },
+    { id: 'ops-equipment', label: 'Ops Equipment', icon: 'hammer' }
+  ];
+  const links = commands.map(quickLink);
+  more.before(...links);
+  rail.insertAdjacentHTML('beforeend', '<small><kbd>/</kbd> Search <kbd>Esc</kbd> Back</small>');
+  return links;
+}
+
+function highlight(links, hash) {
+  for (const link of links) {
+    if (link.hash === hash) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+}
+
+function navigationItems(username) {
+  const visible = visibleWorkspaces(username);
+  if (visible.some(item => item.id === 'drive-mode')) {
+    visible.splice(1, 0, { id: 'av', title: 'Crop & Stand AV', icon: 'sprout' });
+  }
+  return visible;
+}
+
+function laptopKeys(event) {
+  if (document.documentElement.dataset.device !== 'laptop' || event.defaultPrevented || event.isComposing) return;
+  if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
+  // Native dialogs own Escape, including cancel handlers for in-flight edits.
+  if (document.querySelector('dialog[open], [aria-modal=true]:not([hidden])')) return;
+  const back = document.getElementById('global-header-inline-back');
+  if (event.key === 'Escape' && !back.disabled) return back.click();
+  if (event.target.isContentEditable || event.target.closest?.('input, textarea, select, [role=textbox]')) return;
+  if (event.key !== '/') return;
+  const fields = document.getElementById('workspace').querySelectorAll('input:is([type=search], [placeholder*="search" i], [aria-label*="search" i])');
+  const search = Array.from(fields).find(field => !field.disabled && field.checkVisibility());
+  if (!search) return;
+  event.preventDefault();
+  search.focus();
+}
+
 export function wireNavigation() {
+  window.addEventListener('keydown', laptopKeys);
   const home = document.getElementById('workspaces');
   const sheet = document.getElementById('workspace-menu');
   const menu = document.getElementById('menu-links');
   const open = document.getElementById('open-menu');
   const tabs = quickTabs().map(quickLink);
+  const rail = commandRail(sheet);
   open.before(...tabs);
   open.onclick = () => sheet.showModal();
   menu.onclick = event => {
@@ -45,35 +155,25 @@ export function wireNavigation() {
   };
   let last;
   return (route, username) => {
-    const visible = visibleWorkspaces(username);
+    const visible = navigationItems(username);
     const ids = new Set(visible.map(item => item.id));
     const active = route?.id ?? 'home';
     const key = [username, active, route?.mode, ...ids].join('|');
     if (key === last) return;
     last = key;
-    if (ids.has('drive-mode')) {
-      ids.add('av');
-      visible.splice(1, 0, { id: 'av', title: 'Crop & Stand AV', icon: 'sprout' });
-    }
-    const links = visible.map(workspaceLink);
+    document.documentElement.dataset.route = active;
+    document.documentElement.toggleAttribute('data-public', Boolean(route?.public));
     const pulses = document.querySelectorAll('#view-home .pulse');
-    const pulseRoutes = new Set(Array.from(pulses, link => link.hash));
-    for (const link of pulses) link.hidden = !ids.has(link.hash.slice(1));
-    for (const link of tabs) link.hidden = link.hash !== '#home' && !ids.has(link.hash.slice(1));
+    for (const link of [...pulses, ...tabs, ...rail]) {
+      link.hidden = link.hash !== '#home' && !ids.has(link.hash.slice(1));
+    }
     const count = tabs.filter(tab => !tab.hidden).length + 1;
     open.parentElement.style.setProperty('--tab-count', count);
-    document.querySelector('.pool-shortcut').hidden = !ids.has('map-zones');
-    const tiles = links.filter(link => !pulseRoutes.has(link.hash));
-    document.querySelector('#view-home .section-title span').textContent = tiles.length;
-    home.replaceChildren(...tiles);
-    menu.replaceChildren(...links.map(link => link.cloneNode(true)));
+    home.replaceChildren(...coreTiles.map(tile => homeTile(tile, ids)));
+    menu.replaceChildren(...visible.map(workspaceLink));
     const hash = '#' + active;
-    const menuHash = route?.mode === 'av' ? '#av' : hash;
-    for (const link of [...tabs, ...menu.children]) {
-      const selected = tabs.includes(link) ? hash : menuHash;
-      if (link.hash === selected) link.setAttribute('aria-current', 'page');
-      else link.removeAttribute('aria-current');
-    }
+    highlight(tabs, hash);
+    highlight([...rail, ...menu.children], route?.mode === 'av' ? '#av' : hash);
     open.classList.toggle('current', Boolean(route && !route.public && !tabs.some(link => link.hash === hash)));
   };
 }

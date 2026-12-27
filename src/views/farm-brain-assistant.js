@@ -3,9 +3,7 @@ import { canAccess, isManager } from '../core/family-auth.js';
 import { askGemini, buildFarmBrainSnapshot, growthLine, patternLine, queryFarmBrain, teachFarmBrain } from '../engine/collyge-farm-brain.js';
 
 const css = `
-#farm-brain-launch{position:fixed;z-index:12;right:max(12px,env(safe-area-inset-right));bottom:calc(82px + env(safe-area-inset-bottom));box-shadow:0 6px 20px #0009;
- border:1px solid #f86175;border-radius:28px;background:#92142c;color:#fff;padding:10px 14px;font-size:14px;min-height:44px;font-weight:800}
-body:has(dialog[open]) #farm-brain-launch,#farm-brain-launch[hidden],.brain-ui [hidden]{display:none!important}
+.brain-ui [hidden]{display:none!important}
 html:has(.brain-drawer[open]){overflow:hidden}
 dialog.brain-drawer{width:min(100%,480px);height:min(92svh,820px);max-width:100%;max-height:96svh;margin:auto 0 0 auto;
  padding:15px 14px max(18px,env(safe-area-inset-bottom));color:#ffeeee;background:#100d12;border:1px solid #652235;border-radius:20px 20px 0 0;
@@ -34,7 +32,7 @@ dialog.brain-drawer{width:min(100%,480px);height:min(92svh,820px);max-width:100%
 .brain-ui li+li{margin-top:6px}
 .brain-ui [data-reply]{scroll-margin-top:100px}
 @media(min-width:850px){.brain-page{grid-template-columns:1.13fr 1fr;align-items:start;gap:16px}.brain-drawer[open]{margin:auto 18px auto auto;border-radius:20px}}
-@media print{#farm-brain-launch,.brain-drawer{display:none!important}}
+@media print{[data-brain],.brain-drawer{display:none!important}}
 `;
 
 const examples = ['Duke Blueberry cuttings', 'Wave 1 mulch cubic feet', 'Growth', 'Month plan'];
@@ -301,37 +299,39 @@ function openDrawer(state) {
   dialog.showModal();
 }
 
-function installLauncher() {
-  if (document.getElementById('farm-brain-launch')) return;
+function brainButton() {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.brain = '';
+  button.innerHTML = '🧠 <span>Brain</span>';
+  button.setAttribute('aria-label', 'Brain');
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.onclick = () => {
+    if (getSnapshot() && session) openDrawer(session);
+    else document.getElementById('member').click();
+  };
+  return button;
+}
+
+export function wireBrain(state, actions) {
   const style = document.createElement('style');
   style.textContent = css;
   document.head.append(style);
-  const button = document.createElement('button');
-  button.id = 'farm-brain-launch';
-  button.textContent = '🧠 Brain';
-  button.setAttribute('aria-haspopup', 'dialog');
-  button.onclick = () => {
-    if (!session) location.hash = 'farm-brain';
-    else openDrawer(session);
-  };
+  const header = brainButton();
+  const toolbar = brainButton();
+  document.getElementById('member').before(header);
+  actions.append(toolbar);
   updateLauncher = () => {
-    if (!getSnapshot()) session = null;
     const restricted = /^#(shop|manual|household)/.test(location.hash);
     const allowed = !session?.username || session.preview || canAccess(session.username, 'view_agronomy');
-    button.hidden = restricted || !getSnapshot() || !allowed;
-    if (button.hidden) document.querySelector('.brain-drawer[open]')?.close();
+    header.hidden = toolbar.hidden = restricted || !allowed;
+    if (header.hidden || !getSnapshot()) document.querySelector('.brain-drawer[open]')?.close();
   };
-  document.body.append(button);
   subscribe(updateLauncher);
   window.addEventListener('hashchange', updateLauncher);
   window.addEventListener('pagehide', stopMic);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopMic();
   });
-  updateLauncher();
-}
-
-if (typeof document !== 'undefined') {
-  if (document.body) installLauncher();
-  else document.addEventListener('DOMContentLoaded', installLauncher, { once: true });
+  connectBrain(state);
 }

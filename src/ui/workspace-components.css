@@ -150,13 +150,13 @@ button[aria-pressed=true], .cfo-btn-primary, .cfo-dashboard form button[type=sub
 }
 .cfo-grid-2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
 .cfo-grid-2 > * { min-width: 0; }
-@media (min-width: 769px) {
+@media (min-width: 768px) {
   .cfo-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cfo-kpi-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .cfo-kpi-strip:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cfo-metric-grid:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   :is(.cfo-metric-grid, .cfo-kpi-strip) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 @media (max-width: 420px) {
@@ -330,7 +330,6 @@ select:not([multiple]) { cursor:pointer; }
   gap:5px; border:1px solid #ffffff18; border-radius:13px; padding:7px 10px;
   font-variant-numeric:tabular-nums; align-content:center;
 }
-.pool-shortcut { margin-left:auto; font-size:12px; letter-spacing:.01em; color:#f79ba9; padding:5px 0; }
 .op-head { font-size:13px; line-height:1.2; font-weight:650; }
 .op-owner::after { content:'▾'; }
 .cfo-dashboard .op-head a { color:var(--text-primary); text-decoration:none; }
@@ -344,9 +343,14 @@ select:not([multiple]) { cursor:pointer; }
 .cfo-six-metrics div:first-child { border:0; }
 .cfo-six-metrics dt { color:#bdb4bf; font-size:10px; font-weight:600; }
 .cfo-six-metrics dd { margin:0; font-size:14px; font-weight:700; line-height:1.2; }
-@media(min-width:920px) {
-  .op-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media(min-width:768px) {
+  #workspace :is(.op-list,.agro [data-list]) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #workspace .cfo-page { max-width:none; }
 }
+@media(min-width:1500px) {
+  #workspace :is(.op-list,.agro [data-list]) { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+[data-route=smart-field] #workspace :is(.guard,.guard-list,.cfo-grid-2) { grid-template-columns:minmax(0,1fr); }
 @media(max-width:460px) {
   .op-head { gap:5px; font-size:12px; }
   .cfo-dashboard .op-owner { font-size:10px; padding:4px 5px; white-space:nowrap; gap:3px; }

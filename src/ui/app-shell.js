@@ -13,7 +13,9 @@ import { openKeypad } from './fast-keypad.js';
 import { renderVision } from '../views/property-media-hub.js';
 import { wireInstaller } from './pwa-install-modal.js';
 import { cameraActive, createVersionCheck, runningVersion } from '../core/version-check.js';
-import { wireNavigation } from './mobile-nav.js';
+import { wireNavigation, describeHomeTiles } from './mobile-nav.js';
+import { initDeviceScreenDetector } from './device-screen-detector.js';
+import { wireBrain } from '../views/farm-brain-assistant.js';
 
 const byId = id => document.getElementById(id);
 const home = byId('view-home');
@@ -24,6 +26,7 @@ const badge = byId('connection');
 const previewPlan = document.createElement('details');
 const release = createVersionCheck(() => state.cameraCaptureInFlight, renderRelease);
 const markRoute = wireNavigation();
+const vault = document.createElement('a');
 let active;
 
 function activeUser() {
@@ -82,6 +85,7 @@ function wireRelease() {
 
 function showSyncNote(note) {
   byId('sync-note').textContent = note;
+  byId('sync-note').title = note;
 }
 
 function connectionNote() {
@@ -130,10 +134,10 @@ function wirePreview() {
   const summary = document.createElement('summary');
   summary.textContent = 'Explore the Westville blueprint';
   summary.style.cssText = 'font-weight:650;cursor:pointer;color:#ff9191';
-  previewPlan.style.cssText = 'margin:-8px 0 24px;padding:16px;background:var(--bg-carbon);border-radius:14px';
+  previewPlan.style.cssText = 'margin:12px 0;padding:16px;background:var(--bg-carbon);border-radius:14px';
   previewPlan.append(summary);
   previewPlan.ontoggle = showPlan;
-  home.querySelector('.metrics').after(previewPlan);
+  byId('menu-links').before(previewPlan);
 }
 
 function shellRoute() {
@@ -153,7 +157,11 @@ function showOperations() {
   for (const label of document.querySelectorAll('#menu-links [data-photo-stats]')) {
     label.textContent = data.photos ? data.pending + ' Pending Review · ' + data.approved + ' Live' : 'Review unavailable';
   }
-  updateTiles(home, data, plantTotals.all, Boolean(isHouseholdFinanceAuthorized(activeUser()) && getVaultPin()));
+  const authorized = isHouseholdFinanceAuthorized(activeUser());
+  if (!authorized) vault.remove();
+  else if (!vault.isConnected) home.querySelector('.actions').append(vault);
+  updateTiles(home, data, plantTotals.all, Boolean(authorized && getVaultPin()));
+  describeHomeTiles();
   renderVision(home.querySelector('.hero'), data.photos ?? []);
 }
 
@@ -334,6 +342,19 @@ function wireBack() {
   window.addEventListener('hashchange', () => brand.before(back));
 }
 
+function wireShell() {
+  initDeviceScreenDetector();
+  document.querySelector('main').id = 'app';
+  syncCard(home);
+  home.querySelector('.section-title').remove();
+  byId('menu-links').before(byId('install'));
+  const actions = home.querySelector('.actions');
+  wireBrain(state, actions);
+  vault.href = '#household-banking';
+  vault.innerHTML = '🔐 <span>Vault</span>';
+  vault.setAttribute('aria-label', 'Vault');
+}
+
 function start() {
   const date = new Date();
   byId('today').dateTime = date.toISOString();
@@ -347,7 +368,7 @@ function start() {
   for (const button of document.querySelectorAll('.dismiss')) {
     button.onclick = () => button.closest('dialog').close();
   }
-  syncCard(home);
+  wireShell();
   wireInstaller(byId('install'), byId('installer'));
   wireSync();
   wireRelease();
