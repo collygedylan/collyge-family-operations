@@ -1,6 +1,7 @@
 import { readPlantTags, tagSummaries } from '../core/plant-tag-registry.js';
-import { computePlantProgressAndCuttings } from '../engine/dynamic-cutting-engine.js';
-import { summarizeMulchByBlockAndPhase } from '../core/mulch-calculator-engine.js';
+import { healthAlerts } from '../engine/gdd-growth-disease-engine.js';
+import { planStrip } from './plant-card-tabs-panel.js';
+export { planStrip };
 import * as client from '../core/cfo-data-client.js';
 import { accounts, canAccess } from '../core/family-auth.js';
 import { assignFarmBlock, farmKey, listCanonicalFarmRows, resolveCanonicalFarmRow } from '../engine/canonical-farm-row.js';
@@ -25,6 +26,7 @@ const css = `
 .drive .op-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto}.drive .op-head b{font-size:14px}.drive .op-head .op-zone{color:#ff9aaa;background:#690f2459;padding:5px 6px;border-radius:8px;font-size:11px}
 .drive .op-owner{min-height:32px}.drive .op-head small{display:block;font-size:11px;margin-top:3px;color:#c3b6c2;font-weight:450}
 .drive .cfo-six-metrics{background:#ffffff05;border-radius:9px;padding:6px 0}.drive .cfo-six-metrics dt{line-height:1.15;min-height:23px;display:grid;align-items:center}.drive .cfo-six-metrics dd{margin-top:4px;font-size:14px}.drive .cfo-six-metrics [data-alert=true]{color:#ffc26f}
+.drive .health-count{display:inline-block;background:#97112b;color:#fff;padding:3px 7px;border-radius:12px;font-size:12px;margin-top:4px;font-weight:700}
 .drive .tag-info{display:grid;gap:4px;font-size:12px;color:#ffced6}
 .drive .drive-tail{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#e0d6de}.drive-tail span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.drive-tail b{color:#ffbf89;font-size:11px;flex:none}.drive-tail [data-done=true]{color:#87e5be}
 .drive-photos{display:flex;gap:8px;max-width:100%;overflow:auto}.drive-photos:empty{display:none}.drive-photos a{display:grid;gap:3px;flex:none;color:#79e7b2;font-size:10px;text-decoration:none;font-weight:700}.drive-photos img{width:78px;height:48px;border-radius:7px;object-fit:cover}
@@ -146,6 +148,16 @@ function cardFor(row) {
   showPhotos(card.lastChild, row.photos);
   return card;
 }
+function patchHealth(card, count) {
+  let pill = card.querySelector('.health-count');
+  if (!count) return pill?.remove();
+  if (!pill) {
+    pill = document.createElement('span');
+    pill.className = 'health-count';
+    card.querySelector('.op-head small').after(pill);
+  }
+  pill.textContent = '🩺 ' + count + ' Health';
+}
 function patchTags(card, summary) {
   if (card.row.plantingType !== 'PRODUCTION') return;
   let info = card.querySelector('.tag-info');
@@ -171,17 +183,19 @@ function refresh(view) {
     const rows = driveRows(snapshot, view.av);
     const canAssign = canAccess(view.ctx.state.username, 'edit_any_row');
     view.error.textContent = '';
-    let summaries;
+    let summaries, alerts;
     try {
       summaries = tagSummaries(snapshot);
+      alerts = healthAlerts(snapshot);
     } catch (error) {
-      view.error.textContent = 'Plant tags unavailable · ' + error.message;
+      view.error.textContent = 'Tags or health logs unavailable · ' + error.message;
     }
     const existing = new Map(view.cards.map(card => [farmKey(card.row), card]));
     view.cards = rows.map(row => {
       const previous = existing.get(farmKey(row));
       const same = previous && JSON.stringify(previous.row) === JSON.stringify(row);
       const card = same ? previous : cardFor(row);
+      patchHealth(card, alerts?.get(row.itemCode) ?? 0);
       patchTags(card, summaries ? summaries.get(row.itemCode) : null);
       card.querySelector('.op-owner').disabled = row.completedLock.locked || !canAssign;
       return card;
@@ -239,6 +253,10 @@ function observe(view) {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => refresh(view));
   };
+  view.ctx = { ...view.ctx, refreshDrive() {
+    cancelAnimationFrame(frame);
+    refresh(view);
+  } };
   const unsubscribe = client.subscribe(update);
   document.addEventListener('cfo:row-patched', update, { signal });
   document.addEventListener('visibilitychange', update, { signal });
@@ -327,54 +345,6 @@ export function subtitle(row) {
   else if (row.bloomWindow) details.push('Bloom: ' + row.bloomWindow);
   if (row.lotCode) details.push(row.lotCode);
   return details.join(' · ');
-}
-const volumeFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
-function mulchLine(vol, trees, divider = ' · ') {
-  const size = key => volumeFormat.format(vol[key + 'CuFt']) + ' cu ft (' + volumeFormat.format(vol[key + 'CuYd']) + ' cu yd)';
-  const pair = (live, max) => 'On-Site: ' + size(live) + divider + '100% Max Goal: ' + size(max);
-  if (!trees) return pair('pickedUp', 'maxGoal');
-  return '3.5′ Rings · ' + pair('pickedUpRing', 'ring') + '\n3′ Strips · ' + pair('pickedUpStrip', 'strip');
-}
-function supply(row, plan) {
-  const pack = [row.lotCode, row.wholesaleContSize, row.wholesaleItemSpec && '(' + row.wholesaleItemSpec + ')'].filter(Boolean).join(' ');
-  if (plan.isComplete100) return pack + ' · Goal reached';
-  if (!plan.remainingForMax) return pack + ' · All on site';
-  return pack + (plan.buyBalance ? ' · Buy ' + plan.buyBalance : ` · ${plan.cuttingsToHarvest} cuttings · ${plan.linersToStick} liners`);
-}
-export function planStrip(rows, header = false) {
-  const row = rows[0], box = document.createElement('span');
-  const sum = key => rows.reduce((n, item) => n + item[key], 0);
-  const pickedUpQty = sum('pickedUpQty'), plantedQty = sum('plantedQty'), maxGoalQty = sum('maxGoalQty');
-  const plan = header ? computePlantProgressAndCuttings({ pickedUpQty, plantedQty, maxGoalQty }) : row.progressPlan;
-  const pct = plan.goalPlantedPct, trees = rows.some(r => r.staggerWave === 'CONIFER');
-  box.className = 'plant-plan' + (plan.isComplete100 ? ' at-goal' : '');
-  box.innerHTML = `<span class="plan-line"><b></b><b></b></span><progress aria-label="Max goal" value="${pct}" max="100"></progress>`;
-  const [left, right] = box.querySelectorAll('b');
-  if (header) {
-    left.textContent = `Planted: ${number(plantedQty)} / ${number(maxGoalQty)} (${pct}%)`;
-    right.textContent = 'On-Site: ' + number(pickedUpQty);
-    const totals = summarizeMulchByBlockAndPhase(rows).byPhase[row.plantingType + ':' + row.phaseStage];
-    box.append('🪵 Phase Mulch — ' + mulchLine(totals, trees));
-    return box;
-  }
-  left.textContent = `Planted: ${plan.stagedRatio} picked up (${plan.waitingToPlant} waiting)`;
-  right.textContent = plan.isComplete100 ? '✅ 100% MAX PRODUCTION' : `Max Goal: ${plan.goalRatio} (${pct}%)`;
-  const support = row.trellisSpec || row.hedgeSpec || 'No trellis';
-  const grid = document.createElement('span');
-  grid.className = 'field-grid';
-  for (const [label, value] of [
-    ['🪴 Wholesale & Cuttings/Buy', supply(row, plan)],
-    ['📐 Spacing & Trellis/Hedge', `${row.rowWidthFt}′ × ${row.inRowSpacingFt}′ · ${support}`],
-    ['🪵 Mulch', `${row.mulchWoodType} · ${row.mulchDepthIn}″\n${mulchLine(row.mulchVol, trees, '\n')}`],
-    ['💧 Poly & Emitters', row.polyLateralSize + ' · ' + row.emitterSpec.replace(/ on top of mulch$/i, '') + ' · On top of mulch']
-  ]) {
-    const cell = document.createElement('span');
-    cell.innerHTML = '<strong>' + label + '</strong>';
-    cell.append(value);
-    grid.append(cell);
-  }
-  box.append(grid);
-  return box;
 }
 function heading(rows) {
   const title = document.createElement('h3'), first = rows[0];

@@ -7,6 +7,7 @@ import { farmKey, resolveCanonicalFarmRow } from '../engine/canonical-farm-row.j
 import { publishFarmRowEvaluation } from '../engine/publish-farm-evaluation.js';
 import { bindPhotoPicker } from './property-media-hub.js';
 import { nextValue } from '../ui/fast-keypad.js';
+import { mountView as mountCommands } from './plant-card-tabs-panel.js';
 
 const fields = ['spec', 'plantedQty', 'matchPct', 'soilPh', 'avNote'];
 const labels = ['SPEC', 'PLANTED / ON HAND', 'LOC MATCH %', 'SOIL pH', 'AV / FIELD NOTE'];
@@ -187,6 +188,7 @@ function populate(view, row) {
   showPhotos(view.photos, row.photos);
   showReady(view);
   step(view, 'spec');
+  if (row.plantingType !== 'WOODSHOP') mountCommands(view, { editable, refreshReady: showReady });
 }
 
 function withLimit(work, ms) {
@@ -270,6 +272,7 @@ async function transfer(view, job) {
   const photos = [...current.photos.filter(p => p.url !== job.photo.url), job.photo];
   const row = publishFarmRowEvaluation({ key: view.row, photos }, view.ctx.state, client);
   showPhotos(view.photos, row.photos);
+  view.photoSaved?.(row, job.photo.id, job.purpose);
   await queue(store => store.delete(job.id));
   view.status.textContent = '✓ UPLOADED · ' + row.photos.length + ' saved';
 }
@@ -280,9 +283,9 @@ function busy(view, processing) {
   for (const button of [view.retry, view.photo, view.save, view.next, view.close]) button.disabled = processing;
 }
 
-async function enqueuePhotos(scope, files) {
+async function enqueuePhotos(scope, files, purpose) {
   await queue(store => {
-    for (const file of files) store.put({ scope, file, id: crypto.randomUUID() });
+    for (const file of files) store.put({ scope, file, purpose, id: crypto.randomUUID() });
   });
 }
 
@@ -308,7 +311,7 @@ async function processFiles(view, files) {
   try {
     assertUser(view);
     const scope = view.scope;
-    if (files.length) await enqueuePhotos(scope, files);
+    if (files.length) await enqueuePhotos(scope, files, view.activeTab);
     const ids = await queue(store => store.index('scope').getAllKeys(scope));
     await retryPhotos(view, ids);
     view.retry.hidden = true;
@@ -325,7 +328,7 @@ async function pendingCount(scope) {
 }
 
 function wirePhotos(view) {
-  const file = view.dialog.querySelector('[type=file]');
+  const file = view.photo.parentElement.querySelector('[type=file]');
   bindPhotoPicker(file, view.ctx, view.status);
   view.photo.onclick = () => file.click();
   file.onchange = () => {
@@ -342,7 +345,7 @@ function wirePhotos(view) {
 
 function wireSteps(view) {
   view.dialog.oninput = event => {
-    if (event.target.closest('.plant-panel')) return;
+    if (!Object.values(view.inputs).includes(event.target)) return;
     view.overwrite = false;
     showReady(view);
   };
