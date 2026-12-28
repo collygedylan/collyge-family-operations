@@ -35,6 +35,7 @@ function sheet() {
     });
     return {
       getValues: () => values.slice(start, start + height).map(line => line.slice(col - 1, col - 1 + width)),
+      clearContent: () => setValues(Array.from({ length: height }, () => Array(width).fill(''))),
       setValues, setValue: cell => setValues([[cell]]), setNumberFormat() {},
       setBackground() { return this; }, setFontColor() { return this; }, setFontWeight() {}
     };
@@ -68,8 +69,10 @@ function cloud() {
   }
   function create() {
     const book = file();
+    book.access = 'private';
     const tabs = new Map();
     return Object.assign(book, {
+      getOwner: () => ({ getEmail: () => 'owner@example.invalid' }),
       getSheets: () => [...tabs.values()], getSheetByName: key => tabs.get(key),
       insertSheet: key => tabs.set(key, sheet()).get(key)
     });
@@ -80,7 +83,7 @@ function cloud() {
   return { DriveApp, SpreadsheetApp: { create, openById: get, flush() {} } };
 }
 
-function server() {
+function server(driveDenied = false) {
   const props = new Map();
   const properties = {
     getProperty: key => props.get(key), setProperty: (key, value) => props.set(key, value),
@@ -103,6 +106,12 @@ function server() {
   const password = randomUUID();
   const proof = randomUUID();
   props.set('CFO_PROVISION_DIGEST', sha(proof).toString('base64'));
+  if (driveDenied) {
+    context.DriveApp = {
+      getFileById() { throw Error('Missing Drive scope'); },
+      createFolder() { throw Error('Missing Drive scope'); }
+    };
+  }
   const seed = post('auth_bootstrap', { proof, password, pepper: encoded(sha(randomUUID())) });
   assert.equal(seed.ok, true);
   assert.equal(post('auth_bootstrap', { proof, password }).code, 403);
@@ -110,12 +119,11 @@ function server() {
   const user = name => context.authUser_(context.adminDb_(), name);
   function activate(username) {
     const { session_token } = login(username);
-    const activation_code = user(username).activation_code;
-    const result = post('auth_change_password', { session_token, new_password: randomUUID(), activation_code });
+    const result = post('auth_change_password', { session_token, new_password: randomUUID() });
     assert.equal(result.ok, true);
     return result.session_token;
   }
-  return { post, login, user, activate, props, context, seed };
+  return { post, login, user, activate, props, context, seed, password };
 }
 
 test('private bootstrap, salts, reset restrictions, revocation and 30-day expiry', () => {
@@ -127,7 +135,7 @@ test('private bootstrap, salts, reset restrictions, revocation and 30-day expiry
   assert.notEqual(props.get('CFO_AUTH_BOOK'), props.get('CFO_PRIVATE_BOOK'));
   assert.equal(post('auth_login', { username: owner, password: randomUUID() }).code, 403);
   const { session_token } = login(owner);
-  assert.equal(post('auth_change_password', { session_token, new_password: randomUUID() }).code, 403);
+  assert.equal(post('auth_change_password', { session_token, new_password: randomUUID().slice(0, 7) }).error, 'invalid_password');
   assert.equal(post('user_role_access_read', { session_token }).code, 403);
   const admin = activate(owner);
   const token = activate(other);
@@ -288,4 +296,70 @@ test('single POST reads, encrypted offline fallback and no fallback on denial', 
   await assert.rejects(read, /FORBIDDEN/);
   await assert.rejects(read, /session_expired/);
   assert.equal(calls, 4);
+});
+
+test('five first logins and an admin reset work with Sheets alone and eight-character passwords', async t => {
+  const { post, props, password, context } = server(true);
+  assert.equal(props.get('CFO_VAULT_PENDING'), '1');
+  t.mock.method(globalThis, 'fetch', async (_, init) => {
+    const { action, ...fields } = JSON.parse(init.body);
+    if (action === 'auth_change_password') assert.deepEqual(Object.keys(fields).sort(), ['new_password', 'session_token']);
+    return Response.json(post(action, fields));
+  });
+  const client = createSheetsAuthClient();
+  for (const username of [other, family, 'karen_collyge', 'boston_collyge', owner]) {
+    const first = await client.login(username, password);
+    assert.equal(first.must_reset_password, true);
+    await assert.rejects(client.changePassword(password), /invalid_password/);
+    const next = randomUUID().slice(0, 8);
+    const full = await client.changePassword(next);
+    assert.equal(full.must_reset_password, false);
+    assert.notEqual(full.session_token, first.session_token);
+    assert.equal(post('auth_change_password', { session_token: first.session_token, new_password: randomUUID() }).code, 403);
+    assert.equal((await client.login(username, next)).user.username, username);
+  }
+  assert.equal(client.session().permissions.stockroom, 'FULL_EDIT');
+  assert.equal(client.session().permissions.boston_tracker, 'FULL_EDIT');
+  assert.equal((await client.resetPassword(other)).reset, true);
+  assert.equal((await client.login(other, password)).must_reset_password, true);
+  assert.equal((await client.changePassword(randomUUID().slice(0, 8))).must_reset_password, false);
+  const book = context.adminDb_();
+  book.getEditors = () => [book.getOwner()];
+  assert.equal(post('auth_login', { username: owner, password }).code, 403);
+  book.getEditors = () => [{ getEmail: () => 'other@example.invalid' }];
+  assert.equal(post('auth_login', { username: owner, password }).error, 'sharing_unsafe');
+  book.getEditors = () => [];
+  book.getViewers = () => ['extra'];
+  assert.equal(post('auth_login', { username: owner, password }).error, 'sharing_unsafe');
+});
+
+test('migration clears obsolete codes, initializes only pending accounts and preserves a completed session', () => {
+  const { activate, context, props, post, login, user } = server();
+  const session_token = activate(other);
+  const completed = user(other).password_hash;
+  const db = context.adminDb_();
+  const legacy = db.getSheetByName('CFO_AUTH_USERS').getRange(1, 8, 2, 1);
+  legacy.setValues([['activation_code'], [randomUUID()]]);
+  context.adminSave_(db, 'CFO_AUTH_USERS', [{ username: owner, password_hash: randomUUID() }]);
+  props.delete('CFO_AUTH_SCHEMA_V2');
+  const first = login(owner);
+  assert.equal(first.must_reset_password, true);
+  assert(legacy.getValues().every(row => !row[0]));
+  assert.equal(user(other).password_hash, completed);
+  assert.equal(post('user_role_access_read', { session_token }).ok, true);
+  assert.equal(login(family).must_reset_password, true);
+  assert.equal(post('auth_change_password', { session_token: first.session_token, new_password: randomUUID() }).ok, true);
+});
+
+test('old reset refusals and Google consent HTML cannot mint a local session', async t => {
+  const { login } = server();
+  const pending = login(owner);
+  const client = createSheetsAuthClient();
+  t.mock.method(globalThis, 'fetch', async () => new Response('<html>Consent</html>'));
+  await assert.rejects(client.login(owner, randomUUID()), /auth_unavailable/);
+  assert.throws(() => client.session(), /session_expired/);
+  client.resume(pending);
+  globalThis.fetch.mock.mockImplementation(async () => Response.json({ ok: false, code: 403, error: 'FORBIDDEN' }));
+  await assert.rejects(client.changePassword(randomUUID()), /reset_unavailable/);
+  assert.equal(client.session().must_reset_password, true);
 });

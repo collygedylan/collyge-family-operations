@@ -37,7 +37,10 @@ function installMock() {
       pending = body.username;
       return send(identity(pending, body.password === 'fixture-initial'));
     }
-    if (body.action === 'auth_change_password') return send(identity(pending, false));
+    if (body.action === 'auth_change_password') {
+      if (!body.session_token || body.new_password?.length !== 8 || Object.keys(body).length !== 3) throw Error('Reset contract');
+      return send(identity(pending, false));
+    }
     if (body.action.endsWith('_options')) return send({ options: {} });
     if (body.action === 'auth_passkey_login_verify') return send(identity(body.username, false));
     if (body.action === 'auth_passkey_register_verify') return send({ written: 1 });
@@ -111,15 +114,27 @@ export async function loginScreen(username, first, biometric) {
   if (first) {
     await until(() => form.elements.next);
     if (get('#home-modules a') || !get('#signin').open) throw Error('Reset bypass');
-    if (form.elements.activation) form.elements.activation.value = 'fixture-code';
-    form.elements.next.value = form.elements.confirm.value = 'fixture-new-password';
+    if (get('#signin-title').textContent !== 'Choose your password' || /activation/i.test(get('#signin').innerText)) throw Error('Reset copy');
+    const inputs = [...form.querySelectorAll('input')];
+    if (inputs.map(item => item.name).join() !== 'next,confirm' || inputs.some(input => input.type !== 'password')) throw Error('Extra fields');
+    form.elements.next.value = form.elements.confirm.value = 'test123';
+    if (form.elements.next.minLength !== 8) throw Error('Password length');
+    form.elements.next.value = 'test1234';
+    form.requestSubmit();
+    await until(() => get('#sync-error').textContent.includes('do not match'));
+    form.elements.confirm.value = form.elements.next.value;
     form.requestSubmit();
     await until(() => get('[data-enable]'));
-    get('[data-enable]').click();
+    const active = JSON.parse(localStorage.getItem('cfo.session.v2'));
+    if (active?.user.username !== username || active.must_reset_password !== false) throw Error('Missing session before prompt');
+    if (!get('[data-skip]')) throw Error('No passkey skip');
+    get(document.documentElement.dataset.device === 'tablet' ? '[data-enable]' : '[data-skip]').click();
   }
   await until(() => !get('#signin').open && !document.documentElement.hasAttribute('data-locked'));
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  if (JSON.stringify(localStorage).includes('fixture-new-password')) throw Error('Stored input credential');
+  if (first && (location.hash !== '#home' || get('#view-home').hidden || !get('[data-module=boston-tracker]') ||
+      !get('[data-module=stockroom]'))) throw Error('Missing signed-in Home');
+  if (/fixture-initial|test1234/.test(localStorage.getItem('cfo.session.v2'))) throw Error('Stored input credential');
 }
 
 export async function switchAccount(run, name, first = false, biometric = false) {

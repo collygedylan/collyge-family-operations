@@ -1,5 +1,5 @@
 const ADMIN_SCHEMA = {
-  CFO_AUTH_USERS: 'username display_name role salt password_hash must_reset_password generation activation_code',
+  CFO_AUTH_USERS: 'username display_name role salt password_hash must_reset_password generation',
   CFO_AUTH_SESSIONS: 'id username generation expires_at',
   CFO_AUTH_PASSKEYS: 'id username credential public_key rp label counter generation',
   CFO_USER_ACCESS: 'id subject module access'
@@ -50,11 +50,10 @@ function randomToken_() {
   return keyed_(Utilities.getUuid() + ':' + Utilities.getUuid());
 }
 
-function passwordFields_(username, secret, reset) {
+function passwordFields_(secret, reset) {
   const salt = randomToken_();
   const password_hash = passcodeHash_(salt + ':' + secret);
-  const code = reset && HOUSEHOLD_ALLOWED_USERS.includes(username) ? randomToken_().slice(0, 20) : '';
-  return { salt, password_hash, must_reset_password: reset, generation: randomToken_(), activation_code: code };
+  return { salt, password_hash, must_reset_password: reset, generation: randomToken_() };
 }
 
 function adminRows_(db, sheet) {
@@ -65,14 +64,27 @@ function adminSave_(db, sheet, rows) {
   return upsert_(db, sheet, rows, false, ADMIN_SCHEMA);
 }
 
-function bootstrapPrivate_() {
+function initializeAccounts_(db) {
   const initial = properties_().getProperty('CFO_AUTH_INITIAL');
   require_(initial, 'provision_required');
-  const db = ensureAdmin_();
   const existing = adminRows_(db, 'CFO_AUTH_USERS');
-  const missing = MEMBERS.map(profile_).filter(user => !existing.some(row => row.username === user.username));
-  const rows = missing.map(user => ({ ...user, ...passwordFields_(user.username, initial, true) }));
+  const rows = [];
+  for (const profile of MEMBERS.map(profile_)) {
+    const record = existing.find(row => row.username === profile.username);
+    if (record && record.must_reset_password !== true) continue;
+    rows.push({ ...profile, ...passwordFields_(initial, true) });
+  }
   if (rows.length) adminSave_(db, 'CFO_AUTH_USERS', rows);
+  const sheet = db.getSheetByName('CFO_AUTH_USERS');
+  const legacy = sheet.getRange(1, 8, sheet.getLastRow(), 1);
+  if (legacy.getValues()[0][0] === 'activation_code') legacy.clearContent();
+  SpreadsheetApp.flush();
+  properties_().setProperty('CFO_AUTH_SCHEMA_V2', db.getId());
+}
+
+function bootstrapPrivate_() {
+  const db = ensureAdmin_();
+  initializeAccounts_(db);
   if (!adminRows_(db, 'CFO_USER_ACCESS').length) {
     const defaults = [profile_('dylan_collyge'), profile_('jef_collyge')].flatMap(user => {
       const subject = user.role;
@@ -82,7 +94,12 @@ function bootstrapPrivate_() {
     });
     adminSave_(db, 'CFO_USER_ACCESS', defaults);
   }
-  ensurePrivateVault_();
+  try {
+    ensurePrivateVault_();
+  } catch (error) {
+    if (error.message === 'sharing_unsafe') throw error;
+    properties_().setProperty('CFO_VAULT_PENDING', '1');
+  }
   return db;
 }
 
@@ -256,22 +273,18 @@ function login_(db, body) {
 function changePassword_(db, user, body) {
   const reset = body.action === 'auth_admin_reset_password';
   const initial = properties_().getProperty('CFO_AUTH_INITIAL');
+  require_(initial, 'provision_required');
   let secret = initial;
   if (reset) {
     authorize_(db, user, 'user_role_access', true);
     user = authUser_(db, body.target_username);
   } else {
     const next = body.new_password;
-    require_(typeof next === 'string' && next.trim().length >= 12 && next.length <= 512, 'invalid_password');
+    require_(typeof next === 'string' && next.trim().length >= 8 && next.length <= 512, 'invalid_password');
     secret = keyed_('password:' + next);
     require_(secret !== initial && passcodeHash_(user.salt + ':' + secret) !== user.password_hash, 'invalid_password');
-    if (user.must_reset_password && user.role === 'SUPER_ADMIN') {
-      const success = throttle_('activation:' + user.username);
-      grant_(user.activation_code && secureEqual_(user.activation_code, body.activation_code));
-      success();
-    }
   }
-  const fields = passwordFields_(user.username, secret, reset);
+  const fields = passwordFields_(secret, reset);
   const updated = { ...user, ...fields };
   const names = ADMIN_SCHEMA.CFO_AUTH_USERS.split(' ');
   const index = adminRows_(db, 'CFO_AUTH_USERS').findIndex(row => row.username === user.username);
@@ -286,7 +299,10 @@ function privateCommand_(body) {
   const login = action === 'auth_login' || action.startsWith('auth_passkey_login_');
   if (!login) sessionKey_(session_token);
   const db = adminDb_();
-  if (action === 'auth_login') return login_(db, body);
+  if (action === 'auth_login') {
+    if (properties_().getProperty('CFO_AUTH_SCHEMA_V2') !== db.getId()) initializeAccounts_(db);
+    return login_(db, body);
+  }
   if (action === 'private_vault_seed') return seedVault_(db, body);
   const user = login ? authUser_(db, body.username) : sessionUser_(db, session_token, action === 'auth_change_password');
   if (action.startsWith('auth_passkey_')) return passkey_(db, user, body);

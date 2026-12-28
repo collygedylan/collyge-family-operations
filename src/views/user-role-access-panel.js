@@ -133,7 +133,7 @@ function subjectCell(view, row, subject) {
   const reset = document.createElement('button');
   reset.textContent = 'Reset to temporary password';
   reset.onclick = async () => {
-    const message = 'Reset ' + subject + ' and revoke existing sessions and passkeys? Admins will need a new activation code.';
+    const message = 'Reset ' + subject + ' and revoke existing sessions and passkeys? They will choose a new password on their next sign-in.';
     if (await openConfirmModal(message, { title: 'Reset password?', confirm: 'Reset password' })) {
       await commit(view, () => resetPassword(subject));
     }

@@ -15,8 +15,8 @@ export function syncMessage(code) {
 }
 
 const passkeys = () => Boolean(window.PublicKeyCredential && navigator.credentials);
-const enable = '<button type="button" data-enable>Enable Face ID / Touch ID Passkey on This Device</button>';
-const password = '<label>New password<input name="next" autocomplete="new-password" minlength="12" required type="password"></label>' +
+const enable = '<button type="button" data-enable>Enable Face ID / Biometric Passkey</button>';
+const password = '<label>New password<input name="next" autocomplete="new-password" minlength="8" maxlength="512" required type="password"></label>' +
   '<label>Confirm password<input name="confirm" autocomplete="new-password" required type="password"></label>';
 
 function fields(mode) {
@@ -29,13 +29,10 @@ function fields(mode) {
       '<button class="primary">Sign in</button>' + (passkeys() ? biometric : '')];
   }
   if (mode === 'enroll') return ['Password saved', 'Use a passkey for faster sign-in on this device.',
-    enable + '<button type="button" data-skip>Skip for Now</button>'];
+    enable + '<button type="button" data-skip>Skip for now</button>'];
   const reset = mode === 'reset';
-  const activation = reset && auth.session().user.role === 'SUPER_ADMIN';
-  const code = '<label>Admin activation code<input name="activation" required autocomplete="one-time-code"></label>';
-  const tip = activation ? ' Get your one-time activation code from the owner’s private admin sheet.' : '';
-  return [reset ? 'Choose your password' : 'Passkey & Password', 'Use at least 12 characters.' + tip,
-    (activation ? code : '') + password + '<button class="primary">Save password</button>' +
+  return [reset ? 'Choose your password' : 'Passkey & Password', 'Use at least 8 characters.',
+    password + '<button class="primary">Save password</button>' +
     (reset ? '<button type="button" data-back>Back to sign in</button>' :
       (passkeys() ? enable : '') + '<button type="button" data-close>Done</button>')];
 }
@@ -52,7 +49,7 @@ function show(view, mode) {
 }
 
 function finish(view) {
-  rememberLogin(auth.session());
+  if (view.mode === 'login') rememberLogin(auth.session());
   view.dialog.close();
   view.form.replaceChildren();
   view.enter();
@@ -69,7 +66,9 @@ async function submit(view, biometric) {
     return finish(view);
   }
   if (values.next.value !== values.confirm.value) throw Error('mismatch');
-  await auth.changePassword(values.next.value, values.activation?.value);
+  const session = await auth.changePassword(values.next.value);
+  rememberLogin(session);
+  if (view.mode === 'reset') history.replaceState(null, '', '#home');
   if (passkeys()) return show(view, 'enroll');
   finish(view);
 }
@@ -99,8 +98,10 @@ async function perform(view, button) {
     await action(view, button);
   } catch (error) {
     const messages = {
-      mismatch: 'The passwords do not match.', invalid_password: 'Choose a different password with at least 12 characters.',
-      FORBIDDEN: 'Check your sign-in details or activation code.', offline: 'Connect to the internet to sign in.',
+      mismatch: 'The passwords do not match.', invalid_password: 'Choose a different password with at least 8 characters.',
+      FORBIDDEN: 'Check your username and password.', offline: 'Connect to the internet and try again.',
+      auth_unavailable: 'Sign-in service unavailable. Ask the owner to check the web app deployment and Google permissions.',
+      reset_unavailable: 'Reset unavailable. Try signing in with the new password or ask the owner to check the deployment.',
       try_later: 'Too many attempts. Try again in five minutes.', session_expired: 'Session expired. Sign in again.'
     };
     view.notice.textContent = messages[error.message] || 'Could not complete this request. Try again.';

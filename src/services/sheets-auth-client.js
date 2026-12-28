@@ -16,15 +16,23 @@ async function post(action, fields) {
     if (error instanceof TypeError || error.name === 'TimeoutError') throw failed('offline', 0);
     throw error;
   }
-  if (!response.ok) throw failed('request_failed', response.status);
-  const result = await response.json();
+  if (!response.ok) throw failed('auth_unavailable', response.status);
+  let result;
+  try {
+    result = await response.json();
+  } catch (error) {
+    if (error instanceof SyntaxError) throw failed('auth_unavailable', response.status);
+    throw error;
+  }
+  if (!result || result.error === 'invalid_action' || result.error === 'provision_required') throw failed('auth_unavailable');
   if (result.ok !== true) throw failed(result.error || 'request_failed', result.code);
   return result;
 }
 
 function accepted(result) {
-  if (!result.user?.username || !/^[\w-]{43}$/.test(result.session_token) || !(result.expires_at > Date.now())) {
-    throw failed('invalid_session', 403);
+  if (!result.user?.username || typeof result.must_reset_password !== 'boolean' || !result.permissions ||
+      !/^[\w-]{43}$/.test(result.session_token) || !(result.expires_at > Date.now())) {
+    throw failed('auth_unavailable', 403);
   }
   return Object.freeze({
     ...result, user: Object.freeze(result.user), permissions: Object.freeze(result.permissions)
@@ -78,6 +86,21 @@ async function register(session, request, label) {
   return request('auth_passkey_register_verify', { credential, label });
 }
 
+async function resetResult(active, request, new_password) {
+  if (typeof new_password !== 'string' || new_password.trim().length < 8 || new_password.length > 512) {
+    throw failed('invalid_password');
+  }
+  let result;
+  try {
+    result = await request('auth_change_password', { new_password });
+  } catch (error) {
+    if (active.must_reset_password && error.message === 'FORBIDDEN') throw failed('reset_unavailable', 403);
+    throw error;
+  }
+  if (result.must_reset_password !== false || result.user?.username !== active.user.username) throw failed('reset_unavailable');
+  return result;
+}
+
 export function createSheetsAuthClient(onDenied = () => {}) {
   let current;
   let revision = 0;
@@ -119,9 +142,9 @@ export function createSheetsAuthClient(onDenied = () => {}) {
     return current;
   }
 
-  async function changePassword(new_password, activation_code) {
+  async function changePassword(new_password) {
     const active = session();
-    const result = await request('auth_change_password', { new_password, activation_code });
+    const result = await resetResult(active, request, new_password);
     if (session() !== active) throw failed('session_changed', 403);
     current = accepted(result);
     return current;

@@ -49,6 +49,10 @@ function ensureBook_(key, name, schema, parent) {
     props.setProperty(key, book.getId());
   }
   const db = privateDb_(key);
+  return prepareBook_(db, schema);
+}
+
+function prepareBook_(db, schema) {
   const sheets = db.getSheets();
   if (sheets.length === 1 && !sheets[0].getLastRow()) sheets[0].setName(Object.keys(schema)[0]);
   for (const tab of Object.keys(schema)) prepareSheet_(db, tab, schema);
@@ -56,11 +60,35 @@ function ensureBook_(key, name, schema, parent) {
 }
 
 function ensureAdmin_() {
-  return ensureBook_('CFO_AUTH_BOOK', 'CFO_Private_Admin', ADMIN_SCHEMA);
+  const props = properties_();
+  if (!props.getProperty('CFO_AUTH_BOOK')) {
+    const db = SpreadsheetApp.create('CFO_Private_Admin');
+    props.setProperty('CFO_AUTH_BOOK', db.getId());
+  }
+  return prepareBook_(adminDb_(), ADMIN_SCHEMA);
 }
 
 function adminDb_() {
-  return privateDb_('CFO_AUTH_BOOK');
+  const props = properties_();
+  const id = props.getProperty('CFO_AUTH_BOOK');
+  grant_(id && id !== props.getProperty('CFO_SPREADSHEET_ID') && id !== props.getProperty('CFO_PRIVATE_BOOK'));
+  const db = SpreadsheetApp.openById(id);
+  verifyAdminBook_(db, id);
+  return db;
+}
+
+function verifyAdminBook_(db, id) {
+  let file;
+  try {
+    file = DriveApp.getFileById(id);
+  } catch (error) {
+    if (typeof DriveApp !== 'undefined' && !/permission|authorization|scope|access denied/i.test(error.message)) throw error;
+    const owner = db.getOwner()?.getEmail();
+    const editors = db.getEditors();
+    require_(owner && !db.getViewers().length && editors.every(editor => editor.getEmail() === owner), 'sharing_unsafe');
+    return;
+  }
+  ownerOnly_(file);
 }
 
 function attachmentFolder_(module, root) {
@@ -73,7 +101,9 @@ function ensurePrivateVault_() {
   const root = vaultRoot_();
   attachmentFolder_('boston_tracker', root);
   attachmentFolder_('personal_finance', root);
-  return ensureBook_('CFO_PRIVATE_BOOK', 'CFO_Private_Boston_And_Personal_Finance', VAULT_SCHEMA, root);
+  const db = ensureBook_('CFO_PRIVATE_BOOK', 'CFO_Private_Boston_And_Personal_Finance', VAULT_SCHEMA, root);
+  properties_().deleteProperty('CFO_VAULT_PENDING');
+  return db;
 }
 
 function vaultModule_(tab) {
@@ -124,6 +154,7 @@ function vaultCommand_(admin, user, body) {
   grant_(file || read || action === 'private_vault_write');
   grant_(['personal_finance', 'boston_tracker'].includes(module));
   authorize_(admin, user, module, !read);
+  if (properties_().getProperty('CFO_VAULT_PENDING')) ensurePrivateVault_();
   const root = ownerOnly_(DriveApp.getFolderById(properties_().getProperty('CFO_PRIVATE_FOLDER')));
   if (file) return attachment_(attachmentFolder_(module, root), body, !read);
   const db = privateDb_('CFO_PRIVATE_BOOK');
@@ -142,7 +173,7 @@ function seedVault_(admin, body) {
   grant_(contacts?.length === 4 && messages?.length === 1 && incidents?.length === 1);
   grant_(incidents[0].linked_comm_id === messages[0].id && incidents[0].event_date === '2026-12-27');
   const entries = { boston_contacts_config: contacts, boston_comm_logs: messages, boston_care_and_incidents: incidents };
-  const db = privateDb_('CFO_PRIVATE_BOOK');
+  const db = props.getProperty('CFO_VAULT_PENDING') ? ensurePrivateVault_() : privateDb_('CFO_PRIVATE_BOOK');
   for (const [tab, rows] of Object.entries(entries)) {
     const existing = vaultRows_(db, tab);
     grant_(existing.every(row => rows.some(item => item.id === row.id)));
