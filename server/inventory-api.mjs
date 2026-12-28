@@ -1,4 +1,5 @@
 import { readInventory, commitInventory } from './inventory-db.mjs';
+import { createBackfill } from './stock-backfill.mjs';
 import { productSchema, receiptSchema, validateOutput, visionPrompt } from './vision-schema.mjs';
 import { assignProduct, manualProduct, manualReceipt, receiptSuggestions } from '../src/engine/intake-matching.js';
 
@@ -69,6 +70,7 @@ export function inventoryRoutes(ctx) {
     upload: async body => ({ url: await ctx.storage.write((await ctx.storage.read(body.image)).data) }),
     'analyze-item': body => analyze(ctx, body, false),
     'parse-receipt': body => analyze(ctx, body, true),
+    'backfill-stock-photos': createBackfill(ctx, cleaning),
     'clean-stock-photo': body => {
       const id = body.itemId;
       if (cleaning.has(id)) throw Error('Image edit already in progress.');

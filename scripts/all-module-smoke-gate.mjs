@@ -48,6 +48,7 @@ function timed(ms, run, count = 1) {
   return result;
 }
 import { contracts } from './workspace-contracts.mjs';
+import { verifyHomeLinks } from './home-smoke.mjs';
 const withGlobals = (test, keys, before = Object.getOwnPropertyDescriptors(globalThis)) => test().finally(() => keys.forEach(k => before[k] ? Object.defineProperty(globalThis, k, before[k]) : delete globalThis[k]));
 async function checkUpdates() {
   assert.deepEqual([runningVersion, ...(await import('../src/ui/mobile-nav.js')).quickTabs().map(tab => tab.id)], [checkRelease(), 'home', 'drive-mode', 'que', 'map-zones']);
@@ -366,6 +367,7 @@ assert(!resolveRoute('#manual/../private') && !resolveRoute('#home') && !resolve
 assert.match(agro.countdown(agro.plantGuide(tree.plantId)[0], '2025-03-31', '2025-04-01'), /2030-12-01/);
 assert((await Promise.all(['household-banking', 'table-management', 'docks', 'av'].map(id => loadView(resolveRoute('#' + id, accounts[0].username))))).every(Boolean));
 checkMarkup(visibleWorkspaces(accounts[0].username));
+verifyHomeLinks();
 const checking = [1, 2, 3].map(n => ({ account_id: 'test' + n, last4: String(n).padStart(4, '0'), starting_balance: n }));
 const bill = { bill_id: 'test', name: 'Fixture', due_day: 1, expected_amount: 2, expected_account_last4: checking[0].last4 };
 const plan = parsePlan(JSON.stringify({ Household_Accounts: checking, Household_Bills: [bill] }));

@@ -34,7 +34,8 @@ supports streaming, usually on HTTPS or loopback.
 ## Choosing a provider
 
 Set either `OPENAI_API_KEY` or `GEMINI_API_KEY` in the server process environment
-before starting. If both exist, OpenAI takes precedence. No credentials are
+or the ignored repository-root `.env` file before starting. Restart after
+changing the file. If both exist, OpenAI takes precedence. No credentials are
 embedded in browser assets. Optional model overrides are `OPENAI_VISION_MODEL`,
 `OPENAI_IMAGE_MODEL`, `GEMINI_VISION_MODEL` and `GEMINI_IMAGE_MODEL`.
 Use models that support structured image inputs and reference edits respectively.
@@ -48,6 +49,19 @@ can incur charges. Review images and extracted identifiers before relying on
 them. Install FFmpeg with WebP support on PATH for PNG/JPEG conversions.
 Browser captures are resized before upload. If editing fails, the original
 photo remains available.
+
+**Add / Audit > Generate Missing Photos** counts items across the catalog
+once each, skipping existing studio photos and pending edits. Confirming
+sends only name, brand, model and item number for each product. Results
+are AI previews and can differ from the real products. Check identifiers
+before use. Leaving Stockroom stops the batch after the current request.
+Completed images persist and a retry picks up the remaining items.
+Static GitHub Pages supports manual photo upload. Generation runs on the
+local service and updates its own inventory.
+
+`POST /api/inventory/backfill-stock-photos` accepts an empty JSON object for
+the full catalog or an `itemId` for one product. The UI uses one request per
+product for progress. A provider or storage error stops further requests.
 
 ## Manual review and offline use
 

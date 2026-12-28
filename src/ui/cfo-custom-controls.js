@@ -200,7 +200,7 @@ function countLabel(count, unit) {
 function workspaceStats(data) {
   return {
     'map-zones': [data.zones, 'zones'], schedule: [data.tasks, 'open jobs'], inventory: [data.par, 'par targets'],
-    woodshop: [data.skus, 'SKUs'], labor: [data.logs, 'logs'], finance: [data.entries, 'entries'],
+    labor: [data.logs, 'logs'], finance: [data.entries, 'entries'],
     storefront: [data.orders?.length, 'open orders'], agronomy: [data.plants?.length, 'plant guides'],
     'ops-equipment': [data.equipment, 'service logs'], 'smart-field': [7, 'forecast days'],
     'table-management': [data.members, 'family members']
@@ -232,5 +232,5 @@ export function updateTiles(home, data, total, vaultOpen) {
     node.textContent = format(values[i]);
     node.nextElementSibling.textContent = values[i] === 1 ? singular[i] : pulses[i][3];
   });
-  for (const node of home.querySelectorAll('#workspaces a')) updateBadge(node, data, stats, vaultOpen);
+  for (const node of home.querySelectorAll('#workspaces a:not([data-stock-tab])')) updateBadge(node, data, stats, vaultOpen);
 }

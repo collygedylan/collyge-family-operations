@@ -78,13 +78,13 @@ export function previewCard(item) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 480;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#F4F6F8';
+  ctx.fillStyle = '#241e20';
   ctx.fillRect(0, 0, 480, 480);
-  ctx.fillStyle = '#d8e8f2';
+  ctx.fillStyle = '#40171f';
   ctx.beginPath();
   ctx.arc(240, 178, 99, 0, 2 * Math.PI);
   ctx.fill();
-  ctx.fillStyle = '#25506a';
+  ctx.fillStyle = '#ff9099';
   ctx.textAlign = 'center';
   ctx.font = 'bold 74px system-ui';
   ctx.fillText(item.name.trim().slice(0, 2).toUpperCase(), 240, 205, 155);

@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { openDatabase } from './inventory-db.mjs';
 import { inventoryAI } from './providers.mjs';
@@ -69,6 +70,8 @@ export function inventoryServer({ db, directory, ai, access = inventoryAccess({}
 }
 
 async function start() {
+  const settings = join(root, '.env');
+  if (existsSync(settings)) process.loadEnvFile(settings);
   const access = inventoryAccess(process.env);
   const directory = join(import.meta.dirname, 'data');
   await mkdir(directory, { recursive: true });

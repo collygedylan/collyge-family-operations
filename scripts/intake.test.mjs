@@ -62,6 +62,33 @@ function nullSpecs() {
     'battery_included', 'size_or_volume', 'color_or_finish', 'notes'].map(key => [key, null]));
 }
 
+test('backfill writes each of 43 seeded photos once, preserves quantity and recovers from failure', async () => {
+  const path = 'backfill-stock-photos';
+  const initial = (await post('snapshot')).items;
+  assert.equal(initial.length, 43);
+  const { id } = initial[0];
+  ai.stock = async () => { throw Error('Provider unavailable'); };
+  assert.equal((await post(path, { itemId: id })).failed, 1);
+  assert.equal((await post('snapshot')).items[0].stock_photo_url, null);
+  let calls = 0;
+  ai.stock = async () => {
+    calls++;
+    return bytes;
+  };
+  const pair = await Promise.all([post(path, { itemId: id }), post(path, { itemId: id })]);
+  assert.equal(pair.reduce((sum, row) => sum + row.generated, 0), 1);
+  const first = (await post('snapshot')).items[0].stock_photo_url;
+  assert.equal((await post(path)).generated, 42);
+  const final = (await post('snapshot')).items;
+  assert.equal(final[0].stock_photo_url, first);
+  assert.deepEqual(Buffer.from(await (await fetch(base + first)).arrayBuffer()), bytes);
+  assert(final.every(row => row.stock_photo_url.startsWith('/inventory-stock/' + row.id + '.webp?') && row.photo_status === 'READY'));
+  assert.deepEqual(final.map(row => row.qty_on_hand), initial.map(row => row.qty_on_hand));
+  assert.equal((await post(path)).generated, 0);
+  assert.equal(calls, 43);
+  await post(path, { itemId: null }, 400);
+});
+
 test('analysis uses current categories, exact identifiers, and paint cross-listing', async () => {
   const { categories, items } = await post('snapshot');
   const primary = categories.find(row => row.subcategory === 'Airless Paint Sprayers');
@@ -140,6 +167,7 @@ test('receipt preview, rollback, atomic increments, deduplication, durable log a
 test('no-key review excludes fees and can import locally without a server', async () => {
   await new Promise(resolve => server.close(resolve));
   await listen(inventoryAI({}));
+  assert.deepEqual(await post('backfill-stock-photos'), { configured: false });
   const hint = '3 x Jobsite blower | 961862 | 10.25\nBag fee';
   const parsed = await post('parse-receipt', { receiptImageUrl: photo, userHint: hint });
   assert.equal(parsed.manual, true);

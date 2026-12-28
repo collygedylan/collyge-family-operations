@@ -7,6 +7,27 @@ const image = { data: Buffer.from('product-reference'), mime: 'image/webp' };
 const sample = { name: 'Hand saw' };
 const encoded = image.data.toString('base64');
 
+test('both stock providers receive only the four catalog identifiers', async t => {
+  const product = { name: 'Airless sprayer', brand: 'Avanti', item_number: '000123', model_number: 'AV-500' };
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const body = JSON.parse(options.body);
+    const prompt = body.prompt ?? body.contents[0].parts[0].text;
+    assert.deepEqual(JSON.parse(prompt.slice(prompt.indexOf('{'))), product);
+    assert(!prompt.includes('private location'));
+    if (url.endsWith('/images/generations')) {
+      assert.equal(body.output_format, 'webp');
+      return Response.json({ data: [{ b64_json: encoded }] });
+    }
+    assert(url.endsWith(':generateContent'));
+    const parts = [{ inlineData: { mimeType: image.mime, data: encoded } }];
+    return Response.json({ candidates: [{ content: { parts } }] });
+  });
+  for (const provider of ['OPENAI_API_KEY', 'GEMINI_API_KEY']) {
+    const adapter = inventoryAI({ [provider]: 'fixture' });
+    assert.deepEqual(await adapter.stock({ ...product, storage_location: 'private location' }), image.data);
+  }
+});
+
 test('OpenAI sends structured image content and the exact reference file to edits', async t => {
   const adapter = inventoryAI({ OPENAI_API_KEY: 'fixture' });
   const calls = t.mock.method(globalThis, 'fetch', async (url, options) => {

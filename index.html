@@ -104,7 +104,6 @@
         <div class="date"><svg><use href="#calendar"/></svg><time id="today"></time></div>
         <h1>Farm overview</h1>
         <div class="actions">
-          <a href="#stockroom" id="open-stockroom"><svg aria-hidden="true"><use href="#hammer"/></svg>Inventory</a>
           <button id="sync" class="primary"><svg><use href="#bolt"/></svg>SYNC SHEETS</button>
           <button id="install"><svg><use href="#download"/></svg>Download App</button>
           <button id="print"><svg><use href="#printer"/></svg>Print</button>
@@ -130,7 +129,16 @@
       </section>
       <p id="sync-note" role="status">Sync Sheets to load your family’s numbers.</p>
       <h2 class="section-title">Workspaces <span></span></h2>
-      <nav id="workspaces" aria-label="Workspaces"></nav>
+      <nav id="workspaces" aria-label="Workspaces" aria-roledescription="carousel">
+        <div id="home-modules">
+          <div class="home-page" role="group" aria-label="Page 1 of 2"></div>
+          <div class="home-page" role="group" aria-label="Page 2 of 2"></div>
+        </div>
+        <div id="home-pages" role="group" aria-label="Workspace pages">
+          <button type="button" aria-controls="home-modules" aria-current="page">Page 1</button>
+          <button type="button" aria-controls="home-modules">Page 2</button>
+        </div>
+      </nav>
     </section>
     <section id="workspace" hidden tabindex="-1"></section>
   </main>

@@ -42,6 +42,24 @@ export async function connectInventory(signal, refresh) {
   return { read: () => snapshot, dispatch, reload, mode };
 }
 
+export function missingPhotos(items) {
+  return items.filter(item => !item.stock_photo_url && !['CLEANING', 'QUEUED'].includes(item.photo_status));
+}
+
+export async function backfillPhotos(adapter, items, signal, notify) {
+  let generated = 0;
+  for (const [index, item] of items.entries()) {
+    if (signal.aborted) return;
+    notify('Generating studio photo ' + (index + 1) + ' of ' + items.length + ' · ' + item.name);
+    const reply = await post('backfill-stock-photos', { itemId: item.id }, 130000);
+    if (!reply.configured) throw Error('Image provider disconnected. Restart the local server.');
+    if (reply.failed) throw Error(reply.warning + ' Saved photos are kept. Retry to continue.');
+    generated += reply.generated;
+    await adapter.reload();
+  }
+  if (!signal.aborted) notify('Studio photos generated · ' + generated + ' of ' + items.length);
+}
+
 export async function upload(adapter, image) {
   return adapter.mode ? (await post('upload', { image })).url : storePhoto(image);
 }

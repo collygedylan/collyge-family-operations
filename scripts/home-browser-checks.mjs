@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import { setTimeout as wait } from 'node:timers/promises';
+
+export function signedInHome(device) {
+  const home = document.querySelector('#view-home');
+  const manager = home.querySelector('[data-module=table-management]');
+  if (manager.hash !== '#table-management') throw Error('Missing manager route');
+  const pulses = [...home.querySelectorAll('.pulse')].map(link => link.hash);
+  if (pulses.join() !== '#drive-mode,#av,#que,#storefront') throw Error('KPI links changed');
+  if (device !== 'laptop') return;
+  const hero = home.querySelector('.hero');
+  if (hero.querySelector('[href="#stockroom"]')) throw Error('Redundant Inventory header button');
+  for (const selector of ['h1', '#sync-note', '#sync', '#print', '[data-brain]', '[aria-label=Vault]']) {
+    const control = hero.querySelector(selector);
+    if (!control?.offsetWidth || control.getBoundingClientRect().right > hero.getBoundingClientRect().right) {
+      throw Error('Missing or clipped Home control ' + selector);
+    }
+  }
+}
+
+function geometry(device) {
+  const home = document.querySelector('#view-home');
+  const track = home.querySelector('#home-modules');
+  const pager = home.querySelector('#home-pages');
+  const rect = node => node.getBoundingClientRect();
+  const bounds = rect(track);
+  const buttons = [...pager.children];
+  const check = (ok, label) => {
+    if (!ok) throw Error(device + ' home ' + label);
+  };
+  const footer = document.querySelector('#mobile-nav');
+  const cards = [...home.querySelectorAll('.metrics .pulse')];
+  check(cards.length === 4 && cards.every(card => rect(card).height && rect(card).bottom <= bounds.top), 'KPI ribbon');
+  if (device === 'laptop') {
+    check(cards.every(card => rect(card).top === rect(cards[0]).top), 'KPI alignment');
+    check(home.querySelector('.hero h1').offsetWidth && home.querySelector('#sync').offsetWidth, 'header');
+  }
+  if (device === 'phone') check(footer.offsetHeight && footer.children.length === 5, 'footer');
+  const bottom = device === 'phone' ? rect(footer).top : innerHeight;
+  check(rect(pager).top >= bounds.bottom && rect(pager).bottom <= bottom + 1, 'pager placement');
+  check(home.scrollHeight <= home.clientHeight + 1 && track.scrollHeight <= track.clientHeight + 1, 'vertical scroll');
+  check(buttons.length === 2 && track.children.length === 2, 'page count');
+  const names = [];
+  for (const page of track.children) {
+    check(page.children.length === 6 && Math.abs(rect(page).width - bounds.width) < 1, 'page width or size');
+    const boxes = [...page.children].map(rect);
+    check(new Set(boxes.map(box => box.left)).size === 2, 'column count');
+    check(new Set(boxes.map(box => box.top)).size === 3, 'row count');
+    for (const [index, tile] of [...page.children].entries()) {
+      const box = boxes[index];
+      check(box.width > 0 && box.height > 0 && box.top >= bounds.top && box.bottom <= bounds.bottom + 1, 'card bounds');
+      check(tile.scrollWidth <= tile.clientWidth + 1 && tile.scrollHeight <= tile.clientHeight + 1, 'card overflow');
+      check(box.left === boxes[index % 2].left && box.top === boxes[index - index % 2].top, 'row order');
+      names.push(tile.children[1].firstChild.textContent);
+    }
+  }
+  return { names, x: Math.floor(bounds.left + bounds.width * .85), y: Math.floor(bounds.top + bounds.height / 2),
+    distance: Math.floor(bounds.width * .7) };
+}
+
+async function settled(index) {
+  const track = document.querySelector('#home-modules');
+  const button = document.querySelector('#home-pages').children[index];
+  const page = track.children[index];
+  for (let i = 0; i < 130; i++) {
+    const offset = Math.abs(page.getBoundingClientRect().left - track.getBoundingClientRect().left);
+    if (track.clientWidth && offset < 1 && !page.inert && button.getAttribute('aria-current') === 'page') {
+      if (sessionStorage.getItem('collyge.home.page') !== String(index)) throw Error('Page was not persisted');
+      return;
+    }
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  throw Error('Home page ' + index + ' did not settle at ' + track.scrollLeft);
+}
+
+async function swipe(device, send, { x, y, distance }) {
+  if (device === 'laptop') {
+    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: distance, deltaY: 0 });
+    return;
+  }
+  const touch = (type, touchPoints) => send('Input.dispatchTouchEvent', { type, touchPoints });
+  await touch('touchStart', [{ x, y }]);
+  for (let n = 1; n <= 6; n++) {
+    await touch('touchMove', [{ x: x - Math.round(distance * n / 6), y }]);
+    await wait(16);
+  }
+  await touch('touchEnd', []);
+}
+
+async function activateTab(tab) {
+  const tile = document.querySelector('#workspaces [data-stock-tab="' + tab + '"]');
+  tile.click();
+  for (let i = 0; i < 100; i++) {
+    const selected = document.querySelector('.sr-pills [aria-pressed=true]');
+    if (selected?.dataset.page === tab && document.querySelector('[data-mounted=stockroom]')) return;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  throw Error('Failed home deep link ' + tab);
+}
+
+async function verifyReturn(run, units) {
+  await run(() => document.querySelector('.sr-bottom a').click());
+  await run(settled, 1);
+  const text = await run(() => document.querySelector('[data-stock-tab=TOOLS] small').textContent);
+  assert.equal(text, '27 SKUs · ' + units + ' units');
+}
+
+async function testLinks(run) {
+  const holiday = await run(() => document.querySelector('[data-stock-tab=HOLIDAY_DECOR] small').textContent);
+  assert.equal(holiday, '16 SKUs · 606.8 ft lights');
+  for (const delta of [1, -1]) {
+    await run(activateTab, 'TOOLS');
+    await run(change => document.querySelector('.sr-grid [data-delta="' + change + '"]').click(), delta);
+    await verifyReturn(run, delta === 1 ? 31 : 30);
+  }
+  for (const tab of ['PROJECTS', 'HOLIDAY_DECOR']) {
+    await run(activateTab, tab);
+    await verifyReturn(run, 30);
+  }
+  assert.equal(await run(() => document.querySelector('[data-module="map-zones/27.PH-POOL"]').hash), '#map-zones/27.PH-POOL');
+  assert(await run(() => document.querySelector('[data-module=table-management]').getAttribute('aria-disabled') === 'true'));
+}
+
+async function verifyReload(send, run) {
+  const url = await run(() => location.origin + location.pathname + location.search + '&restore=1#home');
+  await send('Page.navigate', { url });
+  for (let i = 0; i < 100; i++) {
+    const loaded = await run(target => location.href === target && document.readyState === 'complete' &&
+      performance.getEntriesByType('navigation')[0]?.loadEventEnd > 0 && Boolean(document.querySelector('#workspaces a')), url);
+    if (loaded) return run(settled, 1);
+    await wait(40);
+  }
+  throw Error('Home did not reopen');
+}
+
+export async function checkHome(device, send, run) {
+  const page = index => run(n => document.querySelector('#home-pages').children[n].click(), index);
+  await page(0);
+  await run(settled, 0);
+  const layout = await run(geometry, device);
+  assert.deepEqual(layout.names, ['Map & Zones', 'Agronomy', 'Monthly Plan', 'GDD Guard', 'Profit & Tags', 'Farm Photos',
+    'Wood Shop', 'Materials BOM', 'Holidays', 'Pool Hangout', 'Cash & Labor', 'Table Mgmt']);
+  await swipe(device, send, layout);
+  await run(settled, 1);
+  await testLinks(run);
+  for (const [index, key] of ['ArrowLeft', 'ArrowRight'].entries()) {
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key });
+    await run(settled, index);
+  }
+  for (const index of [0, 1]) {
+    await page(index);
+    await run(settled, index);
+  }
+  await verifyReload(send, run);
+  console.log(device + ' home | 2 x 6 cards, swipe, arrows, pagination, return, reload and live links passed');
+}

@@ -360,3 +360,23 @@ select:not([multiple]) { cursor:pointer; }
   .op-head { font-size:11px; gap:4px; }
   .cfo-dashboard .cfo-op-card { padding-inline:6px; }
 }
+@media screen {
+  #home-pages {
+    display:flex; align-items:center; justify-content:center; gap:6px;
+  }
+  #home-pages button {
+    min-height:36px; padding:5px 16px; background:transparent; border-color:transparent;
+    color:#bcb1bc; font-size:13px; font-weight:650;
+  }
+  #home-pages button::before {
+    content:""; width:7px; height:7px; border-radius:50%; background:currentColor;
+  }
+  #home-pages button[aria-current] {
+    background:#431620; color:#fff3f5; border-color:#963548;
+  }
+  #home-pages button[aria-current]::before { background:#ff798b }
+  #home-pages button:hover { border-color:#a83d51 }
+}
+@media screen and (max-height:540px) {
+  #home-pages button { min-height:28px; padding-block:2px }
+}

@@ -5,9 +5,10 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import { catalogChecks, projectChecks, restoredItem } from './stockroom-browser-checks.mjs';
+import { catalogChecks, projectChecks, restoredItem, studioChecks } from './stockroom-browser-checks.mjs';
 import { captureFlow, verifyCapture } from './intake-browser-checks.mjs';
 import { verifyInventoryServer } from './intake-api-browser.mjs';
+import { checkHome, signedInHome } from './home-browser-checks.mjs';
 
 const started = performance.now();
 const root = path.resolve(import.meta.dirname, '..');
@@ -217,6 +218,7 @@ async function checkStockroom(device) {
     client.workOffline();
   });
   await run(openRoute, 'stockroom');
+  await run(studioChecks, device);
   await run(catalogChecks, device);
   const item = await run(projectChecks, device);
   await verify(device, 'stockroom/preview');
@@ -253,11 +255,14 @@ async function audit(device, width, height) {
   }
   await openDevice(device, '127.0.0.1');
   await checkStockroom(device);
+  await checkHome(device, send, run);
+  await run(() => new Promise(resolve => requestAnimationFrame(() => resolve(true))));
   const routes = await run(fixture);
   let maxCard;
   for (const hash of ['home', ...routes]) {
     await run(openRoute, hash);
     const height = await verify(device, hash);
+    if (hash === 'home') await run(signedInHome, device);
     if (height) maxCard = height;
     await exercise(device, hash);
   }

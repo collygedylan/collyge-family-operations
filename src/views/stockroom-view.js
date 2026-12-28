@@ -1,10 +1,11 @@
 import { catalogFor } from '../engine/inventory-catalog.js';
-import { inventoryAdapter } from '../services/inventory-persistence.js';
+import { openStockroomAdapter, stockroomTab } from '../ui/stockroom-catalog.js';
 import { directory, layout, navigation, photoFallback, railButtons, renderItems } from '../ui/stockroom-catalog.js';
 import { openForm, itemModal } from '../ui/stockroom-forms.js';
 import { pendingCards } from '../ui/item-photos.js';
 import { intakeQueue } from '../services/intake-queue.js';
-import { connectInventory } from '../services/intake-client.js';
+import { backfillPhotos, missingPhotos } from '../services/intake-client.js';
+import { openConfirmModal } from '../ui/cfo-custom-controls.js';
 import { renderProjects } from '../ui/stockroom-projects.js';
 
 function filters() {
@@ -15,11 +16,40 @@ function note(view, message) {
   view.root.querySelector('.sr-note').textContent = message;
 }
 
+function updateBackfill(view) {
+  const button = view.root.querySelector('[data-backfill]');
+  const count = missingPhotos(view.data.items).length;
+  button.querySelector('span').textContent = 'Generate Missing Photos (' + count + ')';
+  button.disabled = Boolean(view.generating) || !count;
+}
+
+async function generateMissing(view) {
+  if (view.adapter.mode !== 'ai') {
+    return note(view, 'Add OPENAI_API_KEY or GEMINI_API_KEY to .env and start the local server to auto-generate studio stock photos, or tap any item card to upload a photo.');
+  }
+  const items = missingPhotos(view.data.items);
+  if (view.generating || !items.length) return;
+  const approved = await openConfirmModal(
+    'Send product names and identifiers for ' + items.length + ' items to your image provider? Charges may apply. ' +
+    'Stay in Stockroom while photos are generated. Leaving stops the batch after the current item.',
+    { title: 'Generate missing photos?', confirm: 'Generate photos' });
+  if (!approved || view.signal.aborted) return;
+  view.generating = true;
+  updateBackfill(view);
+  try {
+    await backfillPhotos(view.adapter, items, view.signal, view.message);
+  } finally {
+    view.generating = false;
+    if (!view.signal.aborted) updateBackfill(view);
+  }
+}
+
 function refresh(view) {
   if (view.signal.aborted) return;
   const { root, tab } = view;
   try {
     view.data = view.adapter.read();
+    updateBackfill(view);
     view.catalog = catalogFor(view.data, tab);
     navigation(root, tab, view.catalog, view.data.projects);
     root.querySelector('.sr-catalog').hidden = tab === 'PROJECTS';
@@ -127,6 +157,7 @@ async function click(view, target) {
   if ('options' in key) return toggle(root, '[data-options]', '.sr-options');
   closeMenu(root);
   note(view, '');
+  if ('backfill' in key) return generateMissing(view);
   if ('close' in key) return root.querySelector('dialog').close();
   if (key.start) return adapter.dispatch('startProject', { id: key.start });
   if (key.complete) return adapter.dispatch('completeProject', { id: key.complete });
@@ -182,15 +213,10 @@ export async function mountView(container, ctx) {
   root.className = 'stockroom';
   root.innerHTML = layout();
   container.replaceChildren(root);
-  const view = { root, current: ctx.state, signal: ctx.signal, tab: 'TOOLS', filter: filters() };
+  const view = { root, current: ctx.state, signal: ctx.signal, tab: stockroomTab(location.hash), filter: filters() };
   view.message = text => note(view, text);
-  try {
-    view.adapter = await connectInventory(ctx.signal, () => refresh(view));
-  } catch (error) {
-    view.message('Local server unavailable. Using separate browser storage. ' + error.message);
-  }
+  view.adapter = await openStockroomAdapter(ctx.signal, () => refresh(view), view.message);
   if (view.signal.aborted) return;
-  view.adapter ??= inventoryAdapter(ctx.signal, () => refresh(view));
   view.queue = intakeQueue(view.adapter.background ?? view.adapter, jobs => pendingCards(root, jobs), view.message);
   view.review = (draft, manual) => itemModal(view, draft, manual);
   view.saved = (action, result) => afterSave(view, action, result);

@@ -1,6 +1,23 @@
 import { tabs, format, matchingItems, footage, visibleItems, singularUnit } from '../engine/inventory-catalog.js';
 import { escapeHtml as h, icon } from './stockroom-icons.js';
 import { showStoredPhotos } from '../services/intake-media.js';
+import { inventoryAdapter } from '../services/inventory-persistence.js';
+import { connectInventory } from '../services/intake-client.js';
+
+export async function openStockroomAdapter(signal, refresh, report) {
+  try {
+    const server = await connectInventory(signal, refresh);
+    if (server) return server;
+  } catch (error) {
+    if (!signal.aborted) report('Local server unavailable. Using separate browser storage. ' + error.message);
+  }
+  if (!signal.aborted) return inventoryAdapter(signal, refresh);
+}
+
+export function stockroomTab(hash) {
+  const tab = new URLSearchParams(hash.split('?')[1]).get('tab');
+  return Object.hasOwn(tabs, tab) ? tab : 'TOOLS';
+}
 
 const symbols = { TOOLS: 'Tools', SUPPLIES: 'Box', HOLIDAY_DECOR: 'TreePine', PROJECTS: 'Clipboard' };
 export const modes = {
@@ -30,7 +47,9 @@ export function layout() {
           <div class="sr-split">
             <button data-intake>${icon('Camera', 22)} Add / Audit</button>
             <button data-options aria-label="Add or audit options" aria-expanded="false">${icon('Down', 19)}</button>
-            <div class="sr-options" hidden>${intakeOptions()}</div>
+            <div class="sr-options" hidden>${intakeOptions()}
+              <button type="button" data-backfill>${icon('Studio')}<span></span></button>
+            </div>
           </div>
         </div>
         <div class="sr-filters" hidden></div>
@@ -140,7 +159,9 @@ function thumbnail(item, category) {
 }
 
 function photoBadge(item) {
-  if (['CLEANING', 'QUEUED'].includes(item.photo_status)) return '<small>Cleaning</small>';
+  if (['CLEANING', 'QUEUED'].includes(item.photo_status)) return '<small data-cleaning>Cleaning</small>';
+  if (item.photo_status === 'USE_RAW') return '';
+  if (item.stock_photo_url?.includes('&generated=1')) return '<small>AI preview</small>';
   return item.stock_photo_url && !item.raw_photo_url && item.stock_photo_url.includes('inventory-stock/')
     ? '<small>Preview</small>' : '';
 }

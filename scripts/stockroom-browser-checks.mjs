@@ -1,3 +1,33 @@
+export function studioChecks(device) {
+  const root = document.querySelector('.stockroom');
+  const get = selector => root.querySelector(selector);
+  const background = (selector, color) => {
+    const actual = getComputedStyle(get(selector)).backgroundColor;
+    if (actual !== color) throw Error(device + ' ' + selector + ' wrong background ' + actual);
+  };
+  if (document.querySelector('.hero [href="#stockroom"]')) throw Error('Inventory button still present');
+  if (!document.querySelector('#command-rail [href="#stockroom"], #menu-links [href="#stockroom"]')) {
+    throw Error('Missing inventory navigation');
+  }
+  for (const selector of ['.sr-pills', '.sr-depts', '.sr-chips']) {
+    background(selector + ' [aria-pressed=true]', 'rgb(200, 30, 43)');
+  }
+  background('[data-intake]', 'rgb(200, 30, 43)');
+  background('.sr-product', 'rgb(26, 20, 22)');
+  background('.sr-photo', 'rgb(36, 30, 32)');
+  background('.sr-search', 'rgb(34, 25, 28)');
+  background('.sr-bottom', 'rgb(26, 20, 22)');
+  const border = getComputedStyle(get('.sr-step button'));
+  if (!parseInt(border.borderWidth) || border.borderColor !== 'rgb(200, 30, 43)') throw Error('Quantity button border');
+  get('[data-options]').click();
+  const button = get('[data-backfill]');
+  if (!button.offsetWidth || !button.textContent.includes('Generate Missing Photos (')) throw Error('Missing photo action');
+  if (device === 'phone' && !button.textContent.includes('(43)')) throw Error('Wrong initial photo count');
+  button.click();
+  const message = 'Add OPENAI_API_KEY or GEMINI_API_KEY to .env and start the local server to auto-generate studio stock photos, or tap any item card to upload a photo.';
+  if (get('.sr-note').textContent !== message) throw Error('Missing setup guidance');
+}
+
 export function catalogChecks(device) {
   const root = document.querySelector('.stockroom');
   const get = selector => root.querySelector(selector);

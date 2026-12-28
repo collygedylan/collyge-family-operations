@@ -1,4 +1,6 @@
 import { visibleWorkspaces } from '../core/module-registry.js';
+import { catalogFor, footage, format } from '../engine/inventory-catalog.js';
+import { openStockroomAdapter } from './stockroom-catalog.js';
 
 export function quickTabs() {
   return [
@@ -30,11 +32,11 @@ const coreTiles = [
   ['schedule', 'Monthly Plan', 'calendar'],
   ['smart-field', 'GDD Guard', 'shield'],
   ['profit-mulch', 'Profit & Tags', 'banknote'],
-  ['materials-bom', 'Materials BOM', 'box'],
-  ['map-zones/27.PH-POOL', 'Pool Hangout', 'waves'],
-  ['holiday-decor', 'Holidays', 'tree'],
   ['farm-photos', 'Farm Photos', 'camera'],
-  ['woodshop', 'Wood Shop', 'hammer'],
+  ['woodshop', 'Wood Shop', 'hammer', 'TOOLS'],
+  ['materials-bom', 'Materials BOM', 'box', 'PROJECTS'],
+  ['holiday-decor', 'Holidays', 'tree', 'HOLIDAY_DECOR'],
+  ['map-zones/27.PH-POOL', 'Pool Hangout', 'waves'],
   ['finance', 'Cash & Labor', 'people'],
   ['table-management', 'Table Mgmt', 'table']
 ];
@@ -49,9 +51,7 @@ const symbols = {
 export function describeHomeTiles() {
   const hints = {
     '#profit-mulch': 'Pricing & mulch',
-    '#materials-bom': 'Build supplies',
     '#map-zones/27.PH-POOL': '27.PH-POOL',
-    '#holiday-decor': 'Decor & storage',
     '#table-management': 'Manage tables'
   };
   for (const tile of document.querySelectorAll('#workspaces a')) {
@@ -62,17 +62,121 @@ export function describeHomeTiles() {
   }
 }
 
-function homeTile([id, title, icon], ids) {
+function homeTile([id, title, icon, tab], ids) {
   const link = workspaceLink({ id, title, icon });
+  link.dataset.module = id;
   if (symbols[icon]) {
     link.querySelector('.glyph').innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + symbols[icon] + '"/></svg>';
   }
-  if (!ids.has(id.split('/')[0])) {
+  if (!ids.has(id.split('/')[0]) || (tab && !ids.has('stockroom'))) {
     link.removeAttribute('href');
     link.setAttribute('aria-disabled', 'true');
     link.title = id === 'table-management' ? 'Managers only' : 'Access required';
+  } else if (tab) {
+    link.href = '#stockroom?tab=' + tab;
+    link.dataset.stockTab = tab;
+    const badge = document.createElement('small');
+    badge.textContent = 'Loading inventory…';
+    link.children[1].append(badge);
   }
   return link;
+}
+
+export function homeStockLabels(data) {
+  const tools = catalogFor(data, 'TOOLS');
+  const supplies = catalogFor(data, 'SUPPLIES');
+  const holiday = catalogFor(data, 'HOLIDAY_DECOR');
+  const units = tools.items.reduce((sum, item) => sum + item.qty_on_hand, 0);
+  const lights = footage(holiday.items, holiday.categories, 'Christmas Lights');
+  const ready = supplies.ready.length;
+  return {
+    TOOLS: format(tools.items.length) + ' SKUs · ' + format(units) + (units === 1 ? ' unit' : ' units'),
+    PROJECTS: 'Supplies ' + format(supplies.items.length) + ' · ' + format(ready) + (ready === 1 ? ' ready project' : ' ready projects'),
+    HOLIDAY_DECOR: format(holiday.items.length) + ' SKUs · ' + lights + ' ft lights'
+  };
+}
+
+async function watchHomeStock(home, signal) {
+  const tiles = home.querySelectorAll('[data-stock-tab]');
+  if (!tiles.length) return;
+  const report = message => {
+    for (const tile of tiles) tile.title = message;
+  };
+  function refresh() {
+    if (signal.aborted) return;
+    try {
+      const labels = homeStockLabels(adapter.read());
+      for (const tile of tiles) tile.querySelector('small').textContent = labels[tile.dataset.stockTab];
+    } catch (error) {
+      report(error.message);
+      for (const tile of tiles) tile.querySelector('small').textContent = 'Inventory unavailable';
+    }
+  }
+  const adapter = await openStockroomAdapter(signal, refresh, report);
+  refresh();
+}
+
+function homeArrow(event, home) {
+  if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+  if (!home.clientWidth || event.target.isContentEditable || event.target.closest?.('input,textarea,select,[role=textbox]')) return;
+  if (document.querySelector('dialog[open], [aria-modal=true]:not([hidden])')) return;
+  if (event.key === 'ArrowLeft') return 0;
+  if (event.key === 'ArrowRight') return 1;
+}
+
+function attachPager(home) {
+  const track = home.querySelector('#home-modules');
+  const buttons = [...home.querySelectorAll('#home-pages button')];
+  const pages = [...track.children];
+  const key = 'collyge.home.page';
+  let current = sessionStorage.getItem(key) === '1' ? 1 : 0;
+  const mark = index => {
+    current = index;
+    sessionStorage.setItem(key, String(index));
+    for (const [i, button] of buttons.entries()) {
+      if (i === index) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+      pages[i].inert = i !== index;
+    }
+  };
+  const distance = () => track.scrollWidth - track.clientWidth;
+  const move = (index, behavior = 'auto') => {
+    track.scrollTo({ left: index * distance(), behavior });
+  };
+  for (const [index, button] of buttons.entries()) button.onclick = () => move(index);
+  window.addEventListener('keydown', event => {
+    const index = homeArrow(event, home);
+    if (index === undefined) return;
+    event.preventDefault();
+    buttons[index].focus({ preventScroll: true });
+    move(index);
+  });
+  track.addEventListener('scroll', () => {
+    if (!track.clientWidth) return;
+    const index = Number(track.scrollLeft > distance() / 2);
+    if (current !== index) mark(index);
+  }, { passive: true });
+  const resize = new ResizeObserver(() => {
+    if (track.clientWidth) move(current, 'instant');
+  });
+  resize.observe(track);
+  mark(current);
+  return pages;
+}
+
+function wireHome(home) {
+  const pages = attachPager(home);
+  let session;
+  return (active, ids) => {
+    session?.abort();
+    for (const [i, page] of pages.entries()) {
+      const tiles = coreTiles.slice(i * 6, i * 6 + 6);
+      page.replaceChildren(...tiles.map(tile => homeTile(tile, ids)));
+    }
+    if (active !== 'home') return;
+    session = new AbortController();
+    watchHomeStock(home, session.signal);
+  };
 }
 
 function quickLink({ id, label, icon }) {
@@ -100,6 +204,7 @@ function commandRail(sheet) {
     { id: 'storefront', label: 'Docks & Orders', icon: 'store' },
     { id: 'map-zones', label: 'Map & Zones', icon: 'map' },
     { id: 'inventory', label: 'Container Par', icon: 'box' },
+    { id: 'stockroom', label: 'Stockroom', icon: 'hammer' },
     { id: 'labor', label: 'Family Labor', icon: 'people' },
     { id: 'ops-equipment', label: 'Ops Equipment', icon: 'hammer' }
   ];
@@ -143,6 +248,7 @@ function laptopKeys(event) {
 export function wireNavigation() {
   window.addEventListener('keydown', laptopKeys);
   const home = document.getElementById('workspaces');
+  const renderHome = wireHome(home);
   const sheet = document.getElementById('workspace-menu');
   const menu = document.getElementById('menu-links');
   const open = document.getElementById('open-menu');
@@ -157,7 +263,6 @@ export function wireNavigation() {
   return (route, username) => {
     const visible = navigationItems(username);
     const ids = new Set(visible.map(item => item.id));
-    document.getElementById('open-stockroom').hidden = !ids.has('stockroom');
     const active = route?.id ?? 'home';
     const key = [username, active, route?.mode, ...ids].join('|');
     if (key === last) return;
@@ -170,7 +275,7 @@ export function wireNavigation() {
     }
     const count = tabs.filter(tab => !tab.hidden).length + 1;
     open.parentElement.style.setProperty('--tab-count', count);
-    home.replaceChildren(...coreTiles.map(tile => homeTile(tile, ids)));
+    renderHome(active, ids);
     menu.replaceChildren(...visible.map(workspaceLink));
     const hash = '#' + active;
     highlight(tabs, hash);
