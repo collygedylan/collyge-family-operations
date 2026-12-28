@@ -5,6 +5,9 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import { catalogChecks, projectChecks, restoredItem } from './stockroom-browser-checks.mjs';
+import { captureFlow, verifyCapture } from './intake-browser-checks.mjs';
+import { verifyInventoryServer } from './intake-api-browser.mjs';
 
 const started = performance.now();
 const root = path.resolve(import.meta.dirname, '..');
@@ -30,6 +33,7 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cfo-ci-'));
 const binary = process.env.CHROME_PATH || (process.platform === 'win32'
   ? 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe' : 'google-chrome');
 const browser = spawn(binary, ['--headless=new', '--disable-background-networking', '--disable-extensions',
+  '--host-resolver-rules=MAP stockroom.test 127.0.0.1', '--proxy-bypass-list=stockroom.test',
   '--disable-sync', '--no-first-run', '--no-default-browser-check', '--disable-component-update', '--disable-gpu',
   '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
 let startupError;
@@ -207,15 +211,48 @@ async function deny(username) {
   if (state.username !== username || resolveRoute('#household-banking', username)) throw Error('Invalid banking access');
 }
 
+async function checkStockroom(device) {
+  await run(async () => {
+    const client = await import('./src/core/cfo-data-client.js');
+    client.workOffline();
+  });
+  await run(openRoute, 'stockroom');
+  await run(catalogChecks, device);
+  const item = await run(projectChecks, device);
+  await verify(device, 'stockroom/preview');
+  await run(openRoute, 'home');
+  await run(openRoute, 'stockroom');
+  await run(restoredItem, item);
+  for (const mode of ['rapid', 'single', 'receipt']) {
+    await run(() => document.querySelector('.stockroom [data-page=SUPPLIES]').click());
+    const name = await run(captureFlow, mode, device);
+    await run(verifyCapture, mode, name);
+    await verify(device, 'stockroom/' + mode);
+  }
+  await run(openRoute, 'home');
+}
+
+async function openDevice(device, host) {
+  const url = 'http://' + host + ':' + server.address().port + base + '?device=' + device;
+  await send('Page.navigate', { url });
+  for (let n = 0; n < 100; n++) {
+    if (await run(target => location.href.startsWith(target) && !!document.querySelector('#watchdog-status'), url)) return;
+    await wait(50);
+  }
+  throw Error('Device failed to load ' + host);
+}
+
 async function audit(device, width, height) {
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: device !== 'laptop' });
   await send('Emulation.setTouchEmulationEnabled', { enabled: device !== 'laptop', maxTouchPoints: 5 });
-  const url = 'http://127.0.0.1:' + server.address().port + base + '?device=' + device;
-  await send('Page.navigate', { url });
-  for (let n = 0; n < 100; n++) {
-    if (await run(target => location.href.startsWith(target) && !!document.querySelector('#watchdog-status'), url)) break;
-    await wait(50);
+  if (device === 'phone') {
+    await openDevice(device, 'stockroom.test');
+    assert(await run(() => !isSecureContext && !navigator.mediaDevices && !crypto.randomUUID));
+    await checkStockroom(device);
+    console.log('Phone HTTP | native capture and inventory commands passed');
   }
+  await openDevice(device, '127.0.0.1');
+  await checkStockroom(device);
   const routes = await run(fixture);
   let maxCard;
   for (const hash of ['home', ...routes]) {
@@ -324,7 +361,7 @@ async function cleanup() {
   } else browser.kill();
   for (let n = 0; n < 40 && browser.exitCode === null && !startupError; n++) await wait(100);
   assert(path.dirname(profile) === path.resolve(os.tmpdir()) && path.basename(profile).startsWith('cfo-ci-'));
-  fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  await fs.promises.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
 }
 
 try {
@@ -336,8 +373,15 @@ try {
   await run(testRecovery);
   await run(testBackend);
   await run(testFilter);
+  await verifyInventoryServer(send, run);
   assert.deepEqual(errors, []);
-} finally {
-  await cleanup();
+} catch (error) {
+  try {
+    await cleanup();
+  } catch (cleanupError) {
+    throw new AggregateError([error, cleanupError], 'Browser run and profile cleanup failed');
+  }
+  throw error;
 }
+await cleanup();
 console.log('Chromium critical paths passed | ' + (performance.now() - started).toFixed(1) + ' ms');

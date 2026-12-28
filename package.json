@@ -7,6 +7,17 @@
   "scripts": {
     "lock": "node scripts/fast-regression-lock.mjs",
     "smoke": "node scripts/all-module-smoke-gate.mjs",
-    "test": "npm run lock && npm run smoke"
+    "inventory:seed": "node scripts/seed-inventory.ts",
+    "inventory:serve": "node server/index.mjs",
+    "inventory:check": "tsc --noEmit --strict --allowJs --checkJs --allowImportingTsExtensions --module nodenext --target es2023 src/core/inventory-store.js src/engine/intake-matching.js src/core/inventory-seed.js src/core/inventory-audit.js src/core/inventory-taxonomy.js scripts/seed-inventory.ts",
+    "inventory:test": "npm run inventory:check && node --test scripts/*.test.mjs",
+    "test": "npm run lock && npm run smoke && npm run inventory:test"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "pg": "8.23.1",
+    "typescript": "5.9.3"
   }
 }

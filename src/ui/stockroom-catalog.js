@@ -1,0 +1,199 @@
+import { tabs, format, matchingItems, footage, visibleItems, singularUnit } from '../engine/inventory-catalog.js';
+import { escapeHtml as h, icon } from './stockroom-icons.js';
+import { showStoredPhotos } from '../services/intake-media.js';
+
+const symbols = { TOOLS: 'Tools', SUPPLIES: 'Box', HOLIDAY_DECOR: 'TreePine', PROJECTS: 'Clipboard' };
+export const modes = {
+  rapid: 'Rapid Shop Walkaround', single: 'Single Item Photo', receipt: 'Scan Store Receipt', manual: 'Manual Entry'
+};
+
+export function intakeOptions() {
+  return Object.entries(modes).map(([mode, label], index) =>
+    `<button type="button" data-mode="${mode}">${icon(['Camera', 'Box', 'Clipboard', 'Plus'][index])}${label}</button>`).join('');
+}
+
+export function layout() {
+  return `<div class="sr-top"><nav class="sr-wrap sr-pills" aria-label="Inventory tabs"></nav>
+      <div class="sr-wrap sr-totals"></div></div>
+    <div class="sr-wrap sr-body">
+      <div class="sr-catalog">
+        <div class="sr-lane"><nav class="sr-depts" aria-label="Departments"></nav>
+          <button data-scroll="-1" aria-label="Previous departments">${icon('Down')}</button>
+          <button data-scroll="1" aria-label="More departments">${icon('Down')}</button></div>
+        <nav class="sr-chips" aria-label="Aisles"></nav>
+        <div class="sr-toolbar">
+          <div class="sr-search">${icon('Search', 21)}
+            <input type="search" aria-label="Search inventory" placeholder="Search paint, caulk, lumber, item #..." autocomplete="off">
+            <button data-mic aria-label="Voice search">${icon('Mic')}</button>
+            <button data-filter aria-label="Filter inventory" aria-expanded="false">${icon('Filter')}</button>
+          </div>
+          <div class="sr-split">
+            <button data-intake>${icon('Camera', 22)} Add / Audit</button>
+            <button data-options aria-label="Add or audit options" aria-expanded="false">${icon('Down', 19)}</button>
+            <div class="sr-options" hidden>${intakeOptions()}</div>
+          </div>
+        </div>
+        <div class="sr-filters" hidden></div>
+      </div>
+      <div class="sr-note" role="status"></div>
+    <div class="sr-queue" aria-live="polite"></div>
+    <div class="sr-results"></div>
+    </div>
+    <div class="sr-banner" aria-live="polite"></div>
+    <nav class="sr-bottom" aria-label="Inventory navigation"></nav>
+    <dialog aria-labelledby="sr-dialog-title"></dialog>`;
+}
+
+function tabButtons(active, ready, bottom) {
+  return Object.entries(tabs).map(([key, label]) => {
+    const project = key === 'PROJECTS';
+    const name = bottom && key === 'HOLIDAY_DECOR' ? 'Holiday' : label;
+    const count = project && !bottom ? `<span class="sr-ready" data-on="${ready > 0}">• ${ready} Ready</span>` : '';
+    return `<button data-page="${key}" aria-pressed="${active === key}">${icon(symbols[key])}${name}${count}</button>`;
+  }).join('');
+}
+
+function totals(tab, catalog, projects) {
+  const { items, categories, departments, ready } = catalog;
+  const entries = tab === 'PROJECTS'
+    ? ['Total Projects: ' + projects.length, projects.filter(row => row.status === 'IN_PROGRESS').length + ' In Progress',
+      projects.filter(row => row.status === 'COMPLETED').length + ' Completed']
+    : ['Total ' + tabs[tab] + ': ' + items.length + (items.length === 1 ? ' Item' : ' Items'),
+      departments.size + ' Departments', categories.length + ' Aisles'];
+  entries.push(ready.length + (ready.length === 1 ? ' Ready Project' : ' Ready Projects'));
+  if (tab === 'HOLIDAY_DECOR') {
+    entries.push('Total Light Footage: ' + footage(items, categories, 'Christmas Lights') + ' ft');
+    entries.push('Extension Cords: ' + footage(items, categories, 'Power & Mounting') + ' ft');
+  }
+  return entries.map(text => '<span>' + text + '</span>').join('');
+}
+
+function banner(ready) {
+  if (!ready.length) return '';
+  const [project] = ready;
+  const more = ready.length > 1 ? ' (+' + (ready.length - 1) + ')' : '';
+  return `<div>${icon('Bulb', 27)}<div><b>Project Ready: ${h(project.title)}${more}</b>
+    <span>All required supplies &amp; tools on hand</span></div>
+    <button class="sr-start" data-start="${h(project.id)}">Start Project ${icon('Arrow', 17)}</button></div>`;
+}
+
+export function navigation(root, tab, catalog, projects) {
+  root.querySelector('.sr-pills').innerHTML = tabButtons(tab, catalog.ready.length, false);
+  root.querySelector('.sr-bottom').innerHTML = `<a href="#home">${icon('Home')}Dashboard</a>` +
+    tabButtons(tab, catalog.ready.length, true);
+  root.querySelector('.sr-totals').innerHTML = totals(tab, catalog, projects);
+  const zone = root.querySelector('.sr-banner');
+  const html = banner(catalog.ready);
+  if (zone.innerHTML !== html) zone.innerHTML = html;
+  root.classList.toggle('sr-has-ready', Boolean(catalog.ready.length));
+}
+
+function departmentButtons(catalog, selected) {
+  const groups = [['', 'Grid'], ...catalog.departments];
+  return groups.map(([name, symbol]) => {
+    const categories = catalog.categories.filter(row => !name || row.department === name);
+    const n = matchingItems(catalog.items, categories).length;
+    return `<button data-dept="${h(name)}" aria-pressed="${selected === name}">${icon(symbol, 27)}
+      <b>${h(name || 'All Departments')}</b><small>${n} ${n === 1 ? 'item' : 'items'}</small></button>`;
+  }).join('');
+}
+
+function chips(catalog, { department, aisle }) {
+  const group = catalog.categories.filter(row => !department || row.department === department);
+  const name = department === 'Paint, Caulk & Sundries' ? 'Paint & Sundries' : department;
+  const all = `<button data-aisle="" aria-pressed="${!aisle}">All ${h(name || 'Aisles')} (${matchingItems(catalog.items, group).length})</button>`;
+  const rows = group.map(row => `<button data-aisle="${h(row.id)}" aria-pressed="${aisle === row.id}">
+    ${h(row.subcategory)} (${matchingItems(catalog.items, [row]).length})</button>`);
+  return all + rows.join('') + '<button data-new-aisle>+ New Aisle</button>';
+}
+
+export function railButtons(root) {
+  const rail = root.querySelector('.sr-depts');
+  root.querySelector('[data-scroll="-1"]').hidden = rail.scrollLeft < 2;
+  root.querySelector('[data-scroll="1"]').hidden = rail.scrollWidth - rail.clientWidth - rail.scrollLeft < 2;
+}
+
+export function directory(root, catalog, filter) {
+  const rail = root.querySelector('.sr-depts');
+  rail.innerHTML = departmentButtons(catalog, filter.department);
+  railButtons(root);
+  const chipsRow = root.querySelector('.sr-chips');
+  chipsRow.innerHTML = chips(catalog, filter);
+  const locations = [...new Set(catalog.items.map(item => item.storage_location))].sort();
+  if (!locations.includes(filter.location)) filter.location = '';
+  const fields = root.querySelector('.sr-filters');
+  fields.innerHTML = `<select name="stock" aria-label="Stock status"><option value="">All stock</option>
+    <option value="in">In stock</option><option value="out">Out of stock</option></select>
+    <select name="location" aria-label="Storage location"><option value="">All locations</option>
+    ${locations.map(value => '<option>' + h(value) + '</option>').join('')}</select><button data-clear>Reset</button>`;
+  for (const field of fields.querySelectorAll('select')) field.value = filter[field.name];
+}
+
+function thumbnail(item, category) {
+  const raw = item.raw_photo_url;
+  const url = item.photo_status === 'USE_RAW' ? raw : item.stock_photo_url || raw;
+  const fallback = raw && raw !== url ? raw : '';
+  const src = url?.startsWith('local-photo:') ? 'data-device-photo' : 'src';
+  const image = url ? `<img loading="lazy" referrerpolicy="no-referrer" ${src}="${h(url)}" data-fallback="${h(fallback)}" alt="">` : '';
+  const cleaning = photoBadge(item);
+  return `<span class="sr-photo">${icon(category.department_icon, 54)}${image}${cleaning}</span>`;
+}
+
+function photoBadge(item) {
+  if (['CLEANING', 'QUEUED'].includes(item.photo_status)) return '<small>Cleaning</small>';
+  return item.stock_photo_url && !item.raw_photo_url && item.stock_photo_url.includes('inventory-stock/')
+    ? '<small>Preview</small>' : '';
+}
+
+export function photoFallback(event) {
+  const img = event.target;
+  if (!img.matches?.('.sr-photo img')) return;
+  const next = img.dataset.fallback;
+  if (!next) return img.remove();
+  img.dataset.fallback = '';
+  if (next.startsWith('local-photo:')) {
+    img.dataset.devicePhoto = next;
+    showStoredPhotos(img.parentElement);
+  } else img.src = next;
+}
+
+function subtitle(item) {
+  const parts = [];
+  if (item.length_ft_each) {
+    const unit = singularUnit(item.unit_label);
+    parts.push(format(item.length_ft_each) + ' ft/' + unit, format(item.total_length_ft) + ' ft total');
+  }
+  if (item.model_number) parts.push('Model #' + item.model_number);
+  if (item.item_number) parts.push('Item #' + item.item_number);
+  if (!parts.length) parts.push(item.specs_json.notes || item.specs_json.size_or_volume || item.brand || item.unit_label);
+  return h(parts.join(' • '));
+}
+
+function card({ item, primary, category }) {
+  const id = h(item.id);
+  const cross = primary.id !== category.id ? `<span class="sr-cross">Cross-Listed in ${tabs[primary.top_tab]}</span>` : '';
+  return `<article class="sr-product" data-id="${id}">
+    <button class="sr-open" data-edit="${id}">${thumbnail(item, category)}
+      <span class="sr-details"><strong>${h(item.name)}</strong><span>${subtitle(item)}</span>${cross}
+        <span class="sr-location">${icon('Pin', 15)}${h(item.storage_location)}</span></span>
+    </button>
+    <div class="sr-base"><span class="sr-crumb">${h(category.department)} › ${h(category.subcategory)}</span>
+      <div class="sr-step">
+        <button aria-label="Decrease ${h(item.name)}" data-delta="-1" ${item.qty_on_hand ? '' : 'disabled'}>−</button>
+        <b>${format(item.qty_on_hand)}</b>
+        <button aria-label="Increase ${h(item.name)}" data-delta="1">+</button>
+      </div></div>
+  </article>`;
+}
+
+export function renderItems(view) {
+  const rows = visibleItems(view.data, view.catalog, view.filter);
+  const results = view.root.querySelector('.sr-results');
+  const title = view.catalog.categories.find(row => row.id === view.filter.aisle)?.subcategory;
+  const label = title || view.filter.department || 'All ' + tabs[view.tab];
+  results.innerHTML = `<div class="sr-heading"><h2>${h(label)}</h2><span>${rows.length} ${rows.length === 1 ? 'item' : 'items'}</span></div>
+    <div class="sr-grid">${rows.map(card).join('')}</div>`;
+  showStoredPhotos(results);
+  if (!rows.length) results.insertAdjacentHTML('beforeend', `<div class="sr-empty">${icon('Box', 38)}
+    <h3>No items here yet</h3><button data-clear>Clear filters</button><button class="sr-primary" data-mode="manual">Add item</button></div>`);
+}

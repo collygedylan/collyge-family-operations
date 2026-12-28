@@ -1,0 +1,199 @@
+import { catalogFor } from '../engine/inventory-catalog.js';
+import { inventoryAdapter } from '../services/inventory-persistence.js';
+import { directory, layout, navigation, photoFallback, railButtons, renderItems } from '../ui/stockroom-catalog.js';
+import { openForm, itemModal } from '../ui/stockroom-forms.js';
+import { pendingCards } from '../ui/item-photos.js';
+import { intakeQueue } from '../services/intake-queue.js';
+import { connectInventory } from '../services/intake-client.js';
+import { renderProjects } from '../ui/stockroom-projects.js';
+
+function filters() {
+  return { department: '', aisle: '', stock: '', location: '', query: '' };
+}
+
+function note(view, message) {
+  view.root.querySelector('.sr-note').textContent = message;
+}
+
+function refresh(view) {
+  if (view.signal.aborted) return;
+  const { root, tab } = view;
+  try {
+    view.data = view.adapter.read();
+    view.catalog = catalogFor(view.data, tab);
+    navigation(root, tab, view.catalog, view.data.projects);
+    root.querySelector('.sr-catalog').hidden = tab === 'PROJECTS';
+    if (tab === 'PROJECTS') return renderProjects(view);
+    directory(root, view.catalog, view.filter);
+    renderItems(view);
+  } catch (error) {
+    note(view, error.message);
+  }
+}
+
+function reset(view, tab) {
+  view.tab = tab;
+  view.filter = filters();
+  view.root.querySelector('[type=search]').value = '';
+  view.root.querySelector('.sr-filters').hidden = true;
+  view.root.querySelector('[data-filter]').setAttribute('aria-expanded', 'false');
+  view.root.querySelector('.sr-depts').scrollLeft = 0;
+  view.root.querySelector('.sr-chips').scrollLeft = 0;
+  refresh(view);
+  window.scrollTo(0, 0);
+}
+
+function reveal(view, category) {
+  Object.assign(view.filter, { department: category.department, aisle: category.id });
+  refresh(view);
+  for (const selected of view.root.querySelectorAll('.sr-catalog [aria-pressed=true]')) {
+    selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+}
+
+function afterSave(view, action, result) {
+  if (action === 'newAisle') return reveal(view, result);
+  if (action !== 'saveItem') return;
+  const category = view.data.categories.find(row => row.id === result.primary_category_id);
+  reset(view, category.top_tab);
+  reveal(view, category);
+  const card = [...view.root.querySelectorAll('[data-edit]')].find(node => node.dataset.edit === result.id);
+  card?.focus({ preventScroll: true });
+  card?.scrollIntoView({ block: 'nearest' });
+}
+
+function toggle(root, control, target, open) {
+  const panel = root.querySelector(target);
+  const show = open ?? panel.hidden;
+  panel.hidden = !show;
+  root.querySelector(control).setAttribute('aria-expanded', String(show));
+}
+
+function closeMenu(root) {
+  toggle(root, '[data-options]', '.sr-options', false);
+}
+
+function search(view, value) {
+  view.filter.query = value;
+  renderItems(view);
+}
+
+function listen(view) {
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Speech) return note(view, 'Voice search is unavailable in this browser. Type a search instead.');
+  if (view.speech) return view.speech.stop();
+  const speech = new Speech();
+  speech.lang = 'en-US';
+  speech.onresult = event => {
+    if (view.signal.aborted) return;
+    const field = view.root.querySelector('[type=search]');
+    field.value = event.results[0][0].transcript;
+    note(view, '');
+    search(view, field.value);
+  };
+  speech.onerror = event => note(view, 'Voice search stopped (' + event.error + ').');
+  speech.onend = () => {
+    view.speech = null;
+    if (view.root.querySelector('.sr-note').textContent === 'Listening…') note(view, '');
+  };
+  speech.start();
+  view.speech = speech;
+  note(view, 'Listening…');
+}
+
+function browse(view, key) {
+  if (key.page || 'clear' in key) return reset(view, key.page || view.tab);
+  if ('filter' in key) return toggle(view.root, '[data-filter]', '.sr-filters');
+  if ('mic' in key) return listen(view);
+  if (key.scroll) {
+    const rail = view.root.querySelector('.sr-depts');
+    rail.scrollBy({ left: Number(key.scroll) * rail.clientWidth * 0.8, behavior: 'smooth' });
+    return;
+  }
+  if ('dept' in key) {
+    view.filter.department = key.dept;
+    view.filter.aisle = '';
+    view.root.querySelector('.sr-chips').scrollLeft = 0;
+  }
+  if ('aisle' in key) view.filter.aisle = key.aisle;
+  refresh(view);
+}
+
+async function click(view, target) {
+  const { root, adapter } = view;
+  const button = target.closest('button');
+  const key = button?.dataset;
+  if (!key || (button.form && button.type === 'submit')) return;
+  if ('options' in key) return toggle(root, '[data-options]', '.sr-options');
+  closeMenu(root);
+  note(view, '');
+  if ('close' in key) return root.querySelector('dialog').close();
+  if (key.start) return adapter.dispatch('startProject', { id: key.start });
+  if (key.complete) return adapter.dispatch('completeProject', { id: key.complete });
+  if (key.remove) return adapter.dispatch('removeRequirement', { id: key.remove });
+  if (key.delta) {
+    const id = button.closest('[data-id]').dataset.id;
+    await adapter.dispatch('step', { id, delta: Number(key.delta) });
+    const updated = [...root.querySelectorAll('[data-id]')].find(row => row.dataset.id === id);
+    updated?.querySelector('[data-delta="' + key.delta + '"]')?.focus({ preventScroll: true });
+    return;
+  }
+  if (button.closest('.sr-catalog') && !button.matches('[data-intake],[data-mode],[data-new-aisle]')) return browse(view, key);
+  if (key.page || 'clear' in key) return browse(view, key);
+  openForm(view, key);
+}
+
+function bind(view) {
+  const { root, signal } = view;
+  root.addEventListener('error', photoFallback, true);
+  root.onclick = async event => {
+    try {
+      await click(view, event.target);
+    } catch (error) {
+      note(view, error.message);
+    }
+  };
+  root.querySelector('[type=search]').oninput = event => search(view, event.target.value);
+  root.querySelector('.sr-filters').onchange = ({ target }) => {
+    view.filter[target.name] = target.value;
+    renderItems(view);
+  };
+  document.addEventListener('click', event => {
+    if (!event.target.closest('.sr-split')) closeMenu(root);
+  }, { signal });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || root.querySelector('.sr-options').hidden) return;
+    event.preventDefault();
+    closeMenu(root);
+    root.querySelector('[data-options]').focus();
+  }, { signal, capture: true });
+  const rail = root.querySelector('.sr-depts');
+  rail.onscroll = () => railButtons(root);
+  const observer = new ResizeObserver(() => railButtons(root));
+  observer.observe(rail);
+  signal.addEventListener('abort', () => {
+    observer.disconnect();
+    view.speech?.abort();
+  }, { once: true });
+}
+
+export async function mountView(container, ctx) {
+  const root = document.createElement('section');
+  root.className = 'stockroom';
+  root.innerHTML = layout();
+  container.replaceChildren(root);
+  const view = { root, current: ctx.state, signal: ctx.signal, tab: 'TOOLS', filter: filters() };
+  view.message = text => note(view, text);
+  try {
+    view.adapter = await connectInventory(ctx.signal, () => refresh(view));
+  } catch (error) {
+    view.message('Local server unavailable. Using separate browser storage. ' + error.message);
+  }
+  if (view.signal.aborted) return;
+  view.adapter ??= inventoryAdapter(ctx.signal, () => refresh(view));
+  view.queue = intakeQueue(view.adapter.background ?? view.adapter, jobs => pendingCards(root, jobs), view.message);
+  view.review = (draft, manual) => itemModal(view, draft, manual);
+  view.saved = (action, result) => afterSave(view, action, result);
+  bind(view);
+  refresh(view);
+}

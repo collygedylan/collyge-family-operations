@@ -157,6 +157,7 @@ export function wireNavigation() {
   return (route, username) => {
     const visible = navigationItems(username);
     const ids = new Set(visible.map(item => item.id));
+    document.getElementById('open-stockroom').hidden = !ids.has('stockroom');
     const active = route?.id ?? 'home';
     const key = [username, active, route?.mode, ...ids].join('|');
     if (key === last) return;

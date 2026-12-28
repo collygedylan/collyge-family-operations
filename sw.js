@@ -1,7 +1,17 @@
-const CACHE_VERSION = 'cfo-v12.27.26.03';
+const CACHE_VERSION = 'cfo-v12.27.26.04';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
+  './src/core/uuid.js', './src/core/inventory-store.js', './src/core/inventory-seed.js',
+  './src/core/inventory-audit.js', './src/core/inventory-taxonomy.js',
+  './src/engine/intake-commands.js', './src/engine/intake-matching.js',
+  './src/engine/inventory-catalog.js', './src/engine/project-readiness.js',
+  './src/services/intake-client.js', './src/services/intake-media.js',
+  './src/services/intake-queue.js', './src/services/inventory-persistence.js',
+  './src/ui/item-photos.js', './src/ui/photo-picker.js', './src/ui/receipt-checklist.js',
+  './src/ui/stockroom-catalog.js', './src/ui/stockroom-forms.js', './src/ui/stockroom-icons.js',
+  './src/ui/stockroom-intake.js', './src/ui/stockroom-projects.js', './src/ui/stockroom.css',
+  './src/views/stockroom-view.js',
   './src/engine/plant-vision-ml-engine.js', './src/engine/shear-state-engine.js',
   './src/engine/collyge-farm-brain.js', './src/views/farm-brain-assistant.js',
   './src/services/tag-print-studio.js',

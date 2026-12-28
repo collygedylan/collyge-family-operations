@@ -21,6 +21,8 @@ export const workspaces = Object.freeze([
     load: () => import('../views/schedule-view.js') },
   { id: 'inventory', title: 'Picking & Container Par', icon: 'basket',
     load: () => import('../views/inventory-containers-view.js') },
+  { id: 'stockroom', title: 'Inventory & Projects', icon: 'hammer',
+    load: () => import('../views/stockroom-view.js') },
   { id: 'woodshop', title: 'Wood Shop & QR Manuals', icon: 'hammer',
     load: () => import('../views/woodshop-view.js') },
   { id: 'labor', title: 'Family Labor Tracker', icon: 'people',
@@ -57,7 +59,7 @@ function allowed(id, username) {
   if (!username) return true;
   if (id === 'comms') return accounts.some(account => account.username === username);
   if (id === 'profit-mulch') return canAccess(username, 'view_tax_vault');
-  if (id === 'holiday-decor') return canAccess(username, 'view_inventory');
+  if (id === 'holiday-decor' || id === 'stockroom') return canAccess(username, 'view_inventory');
   const special = { 'farm-brain': 'view_agronomy', 'materials-bom': 'view_inventory', storefront: 'manage_storefront', finance: 'view_tax_vault', 'smart-field': 'view_agronomy' };
   return canAccess(username, special[id] ?? 'view_' + id.replaceAll('-', '_'));
 }

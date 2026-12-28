@@ -1,4 +1,15 @@
 .env*
+!.env.example
+.scratch/
+scratch/
+scratch.*
+.scratch-*
+*.scratch
+*.tmp
+*.swp
+*.log
+.pglite/
+pglite-data/
 .clasp.json
 apps-script/cfo-sheets-db/.clasp.json
 .overnight-prompts/

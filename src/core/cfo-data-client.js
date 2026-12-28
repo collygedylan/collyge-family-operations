@@ -1,3 +1,4 @@
+import { newId } from './uuid.js';
 import { state } from './state.js';
 import { credentials, forgetLogin, rememberLogin, savedLogin, validateEndpoint } from './family-auth.js';
 import { blueprint, hydratePlan, sheetRow } from './seed-blueprint-data.js';
@@ -216,7 +217,7 @@ function enqueue(tab, records, action) {
     persist(scope, snapshot, null);
   } else {
     const stamp = Math.max(Date.now(), (pending.at(-1)?.stamp ?? 0) + 1);
-    const key = scope + ':job:' + stamp + ':' + crypto.randomUUID();
+    const key = scope + ':job:' + stamp + ':' + newId();
     localStorage.setItem(key, JSON.stringify({ ...job, stamp }));
     pending.push({ ...job, key, stamp });
   }
