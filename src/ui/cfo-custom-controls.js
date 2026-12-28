@@ -87,7 +87,7 @@ export function openConfirmModal(message, { title = 'Confirm change', confirm = 
 function selectMenu(event) {
   const select = event.target;
   if (!(select instanceof HTMLSelectElement) || select.disabled || select.multiple || select.size > 1) return;
-  if (select.closest('.stockroom, .bt')) return;
+  if (select.closest('.stockroom, .bt, #signin, .mg-matrix')) return;
   if (event.type === 'keydown' && ![' ', 'Enter', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
   if (event.type === 'mousedown' && event.button !== 0) return;
   event.preventDefault();
@@ -141,13 +141,6 @@ export function installPlainTextPasteGuard(target) {
 export function wireCustomControls() {
   installPlainTextPasteGuard(document);
   for (const type of ['mousedown', 'click', 'keydown']) document.addEventListener(type, selectMenu, true);
-  const forget = document.querySelector('#credentials [data-forget]');
-  const signOut = forget.onclick;
-  forget.onclick = async () => {
-    const approved = await openConfirmModal('This clears the saved sign-in and closes the private vault on this device.',
-      { title: 'Forget login?', confirm: 'Forget login' });
-    if (approved && forget.closest('dialog').open) signOut();
-  };
 }
 
 const pulses = [

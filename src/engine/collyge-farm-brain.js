@@ -2,7 +2,7 @@ import { canopyHistory, fieldRecords, labSamples, predictBlockHoldAndYieldRisk, 
 import { shearJobs, shearLine } from './shear-state-engine.js';
 import { shoppingList } from '../core/homestead-master-bom.js';
 import { getSnapshot, upsertRow } from '../core/cfo-data-client.js';
-import { canAccess, isManager, validateEndpoint } from '../core/family-auth.js';
+import { canAccess, isManager, savedLogin, validateEndpoint } from '../core/family-auth.js';
 import { monthlyRoadmap, roadmapDone } from '../core/monthly-ops-roadmap.js';
 import { summarizeMulchByBlockAndPhase } from '../core/mulch-calculator-engine.js';
 import { listCanonicalFarmRows } from './canonical-farm-row.js';
@@ -316,15 +316,18 @@ function modelContext(question, data) {
   return facts.filter(Boolean).join('\n').slice(0, 4000);
 }
 
-export async function askGemini({ state, question, passcode, base64, signal }) {
+export async function askGemini({ state, question, base64, signal }) {
   if (!state.username || state.preview || !canAccess(state.username, 'view_agronomy')) throw Error('Sign in to use deep analysis.');
-  if (!passcode || !question.trim() || privateTerms.test(question) || question.includes(passcode)) throw Error('Check your farm question and authentication.');
+  const login = savedLogin();
+  if (login?.username !== state.username) throw Error('Sign in to use deep analysis.');
+  const { session_token } = login;
+  if (!question.trim() || privateTerms.test(question) || question.includes(session_token)) throw Error('Check your farm question and authentication.');
   const context = modelContext(question, buildFarmBrainSnapshot(state));
   const response = await fetch(validateEndpoint(), {
-    method: 'POST', redirect: 'follow', credentials: 'omit', referrerPolicy: 'no-referrer',
+    method: 'POST', cache: 'no-store', redirect: 'follow', credentials: 'omit', referrerPolicy: 'no-referrer',
     signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action: 'farm_brain_ask_gemini', username: state.username, passcode, question, context, base64 })
+    body: JSON.stringify({ action: 'farm_brain_ask_gemini', username: state.username, session_token, question, context, base64 })
   });
   if (!response.ok) throw Error('Deep analysis unavailable.');
   const result = await response.json();

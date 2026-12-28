@@ -1,7 +1,9 @@
-const CACHE_VERSION = 'cfo-v12.27.26.10';
+const CACHE_VERSION = 'cfo-v12.27.26.11';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
+  './src/core/access-matrix.js', './src/services/sheets-auth-client.js', './src/services/private-vault-sync.js',
+  './src/core/personal-finance.js', './src/views/personal-finance-view.js', './src/ui/account.css', './src/ui/workspace-access.js',
   './src/core/tile-order.js', './src/core/stockroom-overview.js', './src/ui/home-layout.js', './src/ui/launcher.css',
   './src/core/boston-access.js', './src/core/boston-csv.js', './src/core/boston-dates.js', './src/core/boston-commands.js', './src/core/boston-events.js',
   './src/core/boston-stats.js', './src/core/boston-storage.js', './src/core/boston-verizon.js',

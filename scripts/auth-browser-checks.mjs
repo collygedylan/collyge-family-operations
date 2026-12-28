@@ -1,0 +1,211 @@
+import assert from 'node:assert/strict';
+import { setTimeout as wait } from 'node:timers/promises';
+
+function installMock() {
+  const native = window.fetch.bind(window);
+  if (location.search.includes('restore=1') && localStorage.getItem('cfo.session.v2')) window.cachedBoot = {};
+  const moduleNames = ('drive_mode av que smart_field map_zones schedule inventory stockroom woodshop labor finance storefront ' +
+    'agronomy ops_equipment materials_bom holiday_decor farm_photos profit_mulch farm_brain comms table_management').split(' ');
+  const privateKeys = ['user_role_access', 'personal_finance', 'boston_tracker'];
+  const tables = new Map();
+  const users = ['dylan', 'clarissa', 'jef', 'karen', 'boston'].map((name, i) => ({
+    username: name + '_collyge', role: i < 2 ? 'SUPER_ADMIN' : 'FAMILY_OPS'
+  }));
+  function identity(username, reset) {
+    const user = users.find(item => item.username === username);
+    const permissions = Object.fromEntries(moduleNames.map(key => [key, 'FULL_EDIT']));
+    for (const key of privateKeys) permissions[key] = user.role === 'SUPER_ADMIN' ? 'FULL_EDIT' : 'HIDDEN';
+    if (username === 'jef_collyge') permissions.stockroom = 'VIEW_ONLY';
+    const session_token = Array.from(crypto.getRandomValues(new Uint8Array(43)), n => String.fromCharCode(65 + n % 26)).join('');
+    return { user, permissions, must_reset_password: reset, expires_at: Date.now() + 86400000, session_token };
+  }
+  if (window.PublicKeyCredential) {
+    PublicKeyCredential.parseCreationOptionsFromJSON = value => value;
+    PublicKeyCredential.parseRequestOptionsFromJSON = value => value;
+    for (const method of ['create', 'get']) {
+      navigator.credentials[method] = async () => ({ toJSON: () => ({ type: 'public-key', method }) });
+    }
+  }
+  const send = result => Response.json({ ok: true, ...result });
+  let pending;
+  window.fetch = async (input, options) => {
+    const url = new URL(input.url || input, location.href);
+    if (url.hostname === 'api.open-meteo.com') return Response.json({ current: { temperature_2m: 75 }, daily: {} });
+    if (!url.pathname.endsWith('/exec')) return native(input, options);
+    const body = JSON.parse(options?.body || '{}');
+    if (body.action === 'auth_login') {
+      pending = body.username;
+      return send(identity(pending, body.password === 'fixture-initial'));
+    }
+    if (body.action === 'auth_change_password') return send(identity(pending, false));
+    if (body.action.endsWith('_options')) return send({ options: {} });
+    if (body.action === 'auth_passkey_login_verify') return send(identity(body.username, false));
+    if (body.action === 'auth_passkey_register_verify') return send({ written: 1 });
+    if (!body.session_token && !body.action.startsWith('public_')) throw Error('Missing session');
+    return send(await fixtureReply(body, users, tables));
+  };
+}
+
+async function fixtureReply(body, users, tables) {
+  const { action, username, tab, rows } = body;
+  if (action === 'watchdog_health') return { backendFingerprint: 'CFO-GAS-COMMS-V6', sheetsOk: true, driveOk: true };
+  if (action === 'comms_poll') return { serverTime: new Date().toISOString(), onlineUsers: [username], incomingSignals: [], messages: [] };
+  if (action === 'user_role_access_read') return { users, rules: [] };
+  if (action === 'user_role_access_write') {
+    if (!body.subject || !body.module || !body.access) throw Error('Incomplete rule');
+    return { written: 1 };
+  }
+  if (action === 'private_vault_read') return { rows: JSON.parse(sessionStorage.getItem('mock:' + tab) || '[]') };
+  if (action === 'private_vault_write') {
+    const records = new Map(JSON.parse(sessionStorage.getItem('mock:' + tab) || '[]').map(row => [row.id, row]));
+    for (const row of rows) records.set(row.id, row);
+    sessionStorage.setItem('mock:' + tab, JSON.stringify([...records.values()]));
+    return { written: rows.length };
+  }
+  if (action === 'private_vault_upload_file') return { file: { id: 'document.pdf' } };
+  if (!tables.has(username)) {
+    const { blueprint } = await import(new URL('./src/core/seed-blueprint-data.js', location.href));
+    tables.set(username, structuredClone(blueprint()));
+  }
+  const farm = tables.get(username);
+  if (action === 'bootstrap') {
+    if (window.cachedBoot && !window.cachedBoot.started) {
+      window.cachedBoot = { started: performance.now() };
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      window.cachedBoot.finished = true;
+    }
+    return { username, tables: farm };
+  }
+  if (tab === 'App_Settings') {
+    for (const item of rows ?? [body.row]) {
+      farm[tab] = farm[tab].filter(row => row.key !== item.key).concat(item);
+    }
+  }
+  return { written: rows?.length ?? 1 };
+}
+
+export async function mockAccounts(send) {
+  const source = '(' + installMock.toString() + ')();\n' + fixtureReply.toString();
+  await send('Page.addScriptToEvaluateOnNewDocument', { source });
+}
+
+export async function loginScreen(username, first, biometric) {
+  const get = selector => document.querySelector(selector);
+  async function until(test) {
+    for (let n = 0; n < 140; n++) {
+      if (test()) return;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    throw Error('Sign-in stalled ' + get('#signin-title').textContent + ' ' + get('#sync-error').textContent);
+  }
+  await until(() => get('#signin[open] select'));
+  const form = get('#credentials');
+  if (get('#member').offsetWidth || get('#home-modules a') || get('#workspace').childElementCount) throw Error('Gate exposed workspaces');
+  if (form.scrollWidth > form.clientWidth + 1) throw Error('Sign-in overflow');
+  form.elements.username.value = username;
+  if (biometric) get('[data-biometric]').click();
+  else {
+    form.elements.password.value = first ? 'fixture-initial' : 'fixture-login';
+    form.requestSubmit();
+  }
+  if (first) {
+    await until(() => form.elements.next);
+    if (get('#home-modules a') || !get('#signin').open) throw Error('Reset bypass');
+    if (form.elements.activation) form.elements.activation.value = 'fixture-code';
+    form.elements.next.value = form.elements.confirm.value = 'fixture-new-password';
+    form.requestSubmit();
+    await until(() => get('[data-enable]'));
+    get('[data-enable]').click();
+  }
+  await until(() => !get('#signin').open && !document.documentElement.hasAttribute('data-locked'));
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  if (JSON.stringify(localStorage).includes('fixture-new-password')) throw Error('Stored input credential');
+}
+
+export async function switchAccount(run, name, first = false, biometric = false) {
+  await run(() => {
+    document.querySelector('#member').click();
+    const buttons = document.querySelectorAll('.cfo-picker[open] button');
+    if (buttons.length !== 2 || buttons[0].textContent !== 'Passkey & Password' || buttons[1].textContent !== 'Sign Out') {
+      throw Error('Open profile switcher');
+    }
+    buttons[1].click();
+  });
+  for (let n = 0; n < 100; n++) {
+    await wait(35);
+    if (await run(() => !!document.querySelector('#signin[open] select'))) break;
+  }
+  await run(loginScreen, name, first, biometric);
+}
+
+export async function verifyAdmin(run, openRoute, second = false) {
+  await run(openRoute, 'table-management');
+  await run(async () => {
+    const tabs = document.querySelectorAll('.managers > .mg-tabs button');
+    tabs[1].click();
+    const directory = document.querySelector('[aria-label="Company Directory"]');
+    if (directory.tBodies[0].rows.length !== 5 || !directory.innerText.includes('jef_collyge')) throw Error('Company Directory');
+    tabs[2].click();
+    for (let i = 0; i < 80 && !document.querySelector('.mg-matrix'); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    if (document.querySelectorAll('.mg-matrix tbody tr').length !== 2) throw Error('Role rows');
+    const level = subject => document.querySelector('[aria-label="' + subject + ' stockroom"]');
+    async function set(subject, value) {
+      const control = level(subject);
+      control.value = value;
+      control.dispatchEvent(new Event('change', { bubbles: true }));
+      for (let i = 0; i < 80 && control.isConnected; i++) await new Promise(resolve => setTimeout(resolve, 20));
+      if (control.isConnected || level(subject).value !== value) throw Error('Matrix change ' + subject);
+    }
+    await set('FAMILY_OPS', 'HIDDEN');
+    document.querySelector('.mg-toolbar .mg-tabs button:last-child').click();
+    if (level('jef_collyge').value !== 'HIDDEN') throw Error('Missing role inheritance');
+    await set('jef_collyge', 'VIEW_ONLY');
+    if (level('karen_collyge').value !== 'HIDDEN') throw Error('Override escaped user');
+    if (document.querySelectorAll('.mg-matrix tbody button').length !== 5) throw Error('Reset controls');
+    if (document.querySelectorAll('.mg-matrix tbody tr').length !== 5) throw Error('User rows');
+    const cell = document.querySelector('[aria-label="jef_collyge boston_tracker"]');
+    if (!cell.disabled || cell.value !== 'HIDDEN') throw Error('Private permissions editable');
+  });
+  await run(openRoute, 'personal-finance');
+  await run(checkSharedFinance, second);
+}
+
+export function verifyFamily() {
+  const privateLink = '[href="#personal-finance"],[href="#boston-tracker"],[aria-label=Vault],[href="#household-banking"]';
+  if (document.querySelector(privateLink)) throw Error('Private shortcut leaked');
+  if (document.querySelector('#home-modules a[href="#table-management"]')) throw Error('Admin tile leaked');
+}
+
+async function checkSharedFinance(second) {
+  const get = selector => document.querySelector('.pf ' + selector);
+  const title = 'Fixture ' + document.documentElement.dataset.device;
+  if (!get('[data-form=accounts]')) throw Error('Account form unavailable');
+  async function populate() {
+    for (const key of ['accounts', 'ledger', 'recurring']) {
+      get('[data-value="' + key + '"]').click();
+      const form = get('form');
+      form.elements.name.value = title;
+      form.elements.amount.value = key === 'accounts' ? '120.10' : '20.05';
+      if (form.elements.account) form.elements.account.selectedIndex = form.elements.account.options.length - 1;
+      form.requestSubmit();
+      for (let n = 0; n < 100 && form.isConnected; n++) await new Promise(resolve => setTimeout(resolve, 20));
+      if (form.isConnected) throw Error('Save failed ' + key);
+    }
+    get('[data-value=accounts]').click();
+  }
+  if (!second) await populate();
+  const rows = [...document.querySelectorAll('.pf-line')];
+  const account = rows.find(row => row.querySelector('b').textContent === title);
+  if (account?.querySelector('strong').textContent !== '$100.05') throw Error('Shared ledger balance mismatch');
+}
+
+export async function verifyReadOnly(run, openRoute) {
+  await run(openRoute, 'stockroom');
+  assert(await run(() => {
+    const get = selector => document.querySelector('#workspace ' + selector);
+    if (!get('[data-intake]').disabled || !get('[data-delta="1"]').disabled) throw Error('Stock changes enabled');
+    get('.sr-pills [data-page=TOOLS]').click();
+    return !get('input[type=search]').disabled && !!get('.sr-pills [data-page=TOOLS][aria-pressed=true]');
+  }));
+  await run(openRoute, 'home');
+}

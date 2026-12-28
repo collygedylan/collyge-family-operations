@@ -1,3 +1,4 @@
+import { checkRules } from './account-checks.mjs';
 import { buyingLimit, selfFundingPlan } from '../src/engine/self-funding-phase-engine.js';
 import assert from 'node:assert/strict';
 import { fillEstimate, phases } from '../src/core/pool-hangout-plan.js';
@@ -12,7 +13,7 @@ import { createVersionCheck, runningVersion } from '../src/core/version-check.js
 import { checkLoader, checkViews, checkMarkup, checkRelease, checkWorker, filesUnder, read } from './fast-regression-lock.mjs';
 import { loadView, resolveRoute, visibleWorkspaces, workspaces } from '../src/core/module-registry.js';
 import { bindKeys, nextValue } from '../src/ui/fast-keypad.js';
-import { canUnlock, setAccess, canAccess, accounts, isHouseholdFinanceAuthorized, normalizeUsername, validateEndpoint } from '../src/core/family-auth.js';
+import { canUnlock, moduleKey, canAccess, accounts, isHouseholdFinanceAuthorized, normalizeUsername, validateEndpoint } from '../src/core/family-auth.js';
 import { parseArvestCsv, parsePlan } from '../src/services/bank-csv-importer.js';
 import { autoMatch } from '../src/engine/bill-auto-matcher.js';
 import { projectLedger } from '../src/engine/cashflow-ledger-engine.js';
@@ -101,11 +102,11 @@ function testReceipt({ tables, rejectBatch }, { action, tab, rows, row: single, 
 const fakeTransport = (server, login) => async (url, options) => {
   const target = new URL(url);
   assert(target.origin + target.pathname === login.url, 'Unexpected URL');
-  assert(!target.search.includes(login.passcode) && (options.method || !options.body), 'Public credential leak');
+  assert(!target.search.includes(login.session_token) && (options.method || !options.body), 'Public credential leak');
   if (!options.method) return Response.json({ ok: true, query: target.searchParams.get('action') });
   const body = JSON.parse(options.body);
   assert.deepEqual([options.method, options.redirect, Object.entries(options.headers)], ['POST', 'follow', [['Content-Type', 'text/plain;charset=utf-8']]]);
-  assert(body.username === normalizeUsername(login.username) && body.passcode === login.passcode, 'Incorrect login');
+  assert(body.username === normalizeUsername(login.username) && body.session_token === login.session_token && !body.passcode, 'Incorrect login');
   if (body.action === 'upload_photo') assert.equal(body.tab, ({ product: 'Woodshop_SKUs', 'FARM_SCHEDULE_F_2026-07-01_receipt': 'Finance_Ledger' })[body.fileName.slice(0, -4)] ?? body.fileName.slice(0, -4));
   server.actions.push(body.action);
   return Response.json({ ok: true, ...testReceipt(server, body) });
@@ -260,7 +261,9 @@ async function checkTax(tables) {
   assert.deepEqual(tax.taxReport(tables, 2026).business.map(row => row.bucket), [tax.farm, tax.shop]);
 }
 async function checkClient() {
-  const login = { username: 'bpston_collyge', passcode: crypto.randomUUID(), url: validateEndpoint() };
+  const permissions = Object.fromEntries(workspaces.map(row => [moduleKey(row.id), 'FULL_EDIT']));
+  const login = { username: 'bpston_collyge', user: accounts[4], session_token: crypto.randomUUID().replaceAll('-', '') + 'abcdefghijk',
+    expires_at: Date.now() + 60000, permissions, must_reset_password: false, url: validateEndpoint() };
   const server = { tables: Object.fromEntries(Object.keys(blueprint()).map(tab => [tab, []])), rejectBatch: true, actions: [] };
   Object.defineProperty(globalThis, 'localStorage', { value: new TestStorage(), configurable: true });
   globalThis.fetch = fakeTransport(server, login);
@@ -294,14 +297,10 @@ async function checkClient() {
   assert.deepEqual([pending.status, ...mediaSources(placed([toggle(pending, 'approve')], 'HOME_HERO'))], ['PENDING', './assets/homestead-vision.jpg']);
   assert.deepEqual([(await client.fetchPublicManual('TEST')).query, (await client.fetchPublicCatalog()).query], ['public_manual', 'public_catalog']);
   const [admin, , jeff, karen] = accounts, targets = ['BLUE_DUKE|27.BR-BLU', 'BLACK_NATCHEZ|27.BR-BLK'];
-  await client.signIn(Object.assign(login, { username: admin.username }));
+  await client.signIn(Object.assign(login, { username: admin.username, user: admin }));
   assignOwners(admin, client, targets, karen.username);
   assert(targets.every(key => resolveCanonicalFarmRow(key, client.getSnapshot()).ownerUsername === karen.username));
-  setAccess(admin, client, 'role', 'Parent Partner', 'view_que', 'N');
-  assert([jeff, karen].every(user => !resolveRoute('#que', user.username)));
-  setAccess(admin, client, 'user', jeff.username, 'view_que', 'Y');
-  assert(resolveRoute('#que', jeff.username) && !resolveRoute('#que', karen.username));
-  assert.throws(() => setAccess(admin, client, 'user', jeff.username, 'household_banking_vault', 'Y'), /cannot be changed/);
+  checkRules(jeff, karen);
   await client.syncNow();
   client.signOut();
   assert(!client.getSnapshot(), 'Sign out retained active data');
@@ -319,7 +318,7 @@ assert.deepEqual(['timbers', 'stiffeners', 'deadmen', 'screws', 'stringers', 'tr
 assert.deepEqual(fillEstimate(), { area: 2048, compacted: 7168, loose: 8960, yards: 8960/27, select: 7680, selectYards: 7680/27, loads: 19, cap: 1230, tons: 64, reserve: 50 });
 assert.deepEqual([1, 5].map(lift => fillEstimate(lift).loose), [2560, 12800]);
 for (const invalid of [0.9, 5.1, NaN]) assert.throws(() => fillEstimate(invalid), /lift/);
-assert.deepEqual(accounts.map(a => [a.username, a.role]), ['dylan', 'clarissa', 'jeff', 'karen', 'boston'].map(name => [name + '_collyge', 'FULL_APP_EQUAL']));
+assert.deepEqual(accounts.map(a => [a.username, a.role]), ['dylan', 'clarissa', 'jeff', 'karen', 'boston'].map((name, i) => [name + '_collyge', i < 2 ? 'SUPER_ADMIN' : 'FAMILY_OPS']));
 for (const test of [isHouseholdFinanceAuthorized, u => canAccess(u, 'household_banking_vault')]) assert.deepEqual([...accounts.map(a => a.username), 'bpston_collyge', 'unknown', null].filter(test), ['dylan_collyge', 'clarissa_collyge']);
 assert(normalizeUsername('bpston_collyge') === 'boston_collyge', 'Missing Boston alias');
 assert.throws(() => normalizeUsername('unknown'), { message: 'invalid_member' });

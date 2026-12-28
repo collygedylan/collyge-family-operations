@@ -1,11 +1,11 @@
 import { checkWatchdogHealth, observeHealth, watchdogSnapshot } from '../core/runtime-watchdog.js';
 import * as client from '../core/cfo-data-client.js';
-import { accounts, isManager, requireManager, roleOf } from '../core/family-auth.js';
+import { accountName, accounts, isManager, moduleAccess, requireManager, roleOf } from '../core/family-auth.js';
 import { ownerResolver } from '../core/block-owner-resolver.js';
 import { assignOwners, assignmentRows } from '../engine/canonical-farm-row.js';
 import { mountView as mountAccess } from './user-role-access-panel.js';
 
-const tabs = ['📋 Assigned Blocks & SKUs', '👥 Family Directory', '🔐 User & Role Access', '🛡️ Watchdog & Health'];
+const tabs = ['📋 Assigned Blocks & SKUs', '👥 Company Directory', '🔐 User & Role Access', '🛡️ Watchdog & Health'];
 const style = `
 .managers { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; color:#f7eff2 }
 .managers .mg-tabs { display:flex; gap:4px; background:#09090bc9; border:1px solid #ffffff12; padding:4px; border-radius:14px }
@@ -40,9 +40,8 @@ const style = `
 .managers .mg-matrix :is(th,td):not(:first-child) { min-width:104px; text-align:center; max-width:140px; overflow-wrap:anywhere }
 .managers .mg-matrix th:first-child { min-width:126px; max-width:155px; overflow-wrap:anywhere }
 .managers .mg-matrix button { min-width:50px; font-weight:750; border-radius:10px; color:#ffb2bf; background:#401722 }
-.managers .mg-matrix button[aria-pressed=true] { color:#a0efd5; background:#15312e }
-.managers .mg-matrix button[aria-pressed=mixed] { background:#452c18; color:#ffd291 }
-.managers .mg-lock { color:#ffb6c2; background:#350f1d; font-size:11px; line-height:1.4; font-weight:700; padding:9px }
+.managers .mg-matrix button { margin-top:7px; width:100% }
+.managers .mg-matrix select { width:124px; font-size:13px; font-weight:650 }
 @media(max-width:620px) {
   .managers > .mg-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
   .managers .mg-assign :is(td,th):nth-child(n+4) { display:none }
@@ -174,7 +173,7 @@ function assignments(panel, ctx) {
 }
 
 function directory(panel) {
-  panel.innerHTML = `<div class="mg-scroll"><table aria-label="Family Directory">
+  panel.innerHTML = `<div class="mg-scroll"><table aria-label="Company Directory">
     <thead><tr><th>Family member</th><th>Role</th><th>Assigned</th></tr></thead><tbody></tbody></table></div>`;
   const body = panel.querySelector('tbody');
   return () => {
@@ -188,7 +187,7 @@ function directory(panel) {
       cell.className = 'mg-item';
       cell.innerHTML = '<b></b><small></small>';
       cell.firstChild.textContent = user.display_name;
-      cell.lastChild.textContent = user.username;
+      cell.lastChild.textContent = accountName(user.username);
       tr.insertCell().textContent = roleOf(user.username);
       tr.insertCell().textContent = assigned.filter(name => name === user.username).length;
     }
@@ -242,12 +241,13 @@ export function mountView(container, ctx) {
       return;
     }
     try {
-      update();
+      update?.();
     } catch (error) {
       panel.textContent = error.message;
     }
   };
   tabs.forEach((name, index) => {
+    if (index === 2 && moduleAccess(actor, 'user_role_access') === 'HIDDEN') return;
     const button = document.createElement('button');
     button.textContent = name;
     button.onclick = () => {

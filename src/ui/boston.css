@@ -25,9 +25,8 @@
 }
 .bt article { gap:8px; }
 .bt article > :empty:not(div) { display:none; }
-.bt .bt-lock { margin:6vh auto; width:min(100%,560px); padding:clamp(16px,4vw,36px); gap:18px; }
-.bt .bt-lock form, .bt details form, .bt [data-form=attach] { border:0; padding:0; grid-template-columns:minmax(0,1fr); }
-.bt .bt-lock small, .bt [role=alert], .bt strong, .bt [data-note] { color:#ff969d; }
+.bt details form, .bt [data-form=attach] { border:0; padding:0; grid-template-columns:minmax(0,1fr); }
+.bt [role=alert], .bt strong, .bt [data-note] { color:#ff969d; }
 .bt :is([role=alert],[data-note]):empty { display:none; }
 .bt :is(button,input,textarea,select), .bt .bt-attach { border:1px solid #60333c; color:var(--text-primary); }
 #app .bt :is(input,textarea,select,option,table) { background:var(--bg-obsidian); }

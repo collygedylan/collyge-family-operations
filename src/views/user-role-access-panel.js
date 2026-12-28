@@ -1,109 +1,9 @@
 import * as client from '../core/cfo-data-client.js';
-import { accessGroups, accessMatrix, accounts, canAccess, familyRoles, isManager, requireManager, setAccess } from '../core/family-auth.js';
+import { canAccess, isManager, moduleAccess, requireManager } from '../core/family-auth.js';
+import { openConfirmModal } from '../ui/cfo-custom-controls.js';
+import { fixedAccess, levels, roles, resolveAccess, loadAccess, saveAccess, resetPassword } from '../core/access-matrix.js';
 import { listCanonicalFarmRows } from '../engine/canonical-farm-row.js';
 import { resolveZone } from '../core/zone-code-registry.js';
-
-const categories = Object.keys(accessGroups);
-const modes = { role: 'Change By Role', user: 'Change By User' };
-
-function controls(host, choices, field, view) {
-  const buttons = Object.entries(choices).map(([id, title]) => {
-    const button = document.createElement('button');
-    button.textContent = title;
-    button.onclick = () => {
-      view[field] = id;
-      view.status.textContent = '';
-      buildTable(view);
-    };
-    button.dataset.key = id;
-    return button;
-  });
-  host.replaceChildren(...buttons);
-}
-
-function valueFor(matrix, mode, subject, key) {
-  const names = mode === 'user' ? [subject] : familyRoles[subject];
-  const values = new Set(names.map(name => matrix[name][key]));
-  return values.size > 1 ? 'Mixed' : matrix[names[0]][key];
-}
-
-function updateFlags(view) {
-  const matrix = accessMatrix();
-  for (const entry of view.cells) {
-    const { subject, key, button } = entry;
-    const value = valueFor(matrix, view.mode, subject, key);
-    button.textContent = value;
-    button.setAttribute('aria-pressed', value === 'Mixed' ? 'mixed' : String(value === 'Y'));
-    button.setAttribute('aria-label', [subject, key, value].join(' · '));
-  }
-}
-
-function toggle(view, subject, key) {
-  try {
-    const current = valueFor(accessMatrix(), view.mode, subject, key);
-    const next = current === 'Y' ? 'N' : 'Y';
-    setAccess(view.ctx.state, client, view.mode, subject, key, next);
-    view.status.textContent = subject + ' · ' + key.replaceAll('_', ' ') + ' → ' + next;
-  } catch (error) {
-    view.status.textContent = error.message;
-  }
-}
-
-function addRow(view, body, subject) {
-  const row = body.insertRow();
-  const heading = document.createElement('th');
-  heading.scope = 'row';
-  heading.textContent = subject;
-  row.append(heading);
-  for (const key of accessGroups[view.category]) {
-    const button = document.createElement('button');
-    button.onclick = () => toggle(view, subject, key);
-    view.cells.push({ subject, key, button });
-    row.insertCell().append(button);
-  }
-}
-
-function buildTable(view) {
-  for (const button of view.tools.querySelectorAll('[data-key]')) {
-    button.setAttribute('aria-pressed', String([view.category, view.mode].includes(button.dataset.key)));
-  }
-  const table = document.createElement('table');
-  table.className = 'mg-matrix';
-  table.setAttribute('aria-label', view.category + ' · ' + modes[view.mode]);
-  const header = table.createTHead().insertRow();
-  for (const label of ['Role / User', ...accessGroups[view.category]]) {
-    const cell = document.createElement('th');
-    cell.scope = 'col';
-    cell.textContent = label.replaceAll('_', ' ');
-    header.append(cell);
-  }
-  const body = table.createTBody();
-  const subjects = view.mode === 'role' ? Object.keys(familyRoles) : accounts.map(user => user.username);
-  view.cells = [];
-  for (const subject of subjects) addRow(view, body, subject);
-  view.lock.hidden = view.category !== categories[2];
-  view.scroll.replaceChildren(table);
-  view.scroll.scrollTo(0, 0);
-  updateFlags(view);
-}
-
-export function mountView(container, ctx) {
-  requireManager(ctx.state);
-  container.innerHTML = `<div class="mg-toolbar">
-      <div class="mg-tabs" aria-label="Change permissions by"></div>
-      <div class="mg-tabs" aria-label="Capability category"></div>
-    </div>
-    <div class="mg-status" role="status">Mixed means members differ. Select Mixed to grant the role.</div>
-    <div class="mg-scroll"></div>
-    <div class="mg-lock" hidden>🔒 household_banking_vault · DYLAN &amp; CLARISSA SERVER PIN LOCKED</div>`;
-  const view = { ctx, tools: container.firstChild, mode: 'role', category: categories[0],
-    status: container.querySelector('[role=status]'), scroll: container.querySelector('.mg-scroll'),
-    lock: container.querySelector('.mg-lock') };
-  controls(view.tools.firstElementChild, modes, 'mode', view);
-  controls(view.tools.lastElementChild, Object.fromEntries(categories.map(key => [key, key])), 'category', view);
-  buildTable(view);
-  return () => updateFlags(view);
-}
 
 function mapOwners(host, route) {
   const details = document.createElement('details');
@@ -138,20 +38,10 @@ const actionSelectors = {
   mark_done: '[data-action=done],.q-actions .cfo-btn-primary'
 };
 
-const destinations = {
-  view_map_zones: 'map-zones', view_agronomy: 'agronomy smart-field', view_que: 'que',
-  view_schedule: 'schedule', view_inventory: 'inventory', view_drive_mode: 'av drive-mode',
-  view_farm_photos: 'farm-photos', manage_storefront: 'storefront docks'
-};
-
 function restrictedSelectors(actor) {
   const hidden = [];
   for (const [key, selectors] of Object.entries(actionSelectors)) {
     if (!canAccess(actor, key)) hidden.push(selectors);
-  }
-  for (const [key, routes] of Object.entries(destinations)) {
-    if (canAccess(actor, key)) continue;
-    for (const id of routes.split(' ')) hidden.push('a[href="#' + id + '"],a[href^="#' + id + '/"]');
   }
   return hidden.join(',');
 }
@@ -183,7 +73,7 @@ export function mountAuthorized(container, ctx, mount, allowed) {
   const nav = document.createElement('div');
   const body = document.createElement('div');
   nav.innerHTML = '<div data-denial role="status"></div>';
-  if (isManager(actor) && ['drive-mode', 'que', 'storefront'].includes(route.id)) {
+  if (isManager(actor) && moduleAccess(actor, 'table-management') !== 'HIDDEN' && ['drive-mode', 'que', 'storefront'].includes(route.id)) {
     const link = document.createElement('a');
     link.href = '#table-management';
     link.textContent = 'Managers → Table Management';
@@ -206,4 +96,90 @@ export function mountAuthorized(container, ctx, mount, allowed) {
   signal.addEventListener('abort', client.subscribe(refresh), { once: true });
   refresh();
   return mount(body, ctx);
+}
+
+function matrixCell(view, row, subject, role, module) {
+  const control = document.createElement('select');
+  const { model } = view;
+  control.setAttribute('aria-label', subject + ' ' + module);
+  for (const value of levels) control.add(new Option(value.replaceAll('_', ' '), value));
+  control.value = resolveAccess(model.rules, subject, role, module);
+  control.disabled = !model.writable || fixedAccess(role, module);
+  control.onchange = () => commit(view, () => saveAccess(model, subject, module, control.value));
+  row.insertCell().append(control);
+}
+
+async function commit(view, action) {
+  if (view.busy || !view.model.writable) return;
+  view.busy = view.scroll.inert = true;
+  view.note.textContent = 'Saving…';
+  try {
+    if (await action()) return location.reload();
+    view.note.textContent = 'Saved. Other devices receive permission changes at sign-in.';
+  } catch (error) {
+    view.note.textContent = error.message;
+  } finally {
+    view.busy = view.scroll.inert = false;
+    paintMatrix(view);
+  }
+}
+
+function subjectCell(view, row, subject) {
+  const heading = document.createElement('th');
+  heading.scope = 'row';
+  heading.textContent = subject;
+  row.append(heading);
+  if (!view.byUser || !view.model.writable) return;
+  const reset = document.createElement('button');
+  reset.textContent = 'Reset to temporary password';
+  reset.onclick = async () => {
+    const message = 'Reset ' + subject + ' and revoke existing sessions and passkeys? Admins will need a new activation code.';
+    if (await openConfirmModal(message, { title: 'Reset password?', confirm: 'Reset password' })) {
+      await commit(view, () => resetPassword(subject));
+    }
+  };
+  heading.append(reset);
+}
+
+function paintMatrix(view) {
+  const { model, byUser, scroll } = view;
+  const table = document.createElement('table');
+  table.className = 'mg-matrix';
+  const header = table.createTHead().insertRow();
+  for (const title of [byUser ? 'User' : 'Role', ...model.modules]) {
+    const th = document.createElement('th');
+    th.textContent = title.replaceAll('_', ' ');
+    header.append(th);
+  }
+  const body = table.createTBody();
+  const subjects = byUser ? model.users : roles.map(role => ({ username: role, role }));
+  for (const { username, role } of subjects) {
+    const row = body.insertRow();
+    subjectCell(view, row, username);
+    for (const module of model.modules) matrixCell(view, row, username, role, module);
+  }
+  scroll.replaceChildren(table);
+  view.buttons.forEach((button, index) => button.setAttribute('aria-pressed', String(Boolean(index) === byUser)));
+}
+
+export function mountView(container, ctx) {
+  requireManager(ctx.state);
+  if (moduleAccess(ctx.state.username, 'user_role_access') === 'HIDDEN') throw Error('Access denied.');
+  container.innerHTML = '<div class="mg-toolbar"><div class="mg-tabs">' +
+    '<button>Change By Role</button><button>Change By User</button></div></div>' +
+    '<div class="mg-status" role="status">Loading permissions…</div><div class="mg-scroll"></div>';
+  const view = { buttons: container.querySelectorAll('button'), note: container.querySelector('[role=status]'),
+    scroll: container.querySelector('.mg-scroll'), byUser: false };
+  view.buttons.forEach((button, index) => {
+    button.onclick = () => {
+      view.byUser = Boolean(index);
+      if (view.model) paintMatrix(view);
+    };
+  });
+  loadAccess().then(model => {
+    if (!view.scroll.isConnected || ctx.signal.aborted) return;
+    view.model = model;
+    view.note.textContent = 'User overrides take priority over role defaults. Private access stays restricted to admins.';
+    paintMatrix(view);
+  }).catch(error => { view.note.textContent = error.message; });
 }

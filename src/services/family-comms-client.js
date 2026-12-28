@@ -1,4 +1,4 @@
-import { normalizeUsername, validateEndpoint } from '../core/family-auth.js';
+import { normalizeUsername, requireWrite, validateEndpoint } from '../core/family-auth.js';
 
 export const commsEvents = new EventTarget();
 let credentials;
@@ -34,14 +34,15 @@ export function commsUser() {
 
 async function request(action, fields, signal) {
   const login = credentials?.();
-  if (!login?.passcode) throw new Error('sign_in_required');
+  if (!login?.session_token) throw new Error('sign_in_required');
+  if (['comms_send_message', 'comms_call_signal', 'comms_upload_ptt'].includes(action)) requireWrite('comms');
   const username = normalizeUsername(login.username);
   const deadline = AbortSignal.timeout(25000);
   const response = await fetch(validateEndpoint(login.url), {
-    method: 'POST', redirect: 'follow', cache: 'no-store',
+    method: 'POST', redirect: 'follow', cache: 'no-store', referrerPolicy: 'no-referrer',
     signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ ...fields, action, username, passcode: login.passcode })
+    body: JSON.stringify({ ...fields, action, username, session_token: login.session_token })
   });
   if (!response.ok) throw new Error('comms_http_' + response.status);
   const result = await response.json();

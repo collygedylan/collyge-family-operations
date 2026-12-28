@@ -1,6 +1,6 @@
 import { newId } from './uuid.js';
 import { state } from './state.js';
-import { credentials, forgetLogin, rememberLogin, savedLogin, validateEndpoint } from './family-auth.js';
+import { expireLogin, requireWrite, credentials, forgetLogin, rememberLogin, savedLogin, validateEndpoint } from './family-auth.js';
 import { blueprint, hydratePlan, sheetRow } from './seed-blueprint-data.js';
 
 const namespace = 'collyge.data.v1.';
@@ -53,7 +53,7 @@ function storageScope(login) {
 }
 
 function session() {
-  const login = savedLogin();
+  const login = state.preview ? { preview: true } : savedLogin();
   requireValid(login && storageScope(login) === scope, 'sign_in');
   return login;
 }
@@ -72,19 +72,26 @@ async function decode(response) {
 }
 
 async function post(login, action, payload = {}) {
-  const { username, passcode, url } = login;
+  const { username, session_token, url } = login;
   const response = await fetch(url, {
-    method: 'POST',
+    method: 'POST', cache: 'no-store', referrerPolicy: 'no-referrer', credentials: 'omit',
     redirect: 'follow',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action, username, passcode, ...payload }),
+    body: JSON.stringify({ ...payload, action, username, session_token }),
     signal: AbortSignal.timeout(30000)
   });
-  return decode(response);
+  try {
+    return await decode(response);
+  } catch (error) {
+    if (action === 'bootstrap' && ['FORBIDDEN', 'unauthorized', 'http_403'].includes(error.message) &&
+        savedLogin()?.session_token === session_token) expireLogin();
+    throw error;
+  }
 }
 
 async function pull(login) {
   const { username, tables } = await post(login, 'bootstrap');
+  if (username && username !== login.username && savedLogin()?.session_token === login.session_token) expireLogin();
   requireValid(username === login.username && tables, 'invalid_snapshot');
   for (const tab of ['Family_Users', ...Object.keys(columns)]) {
     requireValid(Array.isArray(tables[tab]), 'invalid_snapshot');
@@ -184,7 +191,7 @@ export function restoreDevice() {
   if (!login) return;
   const raw = localStorage.getItem(storageScope(login) + ':snapshot');
   const cached = raw ? JSON.parse(raw) : null;
-  requireValid(cached || login.preview, 'sign_in');
+  requireValid(login.session_token, 'sign_in');
   const lastSync = cached?.lastSync ? new Date(cached.lastSync) : null;
   activate(login, cached?.tables ?? blueprint(), lastSync, false);
 }
@@ -207,6 +214,7 @@ export function signOut() {
 
 function enqueue(tab, records, action) {
   requireValid(!switching, 'busy');
+  if (state.workspace) requireWrite(state.workspace);
   const login = session();
   requireValid(Array.isArray(records), 'invalid_rows');
   const rows = records.map(record => sheetRow(tab, record));
@@ -244,6 +252,7 @@ async function sendJob(login, job) {
 
 async function flush(login, refresh) {
   const batch = pending.slice();
+  if (batch.length && !state.online) await pull(login);
   if (batch.length) persist(scope, state.tables, state.lastSync);
   for (const job of batch) {
     await sendJob(login, job);
@@ -313,6 +322,7 @@ export async function uploadPhotoToDrive({ folderKey, fileName, base64, mimeType
   const tab = Object.hasOwn(photoFolders, folderKey) ? photoFolders[folderKey] : folderKey;
   requireValid(Object.values(photoFolders).includes(tab), 'invalid_folder');
   requireValid(mimeType === 'image/jpeg' && typeof base64 === 'string', 'invalid_photo');
+  if (state.workspace) requireWrite(state.workspace);
   return post(remoteSession(), 'upload_photo', { tab, fileName, base64, mimeType });
 }
 

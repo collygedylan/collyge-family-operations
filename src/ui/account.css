@@ -1,0 +1,48 @@
+html[data-locked] body > :is(main,header,nav,#farm-brain-launch,#watchdog-status) { display:none !important }
+html[data-locked] body { min-height:100dvh; overflow:hidden; background:#0e090b }
+#signin::backdrop {
+  background:radial-gradient(ellipse at 50% -10%,#60131c99,transparent 65%),
+    repeating-linear-gradient(125deg,#ffffff02 0 1px,transparent 1px 44px),#0d090b;
+}
+#signin {
+  color:#f8edef; background:linear-gradient(156deg,#301218,#171014 40%,#120e10);
+  width:min(430px,calc(100% - 28px)); padding:clamp(20px,5vw,34px);
+  border-color:#75323c; border-radius:22px; box-shadow:0 24px 80px #0008;
+}
+#signin .auth-brand { display:flex; gap:12px; align-items:center; font-size:21px; font-weight:800; letter-spacing:-.6px }
+#signin .auth-brand svg { background:#9b1826; font-size:45px; border-radius:14px; padding:8px; stroke-width:2 }
+#signin .auth-brand small { display:block; font-size:10px; text-transform:uppercase; letter-spacing:1.6px; color:#ebb9c0 }
+#signin h2 { font-size:26px; margin:28px 0 5px; letter-spacing:-.7px }
+#signin p { color:#cdbdc2; font-size:14px; line-height:1.45; margin:0 0 20px }
+#signin form { display:grid; gap:16px; border:0; padding:0; background:none }
+#signin label { font-size:13px; color:#ecdde0; display:grid; gap:7px; font-weight:600 }
+#signin :is(input,select) { background:#100d10; border-color:#52303a; min-width:0; width:100%; font-size:16px; padding:12px }
+#signin button { min-height:46px; border-radius:12px; background:#27191e; border:1px solid #59343b }
+#signin .primary { background:#c81e2b; border-color:#dc303c; font-size:15px; color:white }
+#signin #sync-error { color:#ffa5ac; margin:14px 0 0 }
+#signin #sync-error:empty { display:none }
+#workspace[data-readonly]::before { content:'View only'; display:block; margin:6px 0; color:#ffc3c8; font-weight:700 }
+html[data-route=stockroom] .bar #member:not([hidden]) { display:flex }
+@media(max-width:640px) {
+  .bar #member { padding:4px 8px; font-size:11px; line-height:1.15; max-width:79px; white-space:normal }
+  .bar #member svg,.bar #connection { display:none }
+  .bar #version-pill span { font-size:9px; padding:4px }
+  [data-route=stockroom] .bar .stock-brand svg { display:none }
+  [data-route=stockroom] .bar .stock-brand { font-size:15px }
+}
+@media(max-width:390px) {
+  .bar .brand .logo { display:none }
+  .bar .brand span { display:block }
+  .bar #member { max-width:65px; padding:3px }
+  [data-route=stockroom] .bar { padding-inline:7px; gap:3px }
+}
+
+.pf .pf-totals { display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)) }
+.pf .pf-totals article { display:grid; font-size:13px; background:linear-gradient(135deg,#3d151d,#1b1216); border-color:#6a2d37 }
+.pf .pf-totals strong { font-size:clamp(18px,4vw,32px); color:#fff0f0; overflow-wrap:anywhere }
+.bt.pf nav { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.pf .pf-line { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; overflow-wrap:anywhere }
+.pf .pf-line small { display:block; margin-top:6px }
+.pf .pf-line strong { margin-left:auto }
+.pf input,.pf select { width:100%; min-width:0 }
+.pf form label { display:grid; min-width:0; gap:5px }

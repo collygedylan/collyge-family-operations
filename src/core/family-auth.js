@@ -1,19 +1,20 @@
+import { createSheetsAuthClient } from '../services/sheets-auth-client.js';
 import { canAccessBostonTracker, isPrivateFamilyAccount } from './boston-access.js';
 import { state } from './state.js';
 import { DEFAULT_SHEETS_WEBAPP_URL } from './env-config.js';
 
-const storageKey = 'collyge.family.login.v1';
+export const storageKey = 'cfo.session.v2';
 const vaultKey = 'collyge.household.vault.v1';
 export const accounts = Object.freeze([
   'dylan_collyge', 'clarissa_collyge', 'jeff_collyge', 'karen_collyge', 'boston_collyge'
 ].map(username => Object.freeze({
   username,
-  display_name: username[0].toUpperCase() + username.split('_')[0].slice(1) + ' Collyge',
-  role: 'FULL_APP_EQUAL'
+  display_name: username === 'jeff_collyge' ? 'Jef Collyge' : username[0].toUpperCase() + username.split('_')[0].slice(1) + ' Collyge',
+  role: isPrivateFamilyAccount(username) ? 'SUPER_ADMIN' : 'FAMILY_OPS'
 })));
 
 export function normalizeUsername(value) {
-  const name = String(value).trim().toLowerCase();
+  const name = String(value).trim().toLowerCase().replace(/^jef_collyge$/, 'jeff_collyge');
   const canonical = name === 'bpston_collyge' ? 'boston_collyge' : name;
   if (!accounts.some(account => account.username === canonical)) throw new Error('invalid_member');
   return canonical;
@@ -27,41 +28,86 @@ export function validateEndpoint(value) {
   return url;
 }
 
-export function credentials({ username, passcode, url }) {
-  if (typeof passcode !== 'string' || !passcode.trim()) throw new Error('missing_passcode');
-  return { username: normalizeUsername(username), passcode, url: validateEndpoint(url) };
+export const auth = createSheetsAuthClient(expireLogin);
+
+export function accountName(name) {
+  return name === 'jeff_collyge' ? 'jef_collyge' : name;
+}
+
+export function credentials(input) {
+  const username = normalizeUsername(input.user?.username);
+  const account = accounts.find(row => row.username === username);
+  if (input.must_reset_password !== false || input.user.role !== account.role || !input.permissions ||
+      !/^[\w-]{43}$/.test(input.session_token) || !(input.expires_at > Date.now())) throw Error('sign_in');
+  const { session_token, expires_at, permissions } = input;
+  const user = { ...account, username: accountName(username) };
+  return { username, user, session_token, expires_at, permissions, must_reset_password: false, url: DEFAULT_SHEETS_WEBAPP_URL };
 }
 
 export function savedLogin() {
-  const raw = localStorage.getItem(storageKey);
-  if (raw === null) return null;
-  const stored = JSON.parse(raw);
-  if (stored.preview === true) return { preview: true, url: validateEndpoint(stored.url) };
-  return credentials(stored);
+  const raw = globalThis.localStorage?.getItem(storageKey);
+  if (!raw) return null;
+  try {
+    return credentials(JSON.parse(raw));
+  } catch {
+    forgetLogin();
+    return null;
+  }
 }
 
 export function rememberLogin(login) {
-  const record = login.preview ? { preview: true, url: validateEndpoint(login.url) } : credentials(login);
-  if (record.preview || localStorage.getItem(storageKey) !== JSON.stringify(record)) clearVaultPin();
-  localStorage.setItem(storageKey, JSON.stringify(record));
+  if (login.preview) return;
+  const record = credentials(login);
+  const raw = JSON.stringify(record);
+  if (localStorage.getItem(storageKey) !== raw) {
+    clearVaultPin();
+    localStorage.setItem(storageKey, raw);
+  }
+  auth.resume(record);
+  state.permissions = record.permissions;
 }
 
 export function forgetLogin() {
+  auth.logout();
+  state.permissions = null;
   clearVaultPin();
   localStorage.removeItem(storageKey);
+  localStorage.removeItem('collyge.family.login.v1');
+}
+
+export function expireLogin() {
+  forgetLogin();
+  globalThis.dispatchEvent?.(new Event('cfo-sign-out'));
+}
+
+export function moduleKey(id) {
+  if (id === 'household-banking') return 'personal_finance';
+  return id.replaceAll('-', '_');
+}
+
+export function moduleAccess(username, id) {
+  const key = moduleKey(id);
+  if (['personal_finance', 'boston_tracker', 'user_role_access'].includes(key) && !isPrivateFamilyAccount(username)) return 'HIDDEN';
+  if (!username || accountName(username) !== accountName(state.username) || !state.permissions) return 'FULL_EDIT';
+  const value = state.permissions[key];
+  return ['FULL_EDIT', 'VIEW_ONLY'].includes(value) ? value : 'HIDDEN';
+}
+
+export function requireWrite(id) {
+  if (!state.preview && moduleAccess(state.username, id) !== 'FULL_EDIT') throw Error('View only');
 }
 
 export { canAccessBostonTracker };
 
 export function requireBostonUser(viewer) {
-  if (!canAccessBostonTracker(state) || viewer !== state.username || householdLogin()?.username !== viewer) {
+  if (!canAccessBostonTracker(state) || viewer !== state.username || savedLogin()?.username !== viewer || moduleAccess(viewer, 'boston-tracker') === 'HIDDEN') {
     throw Error('Sign in to your authorized family account.');
   }
   return viewer;
 }
 
 export function isHouseholdFinanceAuthorized(username) {
-  return isPrivateFamilyAccount(username);
+  return isPrivateFamilyAccount(username) && moduleAccess(username, 'personal-finance') !== 'HIDDEN';
 }
 
 export function clearVaultPin() {
@@ -97,75 +143,32 @@ export const accessGroups = Object.freeze({
     'view_inventory', 'view_woodshop', 'view_labor', 'view_tax_vault', 'view_ops_equipment', 'view_farm_photos'],
   'Store & Private Vault Locks': ['manage_storefront', 'export_pirate_ship']
 });
-export const familyRoles = Object.freeze({
-  'Founder/Admin': Object.freeze(['dylan_collyge', 'clarissa_collyge']),
-  'Parent Partner': Object.freeze(['jeff_collyge', 'karen_collyge']),
-  'Youth Ops': Object.freeze(['boston_collyge'])
-});
-const accessKey = 'user_role_access_matrix_json';
 const capabilities = new Set(Object.values(accessGroups).flat());
 const privileged = new Set(['approve_farm_photos', 'unlock_any_row']);
 
 export function roleOf(username) {
-  return Object.keys(familyRoles).find(role => familyRoles[role].includes(username));
+  return accounts.find(user => accountName(user.username) === accountName(username))?.role;
 }
 
 export function isManager(username) {
-  return roleOf(username) === 'Founder/Admin';
+  return roleOf(username) === 'SUPER_ADMIN';
 }
 
-function accessRecord(tables) {
-  const settings = tables?.App_Settings;
-  const raw = Array.isArray(settings) ? settings.find(row => row.key === accessKey)?.value : settings?.[accessKey];
-  if (raw == null || raw === '') return {};
-  const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('Invalid family access settings.');
-  return data;
-}
-
-function permission(data, username, capability) {
-  if (!capabilities.has(capability) || !roleOf(username)) return false;
-  const row = data[username];
-  if (row != null && (typeof row !== 'object' || Array.isArray(row))) return false;
-  if (row && Object.hasOwn(row, capability)) return row[capability] === 'Y';
-  return !privileged.has(capability) || isManager(username);
-}
-
-export function canAccess(username, capability, tables = state.tables) {
+export function canAccess(username, capability) {
   if (capability === 'household_banking_vault') return isHouseholdFinanceAuthorized(username);
-  try {
-    return permission(accessRecord(tables), username, capability);
-  } catch {
-    // A damaged or incomplete permission document must never grant access.
-    return false;
+  if (!roleOf(username) || !capabilities.has(capability)) return false;
+  if (privileged.has(capability)) return isManager(username);
+  if (capability.startsWith('view_') || capability === 'manage_storefront') {
+    const module = { view_tax_vault: 'finance', manage_storefront: 'storefront' }[capability] || capability.slice(5);
+    return moduleAccess(username, module) !== 'HIDDEN';
   }
-}
-
-export function accessMatrix(tables = state.tables) {
-  const data = accessRecord(tables);
-  const entries = accounts.map(({ username }) => {
-    const flags = [...capabilities].map(key => [key, permission(data, username, key) ? 'Y' : 'N']);
-    return [username, Object.fromEntries(flags)];
-  });
-  return Object.fromEntries(entries);
+  return !state.workspace || moduleAccess(username, state.workspace) === 'FULL_EDIT';
 }
 
 export function requireManager(actor) {
   if (actor.preview || !isManager(actor.username) || state.username !== actor.username || state.preview) {
     throw Error('Sign in as a founder to manage family settings.');
   }
-}
-
-// Persist one complete group edit in the same local write as a single-user edit.
-export function setAccess(actor, client, mode, subject, capability, value) {
-  requireManager(actor);
-  if (!capabilities.has(capability) || !['Y', 'N'].includes(value)) throw Error('This permission cannot be changed.');
-  const users = mode === 'role' && Object.hasOwn(familyRoles, subject) ? familyRoles[subject] : [];
-  const targets = mode === 'user' && roleOf(subject) ? [subject] : users;
-  if (!targets.length) throw Error('Choose a valid role or family member.');
-  const matrix = accessMatrix(client.getSnapshot());
-  for (const username of targets) matrix[username][capability] = value;
-  client.upsertRow('App_Settings', { key: accessKey, value: JSON.stringify(matrix) });
 }
 
 export function canUnlock(row, username, tables = state.tables) {

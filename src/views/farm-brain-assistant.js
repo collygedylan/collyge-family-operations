@@ -1,5 +1,6 @@
+import { resolveRoute } from '../core/module-registry.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
-import { canAccess, isManager } from '../core/family-auth.js';
+import { moduleAccess, isManager } from '../core/family-auth.js';
 import { askGemini, buildFarmBrainSnapshot, growthLine, patternLine, queryFarmBrain, teachFarmBrain } from '../engine/collyge-farm-brain.js';
 
 const css = `
@@ -47,9 +48,8 @@ function askBox() {
     <div role="status" data-message></div>
     <section class="brain-col" data-reply hidden><h3></h3><ul></ul><div class="brain-flex"></div></section>
     <details data-deep><summary>✨ Deep Gemini Vision / AI</summary>
-      <form data-vision><small>Optional. Sends the question, selected farm facts and your chosen photo to Gemini via the farm service. The family passphrase goes only to that service.</small>
+      <form data-vision><small>Optional. Sends the question, selected farm facts and your chosen photo to Gemini via the farm service.</small>
         <label>Plant photo (optional)<input type="file" name="plant" accept="image/*"></label>
-        <label>Confirm family passphrase<input name="confirmFamily" type="password" autocomplete="off" required></label>
         <button type="submit">✨ Deep Gemini Vision / AI</button></form></details>
     <div class="brain-lines" data-result></div>
   </section>`;
@@ -102,7 +102,8 @@ function answer(root, state, question) {
     item.textContent = text;
     return item;
   }));
-  host.querySelector('.brain-flex').replaceChildren(...result.actions.map(action => {
+  const actions = result.actions.filter(action => resolveRoute(action.href, state.username));
+  host.querySelector('.brain-flex').replaceChildren(...actions.map(action => {
     const link = document.createElement('a');
     link.href = action.href;
     link.textContent = action.label;
@@ -184,14 +185,12 @@ function vision(root, state, submit, signal) {
   form.onsubmit = async event => {
     event.preventDefault();
     const question = questionInput.value.trim();
-    const passcode = form.elements.confirmFamily.value;
-    form.elements.confirmFamily.value = '';
     if (!question || button.disabled || !submit(question)) return;
     button.disabled = true;
     lines(result, ['Checking deep analysis…']);
     try {
       const base64 = await photoData(form.elements.plant.files[0]);
-      const response = await askGemini({ state, question, passcode, base64, signal });
+      const response = await askGemini({ state, question, base64, signal });
       if (questionInput.value === question) lines(result, [response || 'Deep analysis unavailable. Showing the local answer above.']);
     } catch (error) {
       if (!signal.aborted) lines(result, ['Local answer retained · ' + error.message]);
@@ -322,8 +321,8 @@ export function wireBrain(state, actions) {
   document.getElementById('member').before(header);
   actions.append(toolbar);
   updateLauncher = () => {
-    const restricted = /^#(shop|manual|household)/.test(location.hash);
-    const allowed = !session?.username || session.preview || canAccess(session.username, 'view_agronomy');
+    const restricted = /^#(shop|manual|household|personal-finance|boston-tracker)/.test(location.hash);
+    const allowed = session?.username && moduleAccess(session.username, 'farm-brain') !== 'HIDDEN';
     header.hidden = toolbar.hidden = restricted || !allowed;
     if (header.hidden || !getSnapshot()) document.querySelector('.brain-drawer[open]')?.close();
   };

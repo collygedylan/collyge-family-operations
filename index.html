@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-locked>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="./src/ui/launcher.css">
   <link rel="stylesheet" href="./src/ui/stockroom.css">
   <link rel="stylesheet" href="./src/ui/boston.css">
+  <link rel="stylesheet" href="./src/ui/account.css">
   <script type="module" src="./src/ui/app-shell.js"></script>
 </head>
 <body>
@@ -59,7 +60,7 @@
       </a>
       <button id="version-pill" aria-haspopup="dialog" aria-controls="release-sheet" title="Release status"><span></span></button>
       <span id="connection" role="status"><i></i><span>Sheets</span> <b>Offline</b></span>
-      <button id="member" aria-label="Choose family member"><svg><use href="#user"/></svg><span>Sign in</span><svg><use href="#next"/></svg></button>
+      <button id="member" aria-label="Account settings"><svg><use href="#user"/></svg><span>Sign in</span><svg><use href="#next"/></svg></button>
     </div>
     <div id="release-banner" role="status" hidden>
       <strong></strong>
@@ -166,14 +167,12 @@
     <button id="reload-version" class="cfo-btn-secondary">🧹 Force Reload Latest</button>
   </dialog>
   <dialog id="signin" aria-labelledby="signin-title">
-    <form id="credentials" method="dialog">
-      <button type="button" class="dismiss" aria-label="Close"><svg><use href="#close"/></svg></button>
-      <h2 id="signin-title">Sync Google Sheets</h2>
-      <label>Family member<select name="username"></select></label>
-      <label>Family passcode<input required type="password" name="passcode" autocomplete="current-password"></label>
-      <p id="sync-error" role="alert"></p>
-      <button type="submit" class="primary">Sync Sheets</button>
-    </form>
+    <div class="auth-brand"><svg aria-hidden="true"><use href="#sprout"/></svg>
+      <span>Collyge<small>Family Operations</small></span></div>
+    <h2 id="signin-title">Sign in</h2>
+    <p id="auth-intro"></p>
+    <form id="credentials"></form>
+    <p id="sync-error" role="alert"></p>
   </dialog>
   <dialog id="installer" aria-labelledby="install-title">
     <button type="button" class="dismiss" aria-label="Close"><svg><use href="#close"/></svg></button>

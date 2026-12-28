@@ -1,11 +1,15 @@
 import { connectBrain } from '../views/farm-brain-assistant.js';
-import { accounts, canAccess, canAccessBostonTracker, isHouseholdFinanceAuthorized, isManager } from './family-auth.js';
+import { accountName, accounts, moduleAccess, canAccessBostonTracker, isHouseholdFinanceAuthorized, isManager } from './family-auth.js';
 import { point, resolveZone } from './zone-code-registry.js';
 
 const storefront = () => import('../views/storefront-view.js');
 const tracker = Object.freeze({
   id: 'boston-tracker', title: 'Boston Tracker', icon: 'calendar',
   load: () => import('../views/boston-tracker-view.js')
+});
+const personal = Object.freeze({
+  id: 'personal-finance', title: 'Personal Finance', icon: 'banknote',
+  load: () => import('../views/personal-finance-view.js')
 });
 const banking = Object.freeze({
   id: 'household-banking', title: 'Household Banking & Bills', icon: 'shield',
@@ -58,20 +62,19 @@ const manager = Object.freeze({
 });
 
 function allowed(id, username) {
+  if (moduleAccess(username, id) === 'HIDDEN') return false;
+  if (id === personal.id) return isHouseholdFinanceAuthorized(username);
   if (id === tracker.id) return canAccessBostonTracker(username);
   if (id === 'household-banking') return isHouseholdFinanceAuthorized(username);
   if (id === 'table-management') return isManager(username);
   if (!username) return true;
-  if (id === 'comms') return accounts.some(account => account.username === username);
-  if (id === 'profit-mulch') return canAccess(username, 'view_tax_vault');
-  if (id === 'holiday-decor' || id === 'stockroom') return canAccess(username, 'view_inventory');
-  const special = { 'farm-brain': 'view_agronomy', 'materials-bom': 'view_inventory', storefront: 'manage_storefront', finance: 'view_tax_vault', 'smart-field': 'view_agronomy' };
-  return canAccess(username, special[id] ?? 'view_' + id.replaceAll('-', '_'));
+  return accounts.some(account => accountName(account.username) === accountName(username));
 }
 
 export function visibleWorkspaces(username) {
   const visible = workspaces.filter(item => allowed(item.id, username));
   if (allowed(manager.id, username)) visible.push(manager);
+  if (allowed(personal.id, username)) visible.push(personal);
   if (allowed(banking.id, username)) visible.push(banking);
   if (allowed(tracker.id, username)) visible.push(tracker);
   return visible;
@@ -105,7 +108,7 @@ export function launcherModules(username) {
     const title = launchLabels.get(id) ?? route.title;
     entries.set(id, { id, title, icon: icons[id] ?? icon, tab: id === 'stockroom' ? 'ALL' : null });
   }
-  if (entries.has('drive-mode')) entries.set('av', { id: 'av', title: 'Crop & Stand AV', icon: 'basket' });
+  if (allowed('av', username)) entries.set('av', { id: 'av', title: 'Crop & Stand AV', icon: 'basket' });
   if (entries.has('map-zones')) {
     const id = 'map-zones/27.PH-POOL';
     entries.set(id, { id, title: 'Pool Hangout', icon: 'waves' });
@@ -155,6 +158,7 @@ function routeFor(hash) {
   }
   if (id === manager.id) return manager;
   if (id === tracker.id) return tracker;
+  if (id === personal.id) return personal;
   if (id === banking.id) return banking;
   return workspaces.find(item => item.id === id) ?? null;
 }
@@ -162,7 +166,7 @@ function routeFor(hash) {
 export function resolveRoute(hash, username) {
   const route = routeFor(hash);
   if (!route || route.public) return route;
-  if (!allowed(route.id, username)) return null;
+  if (!allowed(route.mode === 'av' ? 'av' : route.id, username)) return null;
   return username ? { ...route, viewer: username } : route;
 }
 
@@ -170,14 +174,14 @@ export async function loadView(route) {
   try {
     const module = await route.load();
     if (typeof module.mountView !== 'function') throw new Error('Missing mountView');
-    if (route.public || route.id === banking.id || route.id === tracker.id) return module.mountView;
+    if (route.public || route.id === banking.id || route.id === tracker.id || route.id === personal.id) return module.mountView;
     const render = typeof document === 'undefined' ? module.mountView : (el, ctx) => {
       connectBrain(ctx.state);
       return module.mountView(el, ctx);
     };
     if (!route.viewer || route.id === manager.id) return render;
     const { mountAuthorized } = await import('../views/user-role-access-panel.js');
-    return (el, ctx) => mountAuthorized(el, ctx, render, actor => allowed(route.id, actor));
+    return (el, ctx) => mountAuthorized(el, ctx, render, actor => allowed(route.mode === 'av' ? 'av' : route.id, actor));
   } catch (error) {
     if (error.code === 'ERR_MODULE_NOT_FOUND' || /failed to fetch dynamically imported module|importing a module script failed|error loading dynamically imported module/i.test(error.message)) {
       return null;

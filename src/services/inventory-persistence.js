@@ -1,6 +1,6 @@
 import { batchUpsert, getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import { state } from '../core/state.js';
-import { canAccess } from '../core/family-auth.js';
+import { moduleAccess, requireWrite } from '../core/family-auth.js';
 import { hydrateInventory, inventorySnapshot, inventoryCommand } from '../core/inventory-store.js';
 
 const preview = 'collyge.stockroom.preview.v1';
@@ -69,10 +69,11 @@ export function inventoryAdapter(signal, refresh) {
   const owner = state.username;
   const read = (background = false) => {
     if (owner !== state.username || (signal.aborted && !background)) throw Error('Session changed. Reopen inventory.');
-    if (owner && !canAccess(owner, 'view_inventory')) throw Error('Inventory access changed.');
+    if (owner && moduleAccess(owner, 'stockroom') === 'HIDDEN') throw Error('Inventory access changed.');
     return owner ? sheetsInventory(getSnapshot()) : localInventory();
   };
   const dispatch = (action, input, background = false) => {
+    if (owner) requireWrite('stockroom');
     const snapshot = read(background);
     const { data, result, events } = inventoryCommand(snapshot, action, input);
     if (owner) {

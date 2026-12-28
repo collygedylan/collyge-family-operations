@@ -254,7 +254,7 @@ async function consult(ui) {
     const question = ['Compare this canopy screen with the photo. Explain uncertainty and what to verify.',
       ui.row.name, ui.row.cropGroup, scoreLine(ui.scores), 'Westville forecast GDD ' + ui.scores.gdd,
       'Observed pH ' + (ui.scout.elements.soilPhObserved.value || 'unknown')].join(' ');
-    const answer = await askGemini({ ...ui.ctx, passcode: login.passcode, question, base64: analysis.jpeg });
+    const answer = await askGemini({ ...ui.ctx, question, base64: analysis.jpeg });
     if (analysis === ui.analysis) ui.answer.textContent = answer || 'Gemini unavailable. Local scores retained.';
   } catch (error) {
     if (analysis === ui.analysis) ui.answer.textContent = error.message;

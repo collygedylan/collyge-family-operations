@@ -41,7 +41,7 @@ export function form(action, content, submit = 'Save') {
 }
 
 export function file(label = 'PDF or image', camera = false) {
-  const accept = camera ? 'accept="image/*" capture="environment"' : 'accept="application/pdf,image/png,image/jpeg,image/gif,image/webp"';
+  const accept = camera ? 'accept="image/jpeg,image/png" capture="environment"' : 'accept="application/pdf,image/png,image/jpeg"';
   return field(label, 'file', '', 'file', accept);
 }
 

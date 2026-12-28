@@ -1,11 +1,5 @@
 import assert from 'node:assert/strict';
 
-async function identity(username) {
-  const { signIn } = await import('./src/core/cfo-data-client.js');
-  await signIn({ username, passcode: crypto.randomUUID() });
-  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-}
-
 async function checkLauncher(authorized) {
   const { getSnapshot } = await import('./src/core/cfo-data-client.js');
   const track = document.querySelector('#home-modules');
@@ -14,7 +8,7 @@ async function checkLauncher(authorized) {
   for (const region of ['#workspaces', '#menu-links']) {
     if (Boolean(document.querySelector(region + ' ' + href)) !== authorized) throw Error('Private link visibility ' + region);
   }
-  const expected = authorized ? '6,6,6,6,3' : '6,6,6,6';
+  const expected = authorized ? '6,6,6,6,4' : '6,6,6,6';
   if ([...track.children].map(page => page.childElementCount).join() !== expected) throw Error('Unexpected grid');
   if (pages.childElementCount !== track.childElementCount) throw Error('Pager mismatch');
   const marker = 'Fixture only contact';
@@ -31,9 +25,10 @@ async function checkLauncher(authorized) {
   throw Error('Last page not reachable.');
 }
 
-async function unlock(secret) {
-  const form = document.querySelector('[data-form=unlock]');
-  if (form.elements.setup) {
+async function importSetup() {
+  if (!document.querySelector('.bt-calendar') || document.querySelector('[data-form=unlock]')) throw Error('Browser-only gate');
+  const form = document.querySelector('[data-form=setup]');
+  if (!sessionStorage.getItem('mock:boston_contacts_config')) {
     const contacts = ['FATHER', 'CHILD', 'MOTHER', 'STEPMOTHER'].map((role, i) => ({
       role, name: 'Fixture only contact ' + i, numbers: ['212555010' + i]
     }));
@@ -42,15 +37,10 @@ async function unlock(secret) {
     const transfer = new DataTransfer();
     transfer.items.add(new File([JSON.stringify(seed)], 'tracker.json', { type: 'application/json' }));
     form.elements.setup.files = transfer.files;
-    form.elements.again.value = secret;
+    form.requestSubmit();
+    for (let n = 0; n < 120 && form.isConnected; n++) await new Promise(resolve => setTimeout(resolve, 20));
+    if (form.isConnected) throw Error('Setup import failed.');
   }
-  form.elements.secret.value = secret;
-  form.requestSubmit();
-  for (let i = 0; i < 200; i++) {
-    if (document.querySelector('.bt-calendar')) return;
-    await new Promise(resolve => setTimeout(resolve, 20));
-  }
-  throw Error('Private unlock failed ' + form.querySelector('[role=alert]').textContent);
 }
 
 async function recordDay() {
@@ -70,7 +60,7 @@ async function checkImport() {
   root.querySelector('[data-act=import]').click();
   const form = root.querySelector('[data-form=preview]');
   form.elements.line.value = 'CHILD';
-  // Each device exercises a distinct minute in the same encrypted browser profile.
+  // Each device exercises a distinct minute in the same private dataset.
   const times = { phone: '11:01', tablet: '11:02', laptop: '11:03' };
   const time = times[document.documentElement.dataset.device];
   form.elements.table.value = 'Date,Time,Number,Direction,Type,Minutes\n12/01/2026,' + time + ',2125550102,Incoming,Call,0';
@@ -126,8 +116,8 @@ function visit(index) {
   return true;
 }
 
-export async function checkTracker(run, openRoute, secret) {
-  await run(unlock, secret);
+export async function checkTracker(run, openRoute) {
+  await run(importSetup);
   await run(recordDay);
   for (const i of [1, 2, 3, 4, 0]) {
     assert(await run(visit, i));
@@ -136,14 +126,9 @@ export async function checkTracker(run, openRoute, secret) {
   }
   await run(openRoute, 'home');
   await run(checkLauncher, true);
-  await run(identity, 'clarissa_collyge');
-  await run(checkLauncher, true);
   await run(openRoute, 'boston-tracker');
-  await run(unlock, secret);
   assert(await run(visit, 1));
-  await run(identity, 'jeff_collyge');
-  assert(await run(() => !document.querySelector('.bt') && location.hash === '#home'));
-  await run(identity, 'dylan_collyge');
+  await run(openRoute, 'home');
 }
 
 export async function denyTracker(run, openRoute) {

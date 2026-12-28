@@ -1,168 +1,96 @@
-import { requireBostonUser } from './family-auth.js';
+import { auth, requireBostonUser, requireWrite } from './family-auth.js';
 import { command, initialize } from './boston-commands.js';
 import { reconcile } from './boston-events.js';
 import { preview } from './boston-verizon.js';
+import { privateVaultSync, readVaultTables, uploadEvidence, retrieveEvidence } from '../services/private-vault-sync.js';
 
-function open() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open('cfo-private-tracker', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('vault');
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve(request.result);
-  });
+const tabs = {
+  contacts: 'boston_contacts_config', days: 'boston_time_logs', messages: 'boston_comm_logs',
+  expenses: 'boston_expenses', incidents: 'boston_care_and_incidents', orders: 'boston_court_orders'
+};
+
+function changedRows(previous, next, key) {
+  const old = new Map(previous[key].map(row => [row.id, JSON.stringify(row)]));
+  const changes = [];
+  for (const row of next[key]) {
+    if (old.get(row.id) === JSON.stringify(row)) continue;
+    if (key === 'days' && !old.has(row.id)) row.id = 'day_' + row.log_date;
+    if (key === 'messages' && !old.has(row.id) && row.source === 'VERIZON_IMPORT') {
+      row.id = 'vz_' + row.dedupe_key.replace(/[^a-zA-Z0-9_-]/g, '_');
+    }
+    changes.push(row);
+  }
+  return changes;
 }
 
-async function transact(check, packet) {
-  check();
-  const db = await open();
-  try {
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction('vault', packet ? 'readwrite' : 'readonly');
-      const store = tx.objectStore('vault');
-      const read = store.get('case');
-      tx.onabort = () => reject(tx.error ?? Error('Changed in another tab. Reopen the tracker.'));
-      tx.oncomplete = () => resolve(packet ?? read.result);
-      if (packet) read.onsuccess = () => write(check, read.result, packet, store, tx);
-    });
-  } finally {
-    db.close();
+async function publish(vault, previous, next, check) {
+  for (const [key, tab] of Object.entries(tabs)) {
+    const changes = changedRows(previous, next, key);
+    for (let i = 0; i < changes.length; i += 200) {
+      check();
+      const batch = changes.slice(i, i + 200);
+      const receipt = await vault.write(tab, batch);
+      if (receipt.written !== batch.length) throw Error('Incomplete save. Refresh before trying again.');
+    }
   }
 }
 
-function write(check, previous, packet, store, tx) {
-  if ((previous?.revision ?? 0) + 1 !== packet.revision) return tx.abort();
-  check();
-  store.put(packet, 'case');
-}
-
-const encode = value => new TextEncoder().encode(value);
-const random = length => crypto.getRandomValues(new Uint8Array(length));
-
-async function derive(secret, salt) {
-  if (!crypto.subtle) throw Error('Use HTTPS or localhost for encrypted storage.');
-  if (secret.length < 12) throw Error('Use at least 12 characters.');
-  const material = await crypto.subtle.importKey('raw', encode(secret), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt },
-    material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-}
-
-async function seal(data, key, salt, revision) {
-  const iv = random(12);
-  const body = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encode(JSON.stringify(data)));
-  return { salt, iv, body, revision };
-}
-
-async function unseal(packet, key) {
-  try {
-    const bytes = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: packet.iv }, key, packet.body);
-    return JSON.parse(new TextDecoder().decode(bytes));
-  } catch (error) {
-    throw Error('Could not unlock. Check the passphrase and backup.', { cause: error });
-  }
-}
-
-function archive({ salt, iv, body }) {
-  return new Blob([salt, iv, body], { type: 'application/octet-stream' });
-}
-
-async function restore(file) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  return { salt: bytes.slice(0, 16), iv: bytes.slice(16, 28), body: bytes.slice(28) };
-}
-
-function attachment(file) {
-  if (!file?.size) return null;
-  if (!/^(application\/pdf|image\/(jpeg|png|webp|gif))$/.test(file.type)) throw Error('Use a PDF, JPG, PNG, GIF or WebP.');
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
-
-async function unlock(previous, form, actor) {
+async function importSetup(data, form, actor) {
+  if (data.contacts.length || data.messages.length || data.incidents.length) throw Error('Setup records already exist.');
   const file = form.get('setup');
-  const restored = !previous && file?.name.endsWith('.cfo') ? await restore(file) : null;
-  const source = previous ?? restored;
-  const salt = source?.salt ?? random(16);
-  const secret = form.get('secret');
-  if (!source && secret !== form.get('again')) throw Error('Passphrases do not match.');
-  const key = await derive(secret, salt);
-  if (source) return { key, salt, data: await unseal(source, key) };
-  if (!file?.size) throw Error('Choose the private setup file.');
-  const seed = JSON.parse(await file.text());
-  return { key, salt, data: initialize(seed, actor, new Date().toISOString()) };
+  if (!file?.size) throw Error('Choose a setup file.');
+  const { contacts, messages, incidents } = initialize(JSON.parse(await file.text()), actor, new Date().toISOString());
+  return { ...data, contacts, messages, incidents };
 }
 
-export function localMirror() {
-  return location.protocol === 'http:' && location.hostname === '127.0.0.1'
-    && document.querySelector('meta[name=inventory-api]') && new URLSearchParams(location.search).has('boston-local');
+async function prepare(vault, data, action, form, rows, actor) {
+  if (action === 'setup') return importSetup(data, form, actor);
+  const input = form.get('file');
+  const ctx = { actor, now: new Date().toISOString(), rows, file: input?.size ? 'pending' : null, name: input?.name || null };
+  const draft = command(data, action, form, ctx);
+  if (!ctx.file) return draft;
+  const file = await uploadEvidence(vault, 'boston_tracker', input);
+  return command(data, action, form, { ...ctx, file });
 }
 
-async function mirror(actor, packet, signal) {
-  if (!localMirror()) return '';
-  try {
-    const response = await fetch('/api/boston/backup', {
-      method: 'POST', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
-      headers: { 'X-Tracker-Actor': actor }, body: archive(packet)
-    });
-    if (!response.ok) throw Error('HTTP ' + response.status);
-    return 'Encrypted local backup saved.';
-  } catch (error) {
-    return 'Saved in browser. Local backup failed (' + error.message + '). Download an encrypted backup.';
-  }
-}
-
-export async function trackerStore(viewer, signal) {
+export async function trackerStore(viewer, signal, vault = privateVaultSync(auth)) {
   const check = () => {
     signal.throwIfAborted();
     return requireBostonUser(viewer);
   };
-  let packet = await transact(check);
-  let session;
-  let notice;
-  async function commit(data, key, salt) {
-    const next = await seal(data, key, salt, (packet?.revision ?? 0) + 1);
-    packet = await transact(check, next);
+  check();
+  let snapshot = await readVaultTables(vault, tabs, signal);
+  const read = () => {
     check();
-    session = { key, salt, data };
-    notice = await mirror(check(), packet, signal);
-  }
-  signal.addEventListener('abort', () => { session = null; }, { once: true });
+    const { data } = snapshot;
+    return { ...data, messages: reconcile(data.messages, data.orders, Date.now()) };
+  };
   return {
-    existing: Boolean(packet),
-    notice: () => notice,
-    async unlock(form) {
-      const result = await unlock(packet, form, check());
+    read,
+    notice: () => snapshot.offline ? 'Offline copy · Connect and refresh to save.' : 'Private cloud',
+    async refresh() {
       check();
-      if (!packet) await commit(result.data, result.key, result.salt);
-      else session = result;
+      snapshot = await readVaultTables(vault, tabs, signal);
     },
-    read() {
+    evidence(id) {
       check();
-      const { data } = session;
-      return { ...data, messages: reconcile(data.messages, data.orders, Date.now()) };
+      return retrieveEvidence(vault, 'boston_tracker', id);
     },
     async preview(form) {
-      check();
       const file = form.get('bill');
       const text = file?.size ? await file.text() : form.get('table');
       if (!text.trim()) throw Error('Select a statement or paste its text.');
-      const { contacts, messages } = session.data;
+      const { contacts, messages } = read();
       return preview(text, form.get('line'), contacts, messages, check());
     },
     async save(action, form, rows) {
+      requireWrite('boston-tracker');
+      if (snapshot.offline) throw Error('Refresh online to save.');
+      const previous = read();
+      const next = await prepare(vault, previous, action, form, rows, check());
+      await publish(vault, previous, next, check);
       check();
-      const { data, key, salt } = session;
-      const input = form.get('file');
-      const file = await attachment(input);
-      const ctx = { actor: check(), now: new Date().toISOString(), rows, file, name: input?.name || null };
-      await commit(command(data, action, form, ctx), key, salt);
-    },
-    backup() {
-      check();
-      return archive(packet);
+      snapshot = { data: next, offline: false };
     }
   };
 }

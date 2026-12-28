@@ -1,13 +1,11 @@
-import { DEFAULT_SHEETS_WEBAPP_URL } from '../core/env-config.js';
-import { accounts, savedLogin } from '../core/family-auth.js';
-import { signIn, signOut, workOffline } from '../core/cfo-data-client.js';
+import { accounts, accountName, auth, rememberLogin, expireLogin } from '../core/family-auth.js';
+import { renderCustomDropdown } from './cfo-custom-controls.js';
 
 export function syncMessage(code) {
   const messages = {
-    unauthorized: 'Check the family passcode and try again.',
+    unauthorized: 'Sign in again.',
     try_later: 'Too many attempts. Wait a minute and try again.',
     invalid_endpoint: 'Use the full Google Apps Script URL ending in /exec.',
-    missing_passcode: 'Enter your family passcode.',
     sign_in: 'Sign in again on this device.',
     http_403: 'Google denied access. Check the script deployment and owner approval.',
     not_initialized: 'The owner needs to run the Sheets setup first.',
@@ -16,81 +14,121 @@ export function syncMessage(code) {
   return messages[code] || 'Could not sync. Check your connection, device storage and Sheets access.';
 }
 
-function addControls(form) {
-  form.querySelector('label').firstChild.textContent = 'Username';
-  for (const account of accounts) {
-    form.elements.username.add(new Option(account.username, account.username));
+const passkeys = () => Boolean(window.PublicKeyCredential && navigator.credentials);
+const enable = '<button type="button" data-enable>Enable Face ID / Touch ID Passkey on This Device</button>';
+const password = '<label>New password<input name="next" autocomplete="new-password" minlength="12" required type="password"></label>' +
+  '<label>Confirm password<input name="confirm" autocomplete="new-password" required type="password"></label>';
+
+function fields(mode) {
+  if (mode === 'login') {
+    const options = accounts.map(user => '<option>' + accountName(user.username) + '</option>').join('');
+    const biometric = '<button type="button" data-biometric>Sign in with Face ID / Biometric Passkey</button>';
+    return ['Sign in', 'Choose your family account to continue.',
+      '<label>Username<select name="username" autocomplete="username">' + options + '</select></label>' +
+      '<label>Password<input name="password" type="password" required autocomplete="current-password"></label>' +
+      '<button class="primary">Sign in</button>' + (passkeys() ? biometric : '')];
   }
-  const drawer = document.createElement('details');
-  drawer.innerHTML = `
-    <summary>Settings</summary>
-    <label>Apps Script URL
-      <input name="endpoint" type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
-    </label>
-    <p>Use your family’s deployment only. Sign in to save this URL on this device.</p>
-    <button type="button" data-forget>Forget login</button>`;
-  drawer.style.marginTop = '16px';
-  drawer.querySelector('summary').style.cursor = 'pointer';
-  const notice = document.createElement('p');
-  notice.textContent = 'This device saves your login locally. Use preview on a shared device.';
-  const preview = document.createElement('button');
-  preview.type = 'button';
-  preview.textContent = 'Work Offline Preview';
-  preview.style.cssText = 'width:100%;min-height:44px;margin-top:12px';
-  form.querySelector('[role=alert]').before(drawer, notice);
-  form.append(preview);
-  form.elements.passcode.autocomplete = 'off';
-  form.elements.endpoint.oninput = () => { form.elements.passcode.value = ''; };
-  return { drawer, preview, forget: drawer.querySelector('[data-forget]') };
+  if (mode === 'enroll') return ['Password saved', 'Use a passkey for faster sign-in on this device.',
+    enable + '<button type="button" data-skip>Skip for Now</button>'];
+  const reset = mode === 'reset';
+  const activation = reset && auth.session().user.role === 'SUPER_ADMIN';
+  const code = '<label>Admin activation code<input name="activation" required autocomplete="one-time-code"></label>';
+  const tip = activation ? ' Get your one-time activation code from the owner’s private admin sheet.' : '';
+  return [reset ? 'Choose your password' : 'Passkey & Password', 'Use at least 12 characters.' + tip,
+    (activation ? code : '') + password + '<button class="primary">Save password</button>' +
+    (reset ? '<button type="button" data-back>Back to sign in</button>' :
+      (passkeys() ? enable : '') + '<button type="button" data-close>Done</button>')];
 }
 
-function setBusy(form, busy) {
-  for (const field of form.elements) field.disabled = busy;
-  form.querySelector('[type=submit]').textContent = busy ? 'Connecting…' : 'Sign in & sync';
+function show(view, mode) {
+  view.mode = mode;
+  const [title, intro, controls] = fields(mode);
+  view.form.innerHTML = controls;
+  view.dialog.querySelector('h2').textContent = title;
+  view.dialog.querySelector('#auth-intro').textContent = intro;
+  view.notice.textContent = '';
+  if (!view.dialog.open) view.dialog.showModal();
+  view.form.querySelector('input,select,button').focus();
 }
 
-export function createLoginModal(dialog, onChange) {
+function finish(view) {
+  rememberLogin(auth.session());
+  view.dialog.close();
+  view.form.replaceChildren();
+  view.enter();
+}
+
+async function submit(view, biometric) {
+  const values = view.form.elements;
+  if (view.mode === 'login') {
+    const username = values.username.value;
+    const secret = values.password.value;
+    values.password.value = '';
+    const session = biometric ? await auth.loginPasskey(username) : await auth.login(username, secret);
+    if (session.must_reset_password) return show(view, 'reset');
+    return finish(view);
+  }
+  if (values.next.value !== values.confirm.value) throw Error('mismatch');
+  await auth.changePassword(values.next.value, values.activation?.value);
+  if (passkeys()) return show(view, 'enroll');
+  finish(view);
+}
+
+async function action(view, button) {
+  if (button?.hasAttribute('data-close')) return view.dialog.close();
+  if (button?.hasAttribute('data-back')) {
+    auth.logout();
+    return show(view, 'login');
+  }
+  if (button?.hasAttribute('data-skip')) return finish(view);
+  if (button?.hasAttribute('data-enable')) {
+    await auth.registerPasskey(navigator.userAgentData?.platform || 'Family device');
+    if (view.mode === 'enroll') return finish(view);
+    view.notice.textContent = 'Passkey enabled for this device.';
+    return;
+  }
+  await submit(view, button?.hasAttribute('data-biometric'));
+}
+
+async function perform(view, button) {
+  if (view.busy) return;
+  view.busy = true;
+  view.form.inert = true;
+  view.notice.textContent = 'Working…';
+  try {
+    await action(view, button);
+  } catch (error) {
+    const messages = {
+      mismatch: 'The passwords do not match.', invalid_password: 'Choose a different password with at least 12 characters.',
+      FORBIDDEN: 'Check your sign-in details or activation code.', offline: 'Connect to the internet to sign in.',
+      try_later: 'Too many attempts. Try again in five minutes.', session_expired: 'Session expired. Sign in again.'
+    };
+    view.notice.textContent = messages[error.message] || 'Could not complete this request. Try again.';
+  } finally {
+    view.form.inert = false;
+    view.busy = false;
+  }
+}
+
+export function createLoginModal(dialog, member, enter) {
   const form = dialog.querySelector('form');
-  const { drawer, preview, forget } = addControls(form);
-  const { username, passcode, endpoint } = form.elements;
-  const error = form.querySelector('[role=alert]');
-  dialog.querySelector('h2').textContent = 'Family sign in';
-  dialog.onclose = () => { passcode.value = ''; };
-  async function perform(command) {
-    setBusy(form, true);
-    error.textContent = '';
-    try {
-      const result = command();
-      passcode.value = '';
-      await result;
-      dialog.close();
-      onChange();
-    } catch (issue) {
-      if (issue.message === 'invalid_endpoint') drawer.open = true;
-      error.textContent = syncMessage(issue.message);
-    } finally {
-      setBusy(form, false);
-    }
-  }
+  const view = { dialog, form, notice: dialog.querySelector('[role=alert]'), enter };
+  dialog.oncancel = event => {
+    if (view.busy || view.mode !== 'settings') event.preventDefault();
+  };
+  dialog.onclose = () => form.replaceChildren();
   form.onsubmit = event => {
     event.preventDefault();
-    perform(() => signIn({ username: username.value, passcode: passcode.value, url: endpoint.value }));
+    perform(view);
   };
-  preview.onclick = () => perform(() => workOffline(endpoint.value));
-  forget.onclick = () => perform(signOut);
+  form.onclick = event => {
+    const button = event.target.closest('button[type=button]');
+    if (button) perform(view, button);
+  };
+  member.onclick = () => renderCustomDropdown(member, [
+    { label: 'Passkey & Password', value: 'settings' }, { label: 'Sign Out', value: 'logout' }
+  ], value => value === 'logout' ? expireLogin() : show(view, 'settings'), null, 'Account menu');
   return () => {
-    setBusy(form, false);
-    drawer.open = false;
-    error.textContent = '';
-    let login;
-    try {
-      login = savedLogin();
-    } catch (issue) {
-      error.textContent = syncMessage(issue.message);
-    }
-    forget.hidden = !login;
-    username.value = login?.username ?? accounts[0].username;
-    endpoint.value = login?.url ?? DEFAULT_SHEETS_WEBAPP_URL;
-    dialog.showModal();
+    if (!dialog.open) show(view, 'login');
   };
 }

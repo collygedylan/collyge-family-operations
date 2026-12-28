@@ -12,7 +12,7 @@ import { checkHome, signedInHome } from './home-browser-checks.mjs';
 import { checkOverview, signedInOrder } from './launcher-browser-checks.mjs';
 import { checkTracker, denyTracker } from './boston-browser-checks.mjs';
 
-const trackerSecret = crypto.randomUUID();
+import { mockAccounts, loginScreen, switchAccount, verifyAdmin, verifyFamily, verifyReadOnly } from './auth-browser-checks.mjs';
 const started = performance.now();
 const root = path.resolve(import.meta.dirname, '..');
 const base = '/collyge-family-operations/';
@@ -104,25 +104,8 @@ async function run(fn, ...args) {
 async function fixture() {
   const client = await import('./src/core/cfo-data-client.js');
   const registry = await import('./src/core/module-registry.js');
-  const nativeFetch = window.fetch.bind(window);
   const user = 'dylan_collyge';
-  let tables;
-  window.fetch = async (input, options) => {
-    const url = new URL(input.url || input, location.href);
-    if (url.hostname === 'api.open-meteo.com') return Response.json({ current: { temperature_2m: 75 }, daily: {} });
-    if (!url.pathname.endsWith('/exec')) return nativeFetch(input, options);
-    const { action, username } = JSON.parse(options?.body ?? '{}');
-    if (action === 'watchdog_health') {
-      return Response.json({ ok: true, backendFingerprint: 'CFO-GAS-COMMS-V6', sheetsOk: true, driveOk: true });
-    }
-    if (action === 'comms_poll') {
-      return Response.json({ ok: true, serverTime: new Date().toISOString(), onlineUsers: [username], incomingSignals: [], messages: [] });
-    }
-    return Response.json({ ok: true, username, tables, written: 1 });
-  };
-  await client.workOffline();
-  tables = structuredClone(client.getSnapshot());
-  await client.signIn({ username: user, passcode: crypto.randomUUID() });
+  const tables = client.getSnapshot();
   const ids = registry.visibleWorkspaces(user).map(route => route.id);
   if (!registry.workspaces.every(route => ids.includes(route.id))) throw Error('Missing registered workspace');
   return [...new Set([...ids, 'table-management', 'household-banking', 'docks', 'av', 'manual/' + tables.Woodshop_SKUs[0].id, 'shop'])];
@@ -188,7 +171,7 @@ async function verify(device, route) {
 async function exercise(device, hash) {
   if (hash === 'home') await signedInOrder(run);
   if (hash === 'stockroom') await run(checkOverview);
-  if (hash === 'boston-tracker') await checkTracker(run, openRoute, trackerSecret);
+  if (hash === 'boston-tracker') await checkTracker(run, openRoute);
   if (hash === 'comms') {
     for (const tab of ['ptt', 'chat', 'calls']) {
       const visible = await run(id => {
@@ -210,19 +193,7 @@ async function exercise(device, hash) {
   }
 }
 
-async function deny(username) {
-  const { signIn } = await import('./src/core/cfo-data-client.js');
-  const { resolveRoute } = await import('./src/core/module-registry.js');
-  const { state } = await import('./src/core/state.js');
-  await signIn({ username, passcode: crypto.randomUUID() });
-  if (state.username !== username || resolveRoute('#household-banking', username)) throw Error('Invalid banking access');
-}
-
 async function checkStockroom(device) {
-  await run(async () => {
-    const client = await import('./src/core/cfo-data-client.js');
-    client.workOffline();
-  });
   await run(openRoute, 'stockroom');
   await run(studioChecks, device);
   await run(catalogChecks, device);
@@ -242,9 +213,12 @@ async function checkStockroom(device) {
 
 async function openDevice(device, host) {
   const url = 'http://' + host + ':' + server.address().port + base + '?device=' + device;
+  await send('Storage.clearDataForOrigin', { origin: new URL(url).origin, storageTypes: 'all' });
   await send('Page.navigate', { url });
   for (let n = 0; n < 100; n++) {
-    if (await run(target => location.href.startsWith(target) && !!document.querySelector('#watchdog-status'), url)) return;
+    if (await run(target => location.href.startsWith(target) && !!document.querySelector('#signin[open] select'), url)) {
+      return run(loginScreen, 'karen_collyge', false, false);
+    }
     await wait(50);
   }
   throw Error('Device failed to load ' + host);
@@ -263,6 +237,7 @@ async function audit(device, width, height) {
   await checkStockroom(device);
   await checkHome(device, send, run);
   await run(() => new Promise(resolve => requestAnimationFrame(() => resolve(true))));
+  await switchAccount(run, 'dylan_collyge', true);
   const routes = await run(fixture);
   let maxCard;
   for (const hash of ['home', ...routes]) {
@@ -272,8 +247,20 @@ async function audit(device, width, height) {
     if (height) maxCard = height;
     await exercise(device, hash);
   }
-  for (const user of ['jeff_collyge', 'karen_collyge', 'boston_collyge']) {
-    await run(deny, user);
+  await run(openRoute, 'home');
+  await verifyAdmin(run, openRoute);
+  await run(openRoute, 'home');
+  await switchAccount(run, 'clarissa_collyge', false, true);
+  await verifyAdmin(run, openRoute, true);
+  await run(openRoute, 'boston-tracker');
+  assert(await run(() => document.querySelector('.bt-calendar [aria-current=date]').innerText.includes('No Mom Call')));
+  await run(openRoute, 'home');
+  for (const user of ['jef_collyge', 'karen_collyge', 'boston_collyge']) {
+    await switchAccount(run, user);
+    await run(verifyFamily);
+    if (user === 'jef_collyge') await verifyReadOnly(run, openRoute);
+    await run(openRoute, 'personal-finance', true);
+    await run(openRoute, 'table-management', true);
     await denyTracker(run, openRoute);
     await run(openRoute, 'household-banking', true);
     await verify(device, 'home');
@@ -379,6 +366,7 @@ async function cleanup() {
 try {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   await connect();
+  await mockAccounts(send);
   await audit('phone', 390, 844);
   await audit('tablet', 820, 1180);
   await audit('laptop', 1280, 800);

@@ -1,3 +1,4 @@
+import { loginScreen } from './auth-browser-checks.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -8,6 +9,11 @@ import { captureFlow, verifyCapture } from './intake-browser-checks.mjs';
 
 async function load(send, run, url, mode = 'manual') {
   await send('Page.navigate', { url });
+  for (let n = 0; n < 100; n++) {
+    if (await run(target => location.origin === target && !!document.querySelector('#signin[open] select'), new URL(url).origin)) break;
+    await wait(30);
+  }
+  await run(loginScreen, 'karen_collyge', false, false);
   for (let n = 0; n < 150; n++) {
     const mounted = await run((origin, expected) => location.origin === origin &&
       document.querySelector('meta[name=inventory-api]')?.content === expected &&

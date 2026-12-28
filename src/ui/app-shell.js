@@ -1,13 +1,13 @@
+import { watchAccess } from './workspace-access.js';
 import { initRuntimeWatchdog, reportIncident } from '../core/runtime-watchdog.js';
 import { APP_NAME } from '../core/env-config.js';
 import { setOffline, state } from '../core/state.js';
-import { accounts, getVaultPin, householdLogin, isHouseholdFinanceAuthorized } from '../core/family-auth.js';
-import { schedule } from '../engine/planting-schedule-engine.js';
+import { accounts, getVaultPin, savedLogin, storageKey, isHouseholdFinanceAuthorized, moduleAccess, expireLogin } from '../core/family-auth.js';
 import { plantTotals } from '../core/zone-code-registry.js';
 import { serviceLogs } from '../views/ops-equipment-view.js';
 import { operationalSummary, runSync } from './sync-progress-modal.js';
-import { syncCard, updateTiles, wireCustomControls, renderCustomDropdown } from './cfo-custom-controls.js';
-import { getSnapshot, restoreDevice, resumeQueue, subscribe, syncNow } from '../core/cfo-data-client.js';
+import { syncCard, updateTiles, wireCustomControls } from './cfo-custom-controls.js';
+import { getSnapshot, restoreDevice, subscribe, syncNow } from '../core/cfo-data-client.js';
 import { createLoginModal, syncMessage } from './login-modal.js';
 import { loadView, resolveRoute } from '../core/module-registry.js';
 import { openKeypad } from './fast-keypad.js';
@@ -25,7 +25,6 @@ const panel = byId('workspace');
 const back = byId('global-header-inline-back');
 const member = byId('member');
 const badge = byId('connection');
-const previewPlan = document.createElement('details');
 const release = createVersionCheck(() => state.cameraCaptureInFlight, renderRelease);
 const markRoute = wireNavigation();
 const watchdog = initRuntimeWatchdog(state, () => release.refresh());
@@ -33,9 +32,10 @@ let updateComms;
 const vault = document.createElement('a');
 let active;
 
+let showLogin;
+
 function activeUser() {
-  if (!isHouseholdFinanceAuthorized(state.username)) return state.username;
-  return householdLogin()?.username === state.username ? state.username : null;
+  return state.username && savedLogin()?.username === state.username ? state.username : null;
 }
 
 function renderRelease({ live, message, busy, capturing, update }) {
@@ -80,9 +80,10 @@ function wireRelease() {
   };
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) release.refresh();
+    else if (state.username && !activeUser()) expireLogin();
     else {
       release.check();
-      refreshFamilyViews(shellRoute());
+      if (!shellRoute()?.public) refreshFamilyViews(null);
     }
   });
   release.check();
@@ -95,54 +96,10 @@ function showSyncNote(note) {
 
 function connectionNote() {
   if (state.syncing) return 'Syncing Sheets…';
-  if (state.preview) return 'Offline preview · Edits stay on this device';
   if (state.pending) return state.pending + ' edits pending · Run sync to retry';
   if (state.syncError) return syncMessage(state.syncError);
   const time = state.lastSync?.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return time ? 'Last sync · ' + time : 'Sign in to sync Google Sheets';
-}
-
-function planSection(title, rows, describe) {
-  const section = document.createElement('details');
-  const heading = document.createElement('summary');
-  heading.textContent = title + ' (' + rows.length + ')';
-  heading.style.cssText = 'padding:10px 0;cursor:pointer;font-weight:600';
-  section.append(heading);
-  const list = document.createElement('ul');
-  list.style.cssText = 'padding-left:20px;line-height:1.65;color:var(--text-muted);font-size:14px';
-  for (const row of rows) {
-    const item = document.createElement('li');
-    item.textContent = describe(row);
-    list.append(item);
-  }
-  section.append(list);
-  return section;
-}
-
-function showPlan() {
-  if (!previewPlan.open || !state.preview) return;
-  const tables = getSnapshot();
-  const content = document.createElement('div');
-  content.append(
-    planSection('Areas', tables.Zones, row => row.id + ' · ' + row.description),
-    planSection('Crop blocks', tables.Crop_Blocks, row =>
-      [row.zone_id, row.quantity, row.crop, row.variety].join(' · ')),
-    planSection('Irrigation', tables.Irrigation_Zones, row => row.name + ' · ' + row.schedule),
-    planSection('2027–2031 schedule', schedule(tables), job => [job.year, job.badge, job.title].join(' · ')),
-    planSection('Container and supply targets', tables.Containers_Supplies, row => row.name),
-    planSection('Wood Shop', tables.Woodshop_SKUs, row => row.id + ' · ' + row.name)
-  );
-  previewPlan.replaceChildren(previewPlan.firstElementChild, content);
-}
-
-function wirePreview() {
-  const summary = document.createElement('summary');
-  summary.textContent = 'Explore the Westville blueprint';
-  summary.style.cssText = 'font-weight:650;cursor:pointer;color:#ff9191';
-  previewPlan.style.cssText = 'margin:12px 0;padding:16px;background:var(--bg-carbon);border-radius:14px';
-  previewPlan.append(summary);
-  previewPlan.ontoggle = showPlan;
-  byId('menu-links').before(previewPlan);
 }
 
 function shellRoute() {
@@ -171,9 +128,11 @@ function showOperations() {
 }
 
 function renderSummary() {
+  if (!activeUser() && !shellRoute()?.public) {
+    if (state.username) expireLogin();
+    return;
+  }
   release.refresh();
-  previewPlan.hidden = !state.preview;
-  if (!state.preview) previewPlan.open = false;
   const route = shellRoute();
   markRoute(route, activeUser());
   updateComms(route);
@@ -186,23 +145,18 @@ function renderSummary() {
   badge.setAttribute('aria-label', 'Google Sheets ' + badge.querySelector('b').textContent);
   const account = accounts.find(item => item.username === state.username);
   const fallback = state.preview ? 'Preview' : 'Sign in';
-  member.querySelector('span').textContent = account?.display_name.split(' ')[0] ?? fallback;
-  member.disabled = state.syncing;
+  member.querySelector('span').textContent = account?.display_name ?? fallback;
+  member.setAttribute('aria-label', (account?.display_name ?? fallback) + ' account menu');
 }
 
 function wireSync() {
-  wirePreview();
-  const showLogin = createLoginModal(byId('signin'), renderRoute);
+  showLogin = createLoginModal(byId('signin'), member, () => {
+    if (state.username) return location.reload();
+    restoreDevice();
+    renderRoute();
+    if (shellRoute()) refreshFamilyViews(null);
+  });
   wireCustomControls();
-  member.onclick = () => {
-    if (!state.username) return showLogin();
-    const choices = accounts.map(user => ({ label: user.display_name, value: user.username }));
-    renderCustomDropdown(member, choices, username => {
-      showLogin();
-      byId('credentials').elements.username.value = username;
-      byId('credentials').elements.passcode.focus();
-    }, state.username, 'Switch family member');
-  };
   byId('sync').onclick = () => {
     if (!state.username) return showLogin();
     if (cameraActive(state.cameraCaptureInFlight)) return showSyncNote('Finish camera capture first.');
@@ -222,11 +176,11 @@ function wireSync() {
     const frame = home.querySelector('[data-vision]');
     if (frame) delete frame.dataset.source;
     renderSummary();
-    resumeQueue();
+    if (activeUser() && !shellRoute()?.public) refreshFamilyViews(null);
   });
+  localStorage.removeItem('collyge.family.login.v1');
   try {
     restoreDevice();
-    if (!resolveRoute(location.hash)?.public) resumeQueue();
   } catch (error) {
     state.syncError = error.message;
   }
@@ -258,6 +212,7 @@ async function mountRoute(route, signal) {
     container.replaceChildren();
     const ctx = { route, signal, openKeypad, refreshRelease: () => release.refresh() };
     if (!route.public) {
+      watchAccess(panel, state.username, signal);
       ctx.state = state;
       const heading = document.createElement('h1');
       heading.textContent = route.title;
@@ -277,6 +232,15 @@ function renderRoute() {
   active = new AbortController();
   const username = activeUser();
   const route = shellRoute();
+  const locked = !username && !route?.public;
+  document.documentElement.toggleAttribute('data-locked', locked);
+  if (locked) {
+    panel.replaceChildren();
+    return showLogin();
+  }
+  state.workspace = route?.mode === 'av' ? 'av' : route?.id;
+  const readonly = state.workspace && !route.public && moduleAccess(username, state.workspace) === 'VIEW_ONLY';
+  panel.toggleAttribute('data-readonly', Boolean(readonly));
   if (!route && location.hash && location.hash.split('?', 1)[0] !== '#home') history.replaceState(null, '', '#home');
   markRoute(route, username);
   updateComms(route);
@@ -363,7 +327,7 @@ function wireShell() {
   const actions = home.querySelector('.actions');
   wireBrain(state, actions);
   updateComms = initIncomingCallOverlay(state);
-  vault.href = '#household-banking';
+  vault.href = '#personal-finance';
   vault.innerHTML = '🔐 <span>Vault</span>';
   vault.setAttribute('aria-label', 'Vault');
 }
@@ -386,11 +350,12 @@ function start() {
   wireSync();
   wireRelease();
   window.addEventListener('hashchange', renderRoute);
-  window.addEventListener('storage', () => {
-    if (!isHouseholdFinanceAuthorized(state.username)) return;
-    if (!activeUser() || (shellRoute()?.id === 'household-banking' && !getVaultPin())) renderRoute();
+  window.addEventListener('storage', event => {
+    if (event.key === storageKey || event.key === null) location.reload();
   });
+  window.addEventListener('cfo-sign-out', () => location.reload());
   renderRoute();
+  if (activeUser() && shellRoute() && !shellRoute().public) refreshFamilyViews(null);
   registerWorker();
 }
 

@@ -1,3 +1,4 @@
+import { moduleAccess } from '../core/family-auth.js';
 import { commsEvents } from '../services/family-comms-client.js';
 import { acceptIncomingCall, declineOrHangupCall, toggleMute, toggleVideo } from '../services/webrtc-call-engine.js';
 import { callNotice, family, familyName, initFamilySession, toggleNotifications } from '../services/push-notification-service.js';
@@ -189,7 +190,7 @@ export function initIncomingCallOverlay(state) {
     refresh();
   });
   return route => {
-    hidden = Boolean(route?.public);
+    hidden = Boolean(route?.public) || !state.username || moduleAccess(state.username, 'comms') === 'HIDDEN';
     updateSession(route);
     refresh();
   };

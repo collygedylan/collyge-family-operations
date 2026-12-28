@@ -43,6 +43,7 @@ export function describeHomeTiles() {
   const hints = {
     '#profit-mulch': 'Pricing & mulch',
     '#map-zones/27.PH-POOL': '27.PH-POOL',
+    '#personal-finance': 'Accounts & bills',
     '#boston-tracker': 'Private log',
     '#table-management': 'Manage tables',
     '#woodshop': 'Builds & manuals',

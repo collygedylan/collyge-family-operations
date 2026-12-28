@@ -31,12 +31,36 @@ function accepted(result) {
   });
 }
 
+function decodeId(value) {
+  const raw = atob(value.replaceAll('-', '+').replaceAll('_', '/'));
+  return Uint8Array.from(raw, char => char.charCodeAt(0));
+}
+
+function encodeId(value) {
+  let binary = '';
+  for (const byte of new Uint8Array(value)) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
+
+function publicKeyOptions(register, options) {
+  const parse = register ? 'parseCreationOptionsFromJSON' : 'parseRequestOptionsFromJSON';
+  if (PublicKeyCredential[parse]) return PublicKeyCredential[parse](options);
+  const key = { ...options, challenge: decodeId(options.challenge) };
+  if (register) key.user = { ...options.user, id: decodeId(options.user.id) };
+  const list = register ? 'excludeCredentials' : 'allowCredentials';
+  if (options[list]) key[list] = options[list].map(item => ({ ...item, id: decodeId(item.id) }));
+  return key;
+}
+
 async function credentialFor(register, options) {
-  const publicKey = register ? PublicKeyCredential.parseCreationOptionsFromJSON(options)
-    : PublicKeyCredential.parseRequestOptionsFromJSON(options);
+  const publicKey = publicKeyOptions(register, options);
   const result = register ? await navigator.credentials.create({ publicKey }) : await navigator.credentials.get({ publicKey });
   if (!result) throw failed('passkey_cancelled');
-  return result.toJSON();
+  if (result.toJSON) return result.toJSON();
+  const response = { clientDataJSON: encodeId(result.response.clientDataJSON) };
+  const fields = register ? ['attestationObject'] : ['authenticatorData', 'signature'];
+  for (const field of fields) response[field] = encodeId(result.response[field]);
+  return { type: result.type, id: result.id, rawId: encodeId(result.rawId), response };
 }
 
 async function loginResult(username, password, passkey) {
@@ -54,7 +78,7 @@ async function register(session, request, label) {
   return request('auth_passkey_register_verify', { credential, label });
 }
 
-export function createSheetsAuthClient() {
+export function createSheetsAuthClient(onDenied = () => {}) {
   let current;
   let revision = 0;
 
@@ -78,7 +102,10 @@ export function createSheetsAuthClient() {
       if (session() !== active) throw failed('session_changed', 403);
       return result;
     } catch (error) {
-      if (error.code === 403 && current === active) logout();
+      if (error.code === 403 && current === active && action !== 'auth_change_password') {
+        logout();
+        onDenied();
+      }
       throw error;
     }
   }
@@ -100,8 +127,18 @@ export function createSheetsAuthClient() {
     return current;
   }
 
+  function resume(result) {
+    logout();
+    current = accepted(result);
+  }
+
+  return commands({ session, logout, request, changePassword, resume, signIn });
+}
+
+function commands({ session, logout, request, changePassword, resume, signIn }) {
   return Object.freeze({
     session, logout, request, changePassword,
+    resume,
     registerPasskey: label => register(session, request, label),
     login: (username, password) => signIn(username, password, false),
     loginPasskey: username => signIn(username, undefined, true),

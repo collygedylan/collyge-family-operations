@@ -82,3 +82,42 @@ export function privateVaultSync(auth, cache = sessionStorage) {
     download: (module, id) => attachment('private_vault_get_file', { module, id })
   });
 }
+
+export async function readVaultTables(vault, tabs, signal) {
+  const data = {};
+  let offline = false;
+  const entries = Object.entries(tabs);
+  for (let i = 0; i < entries.length; i += 2) {
+    signal.throwIfAborted();
+    const batch = entries.slice(i, i + 2);
+    const results = await Promise.all(batch.map(([, tab]) => vault.read(tab)));
+    signal.throwIfAborted();
+    for (const [index, result] of results.entries()) {
+      data[batch[index][0]] = result.rows;
+      offline ||= result.offline;
+    }
+  }
+  return { data, offline };
+}
+
+export async function uploadEvidence(vault, module, file) {
+  if (!file?.size) return null;
+  if (!['image/jpeg', 'image/png', 'application/pdf'].includes(file.type)) throw Error('Choose a PDF, JPG or PNG.');
+  if (file.size > 5250000) throw Error('Choose a file under 5 MB.');
+  const base64 = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(',')[1]);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+  const result = await vault.upload(module, file.type, base64);
+  return result.file.id;
+}
+
+export async function retrieveEvidence(vault, module, id) {
+  const { file, base64 } = await vault.download(module, id);
+  if (file.id !== id || file.module !== module || !['application/pdf', 'image/jpeg', 'image/png'].includes(file.mime)) {
+    throw Error('Unsupported attachment.');
+  }
+  return new Blob([Uint8Array.from(atob(base64), char => char.charCodeAt(0))], { type: file.mime });
+}

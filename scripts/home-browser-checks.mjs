@@ -128,8 +128,17 @@ async function verifyReload(send, run, index) {
   for (let i = 0; i < 100; i++) {
     const loaded = await run(target => location.href === target && document.readyState === 'complete' &&
       performance.getEntriesByType('navigation')[0]?.loadEventEnd > 0 && Boolean(document.querySelector('#workspaces a')), url);
-    if (loaded) return run(settled, index);
-    await wait(40);
+    if (!loaded) {
+      await wait(40);
+      continue;
+    }
+    const latency = await run(() => {
+      const { started, finished } = window.cachedBoot ?? {};
+      if (!started || finished || document.querySelector('#signin').open) throw Error('Expected cached session before server reply');
+      return performance.now();
+    });
+    assert(latency <= 1200, 'Cached Home was blocked for ' + latency + 'ms');
+    return run(settled, index);
   }
   throw Error('Home did not reopen');
 }

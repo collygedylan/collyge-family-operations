@@ -1,4 +1,4 @@
-import { accounts, savedLogin } from '../core/family-auth.js';
+import { accounts, moduleAccess, savedLogin } from '../core/family-auth.js';
 import { healthAlerts } from '../engine/gdd-growth-disease-engine.js';
 import { getSnapshot, syncNow } from '../core/cfo-data-client.js';
 import { refreshQue } from '../engine/que-lifecycle-engine.js';
@@ -215,7 +215,7 @@ function setSession(user, preview, isPublic) {
   if (user) {
     configureFamilyComms(savedLogin);
     family.status = 'Connecting…';
-    poller = startCommsPoller();
+    if (moduleAccess(user, 'comms') !== 'HIDDEN') poller = startCommsPoller();
   } else resetFamilyComms();
   changed();
 }

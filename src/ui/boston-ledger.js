@@ -51,7 +51,7 @@ function incident(row) {
     ${audit(row)}${evidence(row, 'incidents')}
     <form data-form="attach"><input type="hidden" name="id" value="${esc(row.id)}">
     <label class="bt-attach">${row.attachment_url ? 'Replace Screenshot' : 'Attach Screenshot'}
-    <input name="file" type="file" accept="image/png,image/jpeg,image/webp" required></label><p role="alert"></p></form></article>`;
+    <input name="file" type="file" accept="image/png,image/jpeg" required></label><p role="alert"></p></form></article>`;
 }
 
 export function incidents(stats) {
