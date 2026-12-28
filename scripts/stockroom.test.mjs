@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { accounts, rememberLogin, savedLogin } from '../src/core/family-auth.js';
-import { restoreDevice, getSnapshot, syncNow, signOut } from '../src/core/cfo-data-client.js';
+import { batchUpsert, restoreDevice, getSnapshot, syncNow, signOut } from '../src/core/cfo-data-client.js';
 import { blueprint } from '../src/core/seed-blueprint-data.js';
 import { inventorySeedRows } from '../src/services/inventory-sync.js';
 import { inventorySnapshot, inventoryCommand, hydrateInventory } from '../src/core/inventory-store.js';
@@ -226,4 +226,57 @@ test('reconcile blank and obsolete stock photos without overwriting edits or pri
     assert.equal(row.storage_location, 'Office');
   }
   assert.equal(upgraded.items[5].stock_photo_url, stored[5].stock_photo_url);
+});
+
+test('one +8 adjustment keeps EasyFlex unique, validates inputs and preserves a filtered card across zero', () => {
+  const before = inventorySnapshot();
+  const spikes = before.items.filter(row => row.model_number === '1984-10');
+  assert.equal(spikes.length, 1);
+  const [item] = spikes;
+  assert.equal(item.unit_label, 'stakes');
+  const id = item.id;
+  const filter = { query: '1984-10', location: 'Wood Shop', stock: 'out', retainedId: id };
+  const adjust = delta => inventoryCommand(before, 'step', { id, delta });
+  for (const invalid of [-8, 0, 1.5, '8', NaN, Infinity, Number.MAX_SAFE_INTEGER]) {
+    assert.throws(() => adjust(invalid), /positive|quantity/);
+  }
+  item.qty_on_hand = 0;
+  const { data } = adjust(8);
+  assert.equal(inventoryChanges(before, data).length, 1);
+  const catalog = catalogFor(data, 'SUPPLIES');
+  const matches = visibleItems(data, catalog, filter);
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].item.qty_on_hand, 8);
+  assert.equal(visibleItems(data, catalog, { ...filter, retainedId: undefined }).length, 0);
+  assert.equal(visibleItems(data, catalog, { ...filter, query: 'mower' }).length, 0);
+});
+
+test('an acknowledged +8 survives stale bootstrap, device restore and row reordering without replay', async t => {
+  const remote = structuredClone(blueprint());
+  remote.App_Settings.push(...inventorySeedRows(remote, {}));
+  const key = legacyDevice(t, remote);
+  const before = sheetsInventory(getSnapshot());
+  const item = before.items.find(row => row.model_number === '1984-10');
+  const { data } = inventoryCommand(before, 'step', { id: item.id, delta: 8 }, '2030-01-01T00:00:00Z');
+  const writes = [];
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    const { action, username, rows } = JSON.parse(options.body);
+    if (action === 'bootstrap') return Response.json({ ok: true, username, tables: remote });
+    assert.equal(action, 'batch_upsert');
+    writes.push(...rows);
+    return Response.json({ ok: true, written: rows.length });
+  });
+  batchUpsert('App_Settings', inventoryChanges(before, data));
+  const spikes = tables => sheetsInventory(tables).items.filter(row => row.model_number === '1984-10');
+  const amounts = tables => spikes(tables).map(row => row.qty_on_hand);
+  assert.deepEqual(amounts(await syncNow()), [item.qty_on_hand + 8]);
+  restoreDevice();
+  assert.deepEqual(amounts(JSON.parse(localStorage.getItem(key)).tables), [item.qty_on_hand + 8]);
+  assert.deepEqual(amounts(await syncNow()), [item.qty_on_hand + 8]);
+  assert.equal(writes.length, 1);
+  const newer = { ...JSON.parse(writes[0].value), qty_on_hand: 99, updated_at: '2030-01-01T00:00:01Z' };
+  remote.App_Settings = remote.App_Settings.filter(row => row.key !== writes[0].key);
+  remote.App_Settings.push({ key: writes[0].key, value: JSON.stringify(newer) });
+  assert.deepEqual(amounts(await syncNow()), [99]);
+  assert.equal(writes.length, 1);
 });

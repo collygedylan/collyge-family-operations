@@ -3,7 +3,7 @@
 
 import { findRow } from './project-readiness.js';
 
-/** @typedef {{department:string, aisle:string, stock:string, query:string, location:string}} Filter */
+/** @typedef {{department:string, aisle:string, stock:string, query:string, location:string, retainedId?:string}} Filter */
 export const tabs = {
   TOOLS: 'Tools', SUPPLIES: 'Supplies', HOLIDAY_DECOR: 'Holiday Decor', PROJECTS: 'Projects'
 };
@@ -62,8 +62,9 @@ export function visibleItems(data, catalog, filter) {
   const result = [];
   for (const item of matchingItems(catalog.items, categories)) {
     if (filter.location && item.storage_location !== filter.location) continue;
-    if (filter.stock === 'out' && item.qty_on_hand > 0) continue;
-    if (filter.stock === 'in' && !item.qty_on_hand) continue;
+    // Keep a just-adjusted card in place across zero until the next filter change.
+    if (item.id !== filter.retainedId && filter.stock === 'out' && item.qty_on_hand > 0) continue;
+    if (item.id !== filter.retainedId && filter.stock === 'in' && !item.qty_on_hand) continue;
     const primary = findRow(data.categories, item.primary_category_id);
     const category = categories.find(row => row.id === primary.id)
       ?? categories.find(row => item.cross_listed_category_ids.includes(row.id));

@@ -212,7 +212,10 @@ function card({ item, primary, category }, index) {
     <div class="sr-base"><span class="sr-crumb">${h(category.department)} › ${h(category.subcategory)}</span>
       <div class="sr-step">
         <button aria-label="Decrease ${h(item.name)}" data-delta="-1" ${item.qty_on_hand ? '' : 'disabled'}>−</button>
-        <b>${format(item.qty_on_hand)}</b>
+        <button type="button" data-increase="${id}" aria-haspopup="dialog"
+          aria-label="Increase by an amount for ${h(item.name)}, ${format(item.qty_on_hand)} ${h(item.unit_label)} on hand">
+          <b>${format(item.qty_on_hand)}</b><span>Increase by</span>
+        </button>
         <button aria-label="Increase ${h(item.name)}" data-delta="1">+</button>
       </div></div>
   </article>`;
@@ -237,6 +240,11 @@ export function renderItems(view) {
   const title = view.catalog.categories.find(row => row.id === view.filter.aisle)?.subcategory;
   const label = title || view.filter.department || (view.tab === 'ALL' ? 'All items' : 'All ' + tabs[view.tab]);
   const previous = view.renderedItems;
+  // A Sheets upsert may move the edited row to the end of the response.
+  if (previous?.label === label && view.filter.retainedId) {
+    const order = new Map(previous.rows.map(({ item }, index) => [item.id, index]));
+    rows.sort((a, b) => (order.get(a.item.id) ?? rows.length) - (order.get(b.item.id) ?? rows.length));
+  }
   view.renderedItems = { label, rows };
   if (patchProducts(results, previous, label, rows)) return;
   let index = 0;

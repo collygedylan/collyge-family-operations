@@ -149,6 +149,13 @@ html[data-route=stockroom] #app { padding:0; margin:0; max-width:none }
 .sr-step { display:flex; align-items:center; position:relative; background:var(--sr-raised); color:var(--sr-ink); border:1px solid var(--sr-line); border-radius:10px; flex:none }
 .sr-step b { padding:0 5px; font-variant-numeric:tabular-nums; font-size:15px; min-width:32px; text-align:center }
 #app .sr-grid .sr-step button { background:var(--sr-raised); color:var(--sr-highlight); font-size:20px; width:34px; min-height:34px; border:1px solid var(--sr-accent); padding:0 }
+#app .sr-grid .sr-step button[data-increase] {
+  width:auto; min-width:78px; display:grid; justify-items:center; gap:2px; padding:4px 6px;
+  line-height:1.15; font-size:11px; white-space:nowrap; border:0; border-radius:6px;
+}
+#app .sr-grid .sr-step button[data-increase] b { color:var(--sr-ink) }
+#app .sr-grid .sr-step button[data-delta] { min-height:42px }
+#app .sr-grid .sr-step button:focus-visible { outline:2px solid var(--sr-highlight); outline-offset:2px }
 #app .sr-grid .sr-step button:hover { background:var(--sr-tint) }
 .sr-bottom {
   background:var(--sr-card); position:fixed; bottom:0; left:0; right:0; height:var(--sr-nav); padding-bottom:env(safe-area-inset-bottom);
@@ -201,6 +208,8 @@ html[data-route=stockroom] #app { padding:0; margin:0; max-width:none }
 .sr-fields label,.sr-fields summary { color:var(--sr-muted); font-weight:650; font-size:13px; margin:0; cursor:pointer }
 .sr-fields label { display:grid; gap:5px; min-width:0; width:100% }
 #app .sr-fields>*+*,#app .sr-fields details>*+* { margin-top:13px }
+.sr-fields output { display:block; font-size:14px; font-weight:600; color:var(--sr-ink); font-variant-numeric:tabular-nums }
+.sr-fields output:empty { display:none }
 .sr-fields details { border-top:1px solid var(--sr-line); padding:12px 0 1px }
 .sr-fields summary { font-size:15px; color:var(--sr-highlight) }
 .sr-pair { display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)) }

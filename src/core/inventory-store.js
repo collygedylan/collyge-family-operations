@@ -116,8 +116,11 @@ function saveItem(data, input, now) {
 /** @param {InventorySnapshot} data @param {InventoryInput} input @param {string} now */
 function step(data, input, now) {
   const row = findRow(data.items, input.id);
-  if (input.delta !== 1 && input.delta !== -1) throw Error('Invalid stock adjustment.');
-  row.qty_on_hand = quantity(Math.max(0, row.qty_on_hand + input.delta), true);
+  const { delta } = input;
+  if (typeof delta !== 'number' || !Number.isSafeInteger(delta) || (delta < 1 && delta !== -1)) {
+    throw Error('Enter a positive whole number to add.');
+  }
+  row.qty_on_hand = quantity(Math.max(0, row.qty_on_hand + delta), true);
   row.updated_at = now;
 }
 

@@ -83,16 +83,31 @@ function reveal(view, category) {
   }
 }
 
-function afterSave(view, action, result) {
+function dispatch(view, action, input) {
+  if (input.id && (action === 'step' || action === 'saveItem')) view.filter.retainedId = input.id;
+  return view.adapter.dispatch(action, input);
+}
+
+function focusItem(view, id, control) {
   if (view.signal.aborted) return;
+  const card = [...view.root.querySelectorAll('.sr-product')].find(row => row.dataset.id === id);
+  if (!card) return;
+  const button = card.querySelector(control);
+  const target = button?.disabled ? card.querySelector('[data-increase]') : button;
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+function afterSave(view, action, result, input) {
+  if (view.signal.aborted) return;
+  if (action === 'step') return focusItem(view, input.id, '[data-increase]');
+  if (action === 'saveItem' && input.id && !input.intake) return focusItem(view, input.id, '[data-edit]');
   if (action === 'newAisle') return reveal(view, result);
   if (action !== 'saveItem') return;
   const category = view.data.categories.find(row => row.id === result.primary_category_id);
   reset(view, view.tab === 'ALL' ? 'ALL' : category.top_tab);
   reveal(view, category);
-  const card = [...view.root.querySelectorAll('[data-edit]')].find(node => node.dataset.edit === result.id);
-  card?.focus({ preventScroll: true });
-  card?.scrollIntoView({ block: 'nearest' });
+  focusItem(view, result.id, '[data-edit]');
 }
 
 function toggle(root, control, target, open) {
@@ -107,6 +122,7 @@ function closeMenu(root) {
 }
 
 function search(view, value) {
+  delete view.filter.retainedId;
   view.filter.query = value;
   renderItems(view);
 }
@@ -143,6 +159,7 @@ function browse(view, key) {
     rail.scrollBy({ left: Number(key.scroll) * rail.clientWidth * 0.8, behavior: 'smooth' });
     return;
   }
+  if ('dept' in key || 'aisle' in key) delete view.filter.retainedId;
   if ('dept' in key) {
     view.filter.department = key.dept;
     view.filter.aisle = '';
@@ -165,12 +182,11 @@ async function click(view, target) {
   if (key.start) return adapter.dispatch('startProject', { id: key.start });
   if (key.complete) return adapter.dispatch('completeProject', { id: key.complete });
   if (key.remove) return adapter.dispatch('removeRequirement', { id: key.remove });
+  if (key.increase) return openForm(view, key);
   if (key.delta) {
     const id = button.closest('[data-id]').dataset.id;
-    await adapter.dispatch('step', { id, delta: Number(key.delta) });
-    const updated = [...root.querySelectorAll('[data-id]')].find(row => row.dataset.id === id);
-    updated?.querySelector('[data-delta="' + key.delta + '"]')?.focus({ preventScroll: true });
-    return;
+    await view.dispatch('step', { id, delta: Number(key.delta) });
+    return focusItem(view, id, '[data-delta="' + key.delta + '"]');
   }
   if (button.closest('.sr-catalog') && !button.matches('[data-intake],[data-mode],[data-new-aisle]')) return browse(view, key);
   if (key.page || 'clear' in key) return browse(view, key);
@@ -189,6 +205,7 @@ function bind(view) {
   };
   root.querySelector('[type=search]').oninput = event => search(view, event.target.value);
   root.querySelector('.sr-filters').onchange = ({ target }) => {
+    delete view.filter.retainedId;
     view.filter[target.name] = target.value;
     renderItems(view);
   };
@@ -222,7 +239,8 @@ export async function mountView(container, ctx) {
   if (view.signal.aborted) return;
   view.queue = intakeQueue(view.adapter.background ?? view.adapter, jobs => pendingCards(root, jobs), view.message);
   view.review = (draft, manual) => itemModal(view, draft, manual);
-  view.saved = (action, result) => afterSave(view, action, result);
+  view.dispatch = (action, input) => dispatch(view, action, input);
+  view.saved = (action, result, input) => afterSave(view, action, result, input);
   bind(view);
   refresh(view);
 }

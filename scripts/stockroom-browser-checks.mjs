@@ -76,6 +76,54 @@ async function verifyLocationPhotos(location, count) {
       !img.currentSrc.endsWith('.webp?v=08'))) throw Error('Invalid loaded WebP in ' + location);
 }
 
+async function checkBulkIncrease() {
+  const { syncNow } = await import('./src/core/cfo-data-client.js');
+  const { data, writes } = window.stockUpgrade;
+  const get = selector => document.querySelector('.stockroom ' + selector);
+  const find = () => data.App_Settings.find(row => row.value.includes('1984-10'));
+  const prior = find();
+  const item = JSON.parse(prior.value);
+  const selector = '[data-id="' + item.id + '"]';
+  const search = get('[type=search]');
+  search.value = '1984-10';
+  search.dispatchEvent(new Event('input'));
+  const button = get(selector + ' [data-increase]');
+  button.scrollIntoView({ block: 'center' });
+  button.click();
+  const input = get('dialog[open] [name=delta]');
+  for (const invalid of ['0', '-1', '1.5']) {
+    input.value = invalid;
+    if (input.checkValidity()) throw Error('Accepted invalid delta');
+  }
+  input.value = '8';
+  input.dispatchEvent(new Event('input'));
+  const total = item.qty_on_hand + 8;
+  if (!get('dialog output').textContent.includes(total + ' stakes')) throw Error('Missing bulk preview');
+  const count = writes.length;
+  input.form.requestSubmit();
+  await syncNow();
+  const saved = find();
+  if (writes.length !== count + 1 || writes.at(-1).length !== 1 || JSON.parse(saved.value).qty_on_hand !== total) {
+    throw Error('Expected one +8 write');
+  }
+  data.App_Settings = data.App_Settings.map(row => row.key === prior.key ? prior : row);
+  await syncNow();
+  const card = get(selector);
+  if (get('dialog[open]') || search.value !== '1984-10' || get('[name=location]').value !== 'Wood Shop' ||
+      !card || !card.offsetWidth || card.querySelector('.sr-step b').textContent !== String(total)) {
+    throw Error('Filtered card disappeared or quantity reverted on stale sync');
+  }
+  data.App_Settings = data.App_Settings.map(row => row.key === saved.key ? saved : row);
+  await syncNow();
+  if (writes.length !== count + 1 || document.querySelectorAll(selector).length !== 1 ||
+      get(selector + ' .sr-step b').textContent !== String(total)) throw Error('Missing or duplicated adjustment');
+  get(selector + ' [data-edit]').click();
+  get('dialog[open] form').requestSubmit();
+  if (!get(selector) || get('[type=search]').value !== '1984-10' ||
+      get('[name=location]').value !== 'Wood Shop') throw Error('Drawer save reset the active filter');
+  await syncNow();
+}
+
 export async function verifyStockUpgrade(device, send, run, openRoute) {
   const url = await run(prepareLegacyStock);
   await send('Page.navigate', { url });
@@ -87,8 +135,9 @@ export async function verifyStockUpgrade(device, send, run, openRoute) {
     assert(await run(verifySyncedCards));
     await run(verifyLocationPhotos, '', 90);
     await run(verifyLocationPhotos, 'Wood Shop', 80);
+    await run(checkBulkIncrease);
     await run(openRoute, 'home');
-    console.log(device + ' | persisted 63 -> 90 cards, photos, Wood Shop, Dashboard and Sheets sync verified');
+    console.log(device + ' | persisted 63 -> 90 cards, photos, Wood Shop, Dashboard and filtered +8 after stale sync verified');
     return;
   }
   throw Error('Legacy Stock Room did not sync on boot');

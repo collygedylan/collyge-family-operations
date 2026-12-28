@@ -61,6 +61,24 @@ export function inventoryChanges(before, after) {
   return Object.keys(tableNames).flatMap(name => changedRows(before, after, name));
 }
 
+// A successful write can precede the next bootstrap's snapshot. Keep a
+// newer saved item locally without replaying its delta or overriding a deletion.
+export function newerInventoryRows(remote, cached) {
+  const key = tableKey('items');
+  const incoming = new Map(storedInventory(remote).items.map(row => [row.id, row]));
+  const deleted = new Set(remote.App_Settings.filter(row => row.value === 'null').map(row => row.key));
+  const kept = [];
+  for (const saved of cached.App_Settings) {
+    if (!saved.key.startsWith(key) || saved.value === 'null' || deleted.has(saved.key)) continue;
+    const item = JSON.parse(saved.value);
+    if (saved.key !== key + item.id) throw Error('Invalid inventory record. Check sync before editing.');
+    const current = incoming.get(item.id);
+    if (!current && !isInventorySeed(item.id)) kept.push(saved);
+    if (current && Date.parse(item.updated_at) > (Date.parse(current.updated_at) || 0)) kept.push(saved);
+  }
+  return kept;
+}
+
 // Compare against materialized rows, not the already hydrated view. Never
 // publish preview data. Repair only the photo fields of existing cloud rows.
 export function inventorySeedRows(remote, cached) {

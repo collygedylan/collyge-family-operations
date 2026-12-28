@@ -273,11 +273,9 @@ function enqueue(tab, records, action) {
 export function upsertRow(table, record) {
   return enqueue(table, [record], 'upsert_row');
 }
-
 export function batchUpsert(table, records) {
   return enqueue(table, records, 'batch_upsert');
 }
-
 async function sendJob(login, job) {
   const { action, tab, rows } = job;
   const data = action === 'upsert_row' ? { tab, row: rows[0] } : { tab, rows };
@@ -287,7 +285,9 @@ async function sendJob(login, job) {
 
 async function reconcileInventory(login, remote) {
   if (state.permissions?.stockroom !== 'FULL_EDIT') return remote;
-  const { inventorySeedRows } = await import('../services/inventory-sync.js');
+  const { inventorySeedRows, newerInventoryRows } = await import('../services/inventory-sync.js');
+  const retained = newerInventoryRows(remote, state.tables);
+  if (retained.length) remote = merge(remote, { tab: 'App_Settings', rows: retained });
   const rows = inventorySeedRows(pending.reduce(merge, remote), state.tables);
   if (!rows.length) return remote;
   requireValid(remoteSession().session_token === login.session_token, 'session_changed');
