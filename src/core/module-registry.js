@@ -25,7 +25,7 @@ export const workspaces = Object.freeze([
     load: () => import('../views/schedule-view.js') },
   { id: 'inventory', title: 'Picking & Container Par', icon: 'basket',
     load: () => import('../views/inventory-containers-view.js') },
-  { id: 'stockroom', title: 'Inventory & Projects', icon: 'hammer',
+  { id: 'stockroom', title: 'Stock Room', icon: 'box',
     load: () => import('../views/stockroom-view.js') },
   { id: 'woodshop', title: 'Wood Shop & QR Manuals', icon: 'hammer',
     load: () => import('../views/woodshop-view.js') },
@@ -75,6 +75,46 @@ export function visibleWorkspaces(username) {
   if (allowed(banking.id, username)) visible.push(banking);
   if (allowed(tracker.id, username)) visible.push(tracker);
   return visible;
+}
+
+const launchLabels = new Map([
+  ['map-zones', 'Map & Zones'], ['agronomy', 'Agronomy'], ['schedule', 'Monthly Plan'],
+  ['smart-field', 'GDD Guard'], ['profit-mulch', 'Profit & Tags'], ['farm-photos', 'Farm Photos'],
+  ['finance', 'Cash & Labor'], ['inventory', 'Container Par'], ['ops-equipment', 'Ops Equipment'],
+  ['labor', 'Family Labor'], ['table-management', 'Table Mgmt'], ['household-banking', 'Household Vault'],
+  ['farm-brain', 'Farm AI'], ['comms', 'Family Comms'], ['que', 'Action Que'],
+  ['woodshop', 'Workshop & QR Manuals'], ['materials-bom', 'Solar & Irrigation BOM'], ['holiday-decor', 'Holiday Planner']
+]);
+
+const shortcuts = [
+  { id: 'stockroom?tab=TOOLS', title: 'Wood Shop', icon: 'hammer', tab: 'TOOLS' },
+  { id: 'stockroom?tab=SUPPLIES', title: 'Materials BOM', icon: 'box', tab: 'SUPPLIES' },
+  { id: 'stockroom?tab=HOLIDAY_DECOR', title: 'Holidays', icon: 'tree', tab: 'HOLIDAY_DECOR' }
+];
+
+const firstPages = [
+  'map-zones', 'agronomy', 'schedule', 'smart-field', 'profit-mulch', 'farm-photos',
+  ...shortcuts.map(item => item.id), 'map-zones/27.PH-POOL', 'finance', 'stockroom'
+];
+
+export function launcherModules(username) {
+  const icons = { 'farm-photos': 'camera', 'profit-mulch': 'banknote', 'table-management': 'table' };
+  const entries = new Map();
+  for (const route of visibleWorkspaces(username)) {
+    const { id, icon } = route;
+    const title = launchLabels.get(id) ?? route.title;
+    entries.set(id, { id, title, icon: icons[id] ?? icon, tab: id === 'stockroom' ? 'ALL' : null });
+  }
+  if (entries.has('drive-mode')) entries.set('av', { id: 'av', title: 'Crop & Stand AV', icon: 'basket' });
+  if (entries.has('map-zones')) {
+    const id = 'map-zones/27.PH-POOL';
+    entries.set(id, { id, title: 'Pool Hangout', icon: 'waves' });
+  }
+  if (entries.has('stockroom')) {
+    for (const link of shortcuts) entries.set(link.id, link);
+  }
+  const sequence = new Set([...firstPages, ...entries.keys()]);
+  return [...sequence].filter(id => entries.has(id)).map(id => entries.get(id));
 }
 
 function mapRoute(id, params) {

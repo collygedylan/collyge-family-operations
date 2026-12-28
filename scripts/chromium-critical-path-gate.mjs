@@ -9,6 +9,7 @@ import { catalogChecks, projectChecks, restoredItem, studioChecks } from './stoc
 import { captureFlow, verifyCapture } from './intake-browser-checks.mjs';
 import { verifyInventoryServer } from './intake-api-browser.mjs';
 import { checkHome, signedInHome } from './home-browser-checks.mjs';
+import { checkOverview, signedInOrder } from './launcher-browser-checks.mjs';
 import { checkTracker, denyTracker } from './boston-browser-checks.mjs';
 
 const trackerSecret = crypto.randomUUID();
@@ -185,6 +186,8 @@ async function verify(device, route) {
 }
 
 async function exercise(device, hash) {
+  if (hash === 'home') await signedInOrder(run);
+  if (hash === 'stockroom') await run(checkOverview);
   if (hash === 'boston-tracker') await checkTracker(run, openRoute, trackerSecret);
   if (hash === 'comms') {
     for (const tab of ['ptt', 'chat', 'calls']) {

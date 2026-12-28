@@ -11,6 +11,7 @@
   <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAADIElEQVR42u3dy3HCQBBFUUXChvwDISR7Y2dAgX7T3e9U3QDQzCmMpR7YXo+ntLvNEgggASSABJAEkAASQAJIAkgACSABJAEkgASQAJIAEkACSAAJIAkgASSABJAEkAASQAJIAkgACSABJAEkgASQXo/n3+/PmwDSHjddGAFUnQ5AOkSnuCGAGtABCJ1zAogegLRID0DoAKR1egCiByCt0wMQPe4DaZEegOgBSOv0AETPQD0A9dADEEAz9QDk7QcgegD6arei9AB07VZ5+wHohH2iB6Ae5xb88eoBqOyi0zMf0HWrT08QoCv2AKAsQOfuBD2hgM7aD3pyAZ2yK/REA/p2b27+d72vniBAX+0QPQAd2ip6Eu9En7hh9AB0aNvoAejQ5tGT9TS+I6Axs3W5gN7sIjopA2UXbSc9AB3aVHrmzEQvMYQOQFUAjT+g0u9Uxg2G6Jl2LuxmQ9wAtAZQ4BnLNidT7zT0OTKHdDsdbb7NkPeYsWfjAQKo2ek+gAACCKAyhoiZAGihIWKGAHJ2AqCWhogZBcgJCoAcXAcoe/oMoCdDAAFU4kAZQAwBFA/IYDxAdRkRkwWo5vedAZTLiJhQQAbmAbpD0ucz0UoHtO9dyuIABBBAAAHkYzVAbgshlQHIED5AzU7/+IIpbkhKAtTCje+JRgcjBwtJCgc0ko5fLETHrzYbc971KCOcUdzX/N7wLCyKUcRvZSx8mDqekd+Nd12zACV89px0jduMZQ28mwVQNJ0xl781XT4TBEWWYrNeGLUEhM6M9dksDUadANVcjuKfYSsbqgtozJO1SUvXA5Ch+moL2AnQ1PGPpmvYCZCh+o7HZ0sAyhw3K76ebQAZU6y2pG0AGW89cePjAKFzOqMUQOhczchIa5u7fw5mJALyOgFqsxMAeS7t9ScBci0A7Vn0keM+AN2x1oOnxgC6cJUT5g8BqnUL25WmA0qbhgZI8wNIAAkgASSAJIAEkAASQBJAAkgACSAJIAEkgASQBJAAEkACSABJAAkgASSAJIAEkAASQBJAAkgACSAJIAEkgASQAJIAEkACSABJX/QPStvZUCONgHsAAAAASUVORK5CYII=">
   <link rel="stylesheet" href="./src/ui/theme-red-black.css">
   <link rel="stylesheet" href="./src/ui/workspace-components.css">
+  <link rel="stylesheet" href="./src/ui/launcher.css">
   <link rel="stylesheet" href="./src/ui/stockroom.css">
   <link rel="stylesheet" href="./src/ui/boston.css">
   <script type="module" src="./src/ui/app-shell.js"></script>
@@ -41,6 +42,9 @@
   </svg>
   <header>
     <div class="wrap bar">
+      <button id="workspace-toggle" aria-label="Open workspaces" aria-controls="workspace-menu" aria-haspopup="dialog" aria-expanded="false">
+        <svg aria-hidden="true"><use href="#menu-lines"/></svg>
+      </button>
       <button id="global-header-inline-back" aria-label="Back" title="Back"><svg><use href="#back"/></svg></button>
       <a href="#home" class="brand" aria-label="Collyge Family Operations home">
         <svg viewBox="0 0 40 40" class="logo" aria-hidden="true">
@@ -51,7 +55,7 @@
       <a class="stock-brand" href="#home">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 15 16 4l13 11m-23-2v14h20V13"/>
           <path d="m12 24 5-5a4 4 0 0 0 5-5l-3 3-2-2 3-3a4 4 0 0 0-5 5l-5 5z"/></svg>
-        Collyge Family Operations
+        Stock Room
       </a>
       <button id="version-pill" aria-haspopup="dialog" aria-controls="release-sheet" title="Release status"><span></span></button>
       <span id="connection" role="status"><i></i><span>Sheets</span> <b>Offline</b></span>
@@ -132,7 +136,12 @@
       <h2 class="section-title">Workspaces <span></span></h2>
       <nav id="workspaces" aria-label="Workspaces" aria-roledescription="carousel">
         <div id="home-modules"></div>
-        <div id="home-pages" role="group" aria-label="Workspace pages"></div>
+        <div id="home-toolbar">
+          <div id="home-pages" role="group" aria-label="Workspace pages"></div>
+          <button id="organize" type="button" aria-pressed="false">Organize</button>
+          <button id="reset-tiles" type="button" hidden>Reset Default</button>
+          <output id="tile-feedback" aria-live="polite"></output>
+        </div>
       </nav>
     </section>
     <section id="workspace" hidden tabindex="-1"></section>

@@ -9,17 +9,18 @@ export function verifyHomeLinks() {
   const initial = inventorySnapshot();
   const labels = homeStockLabels(initial);
   assert.deepEqual(labels, {
+    ALL: '43 SKUs',
     TOOLS: '27 SKUs · 30 units',
-    PROJECTS: 'Supplies 1 · 0 ready projects',
+    SUPPLIES: 'Supplies 1 · 0 ready projects',
     HOLIDAY_DECOR: '16 SKUs · 606.8 ft lights'
   });
-  for (const tab of [...Object.keys(labels), 'SUPPLIES']) {
+  for (const tab of [...Object.keys(labels), 'PROJECTS']) {
     const hash = '#stockroom?tab=' + tab;
     assert.equal(resolveRoute(hash)?.id, 'stockroom');
     assert.equal(stockroomTab(hash), tab);
   }
   for (const hash of ['#stockroom', '#stockroom?tab=constructor', '#stockroom?tab=INVALID']) {
-    assert.equal(stockroomTab(hash), 'TOOLS');
+    assert.equal(stockroomTab(hash), 'ALL');
   }
   const { id } = catalogFor(initial, 'TOOLS').items[0];
   const update = inventoryCommand(initial, 'step', { id, delta: 1 });
@@ -28,5 +29,5 @@ export function verifyHomeLinks() {
   const ready = inventoryCommand(project.data, 'requirement', {
     project_id: project.result.id, inventory_item_id: id, required_qty: 1, is_consumable: false
   });
-  assert.equal(homeStockLabels(ready.data).PROJECTS, 'Supplies 1 · 1 ready project');
+  assert.equal(homeStockLabels(ready.data).SUPPLIES, 'Supplies 1 · 1 ready project');
 }

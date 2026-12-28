@@ -1,4 +1,4 @@
-import { catalogFor } from '../engine/inventory-catalog.js';
+import { stockCatalog } from '../core/stockroom-overview.js';
 import { openStockroomAdapter, stockroomTab } from '../ui/stockroom-catalog.js';
 import { directory, layout, navigation, photoFallback, railButtons, renderItems } from '../ui/stockroom-catalog.js';
 import { openForm, itemModal } from '../ui/stockroom-forms.js';
@@ -31,7 +31,7 @@ async function generateMissing(view) {
   if (view.generating || !items.length) return;
   const approved = await openConfirmModal(
     'Send product names and identifiers for ' + items.length + ' items to your image provider? Charges may apply. ' +
-    'Stay in Stockroom while photos are generated. Leaving stops the batch after the current item.',
+    'Stay in Stock Room while photos are generated. Leaving stops the batch after the current item.',
     { title: 'Generate missing photos?', confirm: 'Generate photos' });
   if (!approved || view.signal.aborted) return;
   view.generating = true;
@@ -50,7 +50,7 @@ function refresh(view) {
   try {
     view.data = view.adapter.read();
     updateBackfill(view);
-    view.catalog = catalogFor(view.data, tab);
+    view.catalog = stockCatalog(view.data, tab);
     navigation(root, tab, view.catalog, view.data.projects);
     root.querySelector('.sr-catalog').hidden = tab === 'PROJECTS';
     if (tab === 'PROJECTS') return renderProjects(view);
@@ -62,6 +62,8 @@ function refresh(view) {
 }
 
 function reset(view, tab) {
+  const hash = tab === 'ALL' ? '#stockroom' : '#stockroom?tab=' + tab;
+  if (location.hash !== hash) history.replaceState(history.state, '', hash);
   view.tab = tab;
   view.filter = filters();
   view.root.querySelector('[type=search]').value = '';
@@ -82,10 +84,11 @@ function reveal(view, category) {
 }
 
 function afterSave(view, action, result) {
+  if (view.signal.aborted) return;
   if (action === 'newAisle') return reveal(view, result);
   if (action !== 'saveItem') return;
   const category = view.data.categories.find(row => row.id === result.primary_category_id);
-  reset(view, category.top_tab);
+  reset(view, view.tab === 'ALL' ? 'ALL' : category.top_tab);
   reveal(view, category);
   const card = [...view.root.querySelectorAll('[data-edit]')].find(node => node.dataset.edit === result.id);
   card?.focus({ preventScroll: true });
@@ -193,7 +196,7 @@ function bind(view) {
     if (!event.target.closest('.sr-split')) closeMenu(root);
   }, { signal });
   document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || root.querySelector('.sr-options').hidden) return;
+    if (event.key !== 'Escape' || document.querySelector('dialog[open]') || root.querySelector('.sr-options').hidden) return;
     event.preventDefault();
     closeMenu(root);
     root.querySelector('[data-options]').focus();

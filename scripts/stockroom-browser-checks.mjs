@@ -6,7 +6,7 @@ export function studioChecks(device) {
     if (actual !== color) throw Error(device + ' ' + selector + ' wrong background ' + actual);
   };
   if (document.querySelector('.hero [href="#stockroom"]')) throw Error('Inventory button still present');
-  if (!document.querySelector('#command-rail [href="#stockroom"], #menu-links [href="#stockroom"]')) {
+  if (!document.querySelector('#menu-links [href="#stockroom"]')) {
     throw Error('Missing inventory navigation');
   }
   for (const selector of ['.sr-pills', '.sr-depts', '.sr-chips']) {
@@ -38,8 +38,8 @@ export function catalogChecks(device) {
   };
   const columns = getComputedStyle(get('.sr-grid')).gridTemplateColumns.split(' ').length;
   verify(columns === (device === 'phone' ? 1 : 2), 'card columns');
-  verify(!document.querySelector('#command-rail').offsetWidth && !document.querySelector('#mobile-nav').offsetWidth, 'shell overlap');
-  verify(get('.sr-bottom').children.length === 5 && get('.sr-bottom').offsetHeight > 0, 'bottom navigation');
+  verify(!document.querySelector('#workspace-menu').offsetWidth && !document.querySelector('#mobile-nav').offsetWidth, 'shell overlap');
+  verify(get('.sr-bottom').children.length === 6 && get('.sr-bottom').offsetHeight > 0, 'bottom navigation');
   verify(get('.sr-pills').scrollWidth <= get('.sr-pills').clientWidth + 1, 'clipped top pills');
   click('[data-page=HOLIDAY_DECOR]');
   verify(get('.sr-totals').textContent.includes('606.8 ft') && get('.sr-totals').textContent.includes('50 ft'), 'footage');

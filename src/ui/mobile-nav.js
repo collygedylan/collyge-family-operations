@@ -1,4 +1,5 @@
-import { visibleWorkspaces } from '../core/module-registry.js';
+import { launcherModules } from '../core/module-registry.js';
+import { arrangeHome } from './home-layout.js';
 import { catalogFor, footage, format } from '../engine/inventory-catalog.js';
 import { openStockroomAdapter } from './stockroom-catalog.js';
 
@@ -17,6 +18,11 @@ function workspaceLink({ id, icon, title }) {
   link.innerHTML = '<span class="glyph"><svg aria-hidden="true"><use href="#' + icon
     + '"/></svg></span><span></span><svg aria-hidden="true"><use href="#next"/></svg>';
   link.children[1].textContent = title;
+  link.dataset.module = id;
+  const symbol = symbols[icon];
+  if (symbol) {
+    link.querySelector('.glyph').innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + symbol + '"/></svg>';
+  }
   if (id === 'farm-photos') {
     const stats = document.createElement('small');
     stats.dataset.photoStats = '';
@@ -25,21 +31,6 @@ function workspaceLink({ id, icon, title }) {
   }
   return link;
 }
-
-const coreTiles = [
-  ['map-zones', 'Map & Zones', 'map'],
-  ['agronomy', 'Agronomy', 'sprout'],
-  ['schedule', 'Monthly Plan', 'calendar'],
-  ['smart-field', 'GDD Guard', 'shield'],
-  ['profit-mulch', 'Profit & Tags', 'banknote'],
-  ['farm-photos', 'Farm Photos', 'camera'],
-  ['woodshop', 'Wood Shop', 'hammer', 'TOOLS'],
-  ['materials-bom', 'Materials BOM', 'box', 'PROJECTS'],
-  ['holiday-decor', 'Holidays', 'tree', 'HOLIDAY_DECOR'],
-  ['map-zones/27.PH-POOL', 'Pool Hangout', 'waves'],
-  ['finance', 'Cash & Labor', 'people'],
-  ['table-management', 'Table Mgmt', 'table']
-];
 
 const symbols = {
   waves: 'M2 9q2-3 5 0t5 0 5 0 5 0M2 15q2-3 5 0t5 0 5 0 5 0M2 21q2-3 5 0t5 0 5 0 5 0',
@@ -53,29 +44,25 @@ export function describeHomeTiles() {
     '#profit-mulch': 'Pricing & mulch',
     '#map-zones/27.PH-POOL': '27.PH-POOL',
     '#boston-tracker': 'Private log',
-    '#table-management': 'Manage tables'
+    '#table-management': 'Manage tables',
+    '#woodshop': 'Builds & manuals',
+    '#farm-brain': 'Ask about the farm',
+    '#comms': 'Voice & messages',
+    '#av': 'Crop & stand',
+    '#materials-bom': 'Project materials',
+    '#holiday-decor': 'Decorating plan'
   };
   for (const tile of document.querySelectorAll('#workspaces a')) {
     const note = tile.querySelector('small');
     if (!note) continue;
-    if (!tile.hasAttribute('href')) note.textContent = tile.title;
-    else if (note.textContent.trim() === '—' && hints[tile.hash]) note.textContent = hints[tile.hash];
+    if (note.textContent.trim() === '—' && hints[tile.hash]) note.textContent = hints[tile.hash];
   }
 }
 
-function homeTile([id, title, icon, tab], ids) {
-  const link = workspaceLink({ id, title, icon });
-  link.dataset.module = id;
-  if (symbols[icon]) {
-    link.querySelector('.glyph').innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + symbols[icon] + '"/></svg>';
-  }
-  if (!ids.has(id.split('/')[0]) || (tab && !ids.has('stockroom'))) {
-    link.removeAttribute('href');
-    link.setAttribute('aria-disabled', 'true');
-    link.title = id === 'table-management' ? 'Managers only' : 'Access required';
-  } else if (tab) {
-    link.href = '#stockroom?tab=' + tab;
-    link.dataset.stockTab = tab;
+function homeTile(item) {
+  const link = workspaceLink(item);
+  if (item.tab) {
+    link.dataset.stockTab = item.tab;
     const badge = document.createElement('small');
     badge.textContent = 'Loading inventory…';
     link.children[1].append(badge);
@@ -91,8 +78,9 @@ export function homeStockLabels(data) {
   const lights = footage(holiday.items, holiday.categories, 'Christmas Lights');
   const ready = supplies.ready.length;
   return {
+    ALL: format(data.items.length) + ' SKUs',
     TOOLS: format(tools.items.length) + ' SKUs · ' + format(units) + (units === 1 ? ' unit' : ' units'),
-    PROJECTS: 'Supplies ' + format(supplies.items.length) + ' · ' + format(ready) + (ready === 1 ? ' ready project' : ' ready projects'),
+    SUPPLIES: 'Supplies ' + format(supplies.items.length) + ' · ' + format(ready) + (ready === 1 ? ' ready project' : ' ready projects'),
     HOLIDAY_DECOR: format(holiday.items.length) + ' SKUs · ' + lights + ' ft lights'
   };
 }
@@ -117,90 +105,12 @@ async function watchHomeStock(home, signal) {
   refresh();
 }
 
-function homeArrow(event, home) {
-  if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
-  if (!home.clientWidth || event.target.isContentEditable || event.target.closest?.('input,textarea,select,[role=textbox]')) return;
-  if (document.querySelector('dialog[open], [aria-modal=true]:not([hidden])')) return;
-  if (event.key === 'ArrowLeft') return -1;
-  if (event.key === 'ArrowRight') return 1;
-}
-
-function buildPages(home, visibleModules, ids) {
-  const track = home.querySelector('#home-modules');
-  const pager = home.querySelector('#home-pages');
-  track.replaceChildren();
-  pager.replaceChildren();
-  const total = Math.ceil(visibleModules.length / 6);
-  for (let i = 0; i < total; i++) {
-    const page = document.createElement('div');
-    page.className = 'home-page';
-    page.setAttribute('role', 'group');
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.setAttribute('aria-controls', track.id);
-    button.textContent = 'Page ' + (i + 1);
-    page.setAttribute('aria-label', button.textContent + ' of ' + total);
-    const tiles = visibleModules.slice(i * 6, i * 6 + 6);
-    page.append(...tiles.map(tile => homeTile(tile, ids)));
-    track.append(page);
-    pager.append(button);
-  }
-}
-
-function attachPager(home, signal) {
-  const track = home.querySelector('#home-modules');
-  const buttons = [...home.querySelectorAll('#home-pages button')];
-  const pages = [...track.children];
-  const key = 'collyge.home.page';
-  const clamp = value => Math.max(0, Math.min(pages.length - 1, value));
-  let current = clamp(parseInt(sessionStorage.getItem(key), 10) || 0);
-  const mark = index => {
-    current = index;
-    sessionStorage.setItem(key, String(index));
-    for (const [i, button] of buttons.entries()) {
-      if (i === index) button.setAttribute('aria-current', 'page');
-      else button.removeAttribute('aria-current');
-      pages[i].inert = i !== index;
-    }
-  };
-  const distance = () => (track.scrollWidth - track.clientWidth) / Math.max(1, pages.length - 1);
-  const move = (index, behavior = 'auto') => {
-    track.scrollTo({ left: index * distance(), behavior });
-  };
-  for (const [index, button] of buttons.entries()) button.onclick = () => move(index);
-  window.addEventListener('keydown', event => {
-    const delta = homeArrow(event, home);
-    if (!delta) return;
-    const index = clamp(current + delta);
-    event.preventDefault();
-    buttons[index].focus({ preventScroll: true });
-    move(index);
-  }, { signal });
-  track.addEventListener('scroll', () => {
-    if (!track.clientWidth) return;
-    const index = clamp(Math.round(track.scrollLeft / distance()));
-    if (current !== index) mark(index);
-  }, { passive: true, signal });
-  const resize = new ResizeObserver(() => {
-    if (track.clientWidth) move(current, 'instant');
-  });
-  resize.observe(track);
-  mark(current);
-  signal.addEventListener('abort', () => resize.disconnect(), { once: true });
-}
-
-function wireHome(home) {
-  let session;
-  return (active, ids) => {
-    session?.abort();
-    session = new AbortController();
-    const modules = coreTiles.slice();
-    if (ids.has('boston-tracker')) modules.push(['boston-tracker', 'Boston Tracker', 'calendar']);
-    buildPages(home, modules, ids);
-    if (active !== 'home') return;
-    attachPager(home, session.signal);
-    watchHomeStock(home, session.signal);
-  };
+function mountLauncher(home, menu, items, username, active, signal) {
+  const links = new Map(items.map(item => [item.id, workspaceLink(item)]));
+  const tiles = new Map(items.map(item => [item.id, homeTile(item)]));
+  const reorderMenu = ids => menu.replaceChildren(...ids.map(id => links.get(id)));
+  arrangeHome(home, tiles, username, reorderMenu, active === 'home', signal);
+  if (active === 'home') watchHomeStock(home, signal);
 }
 
 function quickLink({ id, label, icon }) {
@@ -212,30 +122,25 @@ function quickLink({ id, label, icon }) {
   return link;
 }
 
-function commandRail(sheet) {
-  const rail = document.createElement('nav');
-  rail.id = 'command-rail';
-  rail.setAttribute('aria-label', 'Operations');
-  const more = document.getElementById('open-menu').cloneNode(true);
-  more.removeAttribute('id');
-  more.onclick = () => sheet.showModal();
-  rail.append(more);
-  document.querySelector('main').before(rail);
-  const commands = [
-    quickTabs()[0], { id: 'drive-mode', label: 'Drive Mode', icon: 'sprout' },
-    { id: 'av', label: 'Crop & Stand AV', icon: 'basket' },
-    { id: 'que', label: 'Action Que', icon: 'calendar' },
-    { id: 'storefront', label: 'Docks & Orders', icon: 'store' },
-    { id: 'map-zones', label: 'Map & Zones', icon: 'map' },
-    { id: 'inventory', label: 'Container Par', icon: 'box' },
-    { id: 'stockroom', label: 'Stockroom', icon: 'hammer' },
-    { id: 'labor', label: 'Family Labor', icon: 'people' },
-    { id: 'ops-equipment', label: 'Ops Equipment', icon: 'hammer' }
-  ];
-  const links = commands.map(quickLink);
-  more.before(...links);
-  rail.insertAdjacentHTML('beforeend', '<small><kbd>/</kbd> Search <kbd>Esc</kbd> Back</small>');
-  return links;
+function wireDrawer(menu) {
+  const sheet = menu.closest('dialog');
+  const triggers = document.querySelectorAll('[aria-controls="workspace-menu"]');
+  const expanded = flag => {
+    for (const button of triggers) button.setAttribute('aria-expanded', String(flag));
+  };
+  const open = () => {
+    sheet.showModal();
+    sheet.scrollTop = 0;
+    expanded(true);
+  };
+  for (const button of triggers) button.onclick = open;
+  sheet.onclose = () => expanded(false);
+  sheet.onclick = event => {
+    if (event.target.closest('a')) return sheet.close();
+    if (event.target !== sheet) return;
+    const bounds = sheet.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX >= bounds.right) sheet.close();
+  };
 }
 
 function highlight(links, hash) {
@@ -243,14 +148,6 @@ function highlight(links, hash) {
     if (link.hash === hash) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-}
-
-function navigationItems(username) {
-  const visible = visibleWorkspaces(username);
-  if (visible.some(item => item.id === 'drive-mode')) {
-    visible.splice(1, 0, { id: 'av', title: 'Crop & Stand AV', icon: 'sprout' });
-  }
-  return visible;
 }
 
 function laptopKeys(event) {
@@ -272,38 +169,35 @@ function laptopKeys(event) {
 export function wireNavigation() {
   window.addEventListener('keydown', laptopKeys);
   const home = document.getElementById('workspaces');
-  const renderHome = wireHome(home);
-  const sheet = document.getElementById('workspace-menu');
   const menu = document.getElementById('menu-links');
   const open = document.getElementById('open-menu');
   const tabs = quickTabs().map(quickLink);
-  const rail = commandRail(sheet);
   open.before(...tabs);
-  open.onclick = () => sheet.showModal();
-  menu.onclick = event => {
-    if (event.target.closest('a')) sheet.close();
-  };
+  wireDrawer(menu);
   let last;
+  let session;
   return (route, username) => {
-    const visible = navigationItems(username);
+    const visible = launcherModules(username);
     const ids = new Set(visible.map(item => item.id));
     const active = route?.id ?? 'home';
-    const key = [username, active, route?.mode, ...ids].join('|');
+    const hash = route?.mode === 'av' ? '#av' : '#' + active;
+    const selected = ids.has(location.hash.slice(1)) ? location.hash : hash;
+    const key = [username, active, selected, ...ids].join('|');
     if (key === last) return;
     last = key;
     document.documentElement.dataset.route = active;
     document.documentElement.toggleAttribute('data-public', Boolean(route?.public));
     const pulses = document.querySelectorAll('#view-home .pulse');
-    for (const link of [...pulses, ...tabs, ...rail]) {
+    for (const link of [...pulses, ...tabs]) {
       link.hidden = link.hash !== '#home' && !ids.has(link.hash.slice(1));
     }
     const count = tabs.filter(tab => !tab.hidden).length + 1;
     open.parentElement.style.setProperty('--tab-count', count);
-    renderHome(active, ids);
-    menu.replaceChildren(...visible.map(workspaceLink));
-    const hash = '#' + active;
+    session?.abort();
+    session = new AbortController();
+    mountLauncher(home, menu, visible, username, active, session.signal);
     highlight(tabs, hash);
-    highlight([...rail, ...menu.children], route?.mode === 'av' ? '#av' : hash);
+    highlight(menu.children, selected);
     open.classList.toggle('current', Boolean(route && !route.public && !tabs.some(link => link.hash === hash)));
   };
 }

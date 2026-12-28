@@ -1,3 +1,4 @@
+import { checkOrganizer } from './launcher-browser-checks.mjs';
 import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
 
@@ -39,7 +40,7 @@ function geometry(device) {
   const bottom = device === 'phone' ? rect(footer).top : innerHeight;
   check(rect(pager).top >= bounds.bottom && rect(pager).bottom <= bottom + 1, 'pager placement');
   check(home.scrollHeight <= home.clientHeight + 1 && track.scrollHeight <= track.clientHeight + 1, 'vertical scroll');
-  check(buttons.length === 2 && track.children.length === 2, 'page count');
+  check(buttons.length === 4 && track.children.length === 4, 'page count');
   const names = [];
   for (const page of track.children) {
     check(page.children.length === 6 && Math.abs(rect(page).width - bounds.width) < 1, 'page width or size');
@@ -51,7 +52,7 @@ function geometry(device) {
       check(box.width > 0 && box.height > 0 && box.top >= bounds.top && box.bottom <= bounds.bottom + 1, 'card bounds');
       check(tile.scrollWidth <= tile.clientWidth + 1 && tile.scrollHeight <= tile.clientHeight + 1, 'card overflow');
       check(box.left === boxes[index % 2].left && box.top === boxes[index - index % 2].top, 'row order');
-      names.push(tile.children[1].firstChild.textContent);
+      names.push(tile.querySelector("a").children[1].firstChild.textContent);
     }
   }
   return { names, x: Math.floor(bounds.left + bounds.width * .85), y: Math.floor(bounds.top + bounds.height / 2),
@@ -113,21 +114,21 @@ async function testLinks(run) {
     await run(change => document.querySelector('.sr-grid [data-delta="' + change + '"]').click(), delta);
     await verifyReturn(run, delta === 1 ? 31 : 30);
   }
-  for (const tab of ['PROJECTS', 'HOLIDAY_DECOR']) {
+  for (const tab of ['SUPPLIES', 'HOLIDAY_DECOR', 'ALL']) {
     await run(activateTab, tab);
     await verifyReturn(run, 30);
   }
   assert.equal(await run(() => document.querySelector('[data-module="map-zones/27.PH-POOL"]').hash), '#map-zones/27.PH-POOL');
-  assert(await run(() => document.querySelector('[data-module=table-management]').getAttribute('aria-disabled') === 'true'));
+  assert(await run(() => !document.querySelector('[data-module=table-management]')));
 }
 
-async function verifyReload(send, run) {
+async function verifyReload(send, run, index) {
   const url = await run(() => location.origin + location.pathname + location.search + '&restore=1#home');
   await send('Page.navigate', { url });
   for (let i = 0; i < 100; i++) {
     const loaded = await run(target => location.href === target && document.readyState === 'complete' &&
       performance.getEntriesByType('navigation')[0]?.loadEventEnd > 0 && Boolean(document.querySelector('#workspaces a')), url);
-    if (loaded) return run(settled, 1);
+    if (loaded) return run(settled, index);
     await wait(40);
   }
   throw Error('Home did not reopen');
@@ -139,7 +140,9 @@ export async function checkHome(device, send, run) {
   await run(settled, 0);
   const layout = await run(geometry, device);
   assert.deepEqual(layout.names, ['Map & Zones', 'Agronomy', 'Monthly Plan', 'GDD Guard', 'Profit & Tags', 'Farm Photos',
-    'Wood Shop', 'Materials BOM', 'Holidays', 'Pool Hangout', 'Cash & Labor', 'Table Mgmt']);
+    'Wood Shop', 'Materials BOM', 'Holidays', 'Pool Hangout', 'Cash & Labor', 'Stock Room',
+    'Drive Mode & AV', 'Action Que', 'Container Par', 'Workshop & QR Manuals', 'Family Labor', 'Docks & Orders',
+    'Ops Equipment', 'Solar & Irrigation BOM', 'Holiday Planner', 'Farm AI', 'Family Comms', 'Crop & Stand AV']);
   await swipe(device, send, layout);
   await run(settled, 1);
   await testLinks(run);
@@ -152,6 +155,7 @@ export async function checkHome(device, send, run) {
     await page(index);
     await run(settled, index);
   }
-  await verifyReload(send, run);
-  console.log(device + ' home | 2 x 6 cards, swipe, arrows, pagination, return, reload and live links passed');
+  await verifyReload(send, run, 1);
+  await checkOrganizer(device, send, run, settled, verifyReload);
+  console.log(device + ' home | 4 pages of 6 cards, drawer, organizing, swipe, arrows, reload and live links passed');
 }

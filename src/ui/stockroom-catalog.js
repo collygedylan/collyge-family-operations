@@ -1,4 +1,5 @@
-import { tabs, format, matchingItems, footage, visibleItems, singularUnit } from '../engine/inventory-catalog.js';
+import { stockTabs as tabs } from '../core/stockroom-overview.js';
+import { format, matchingItems, footage, visibleItems, singularUnit } from '../engine/inventory-catalog.js';
 import { escapeHtml as h, icon } from './stockroom-icons.js';
 import { showStoredPhotos } from '../services/intake-media.js';
 import { inventoryAdapter } from '../services/inventory-persistence.js';
@@ -16,10 +17,10 @@ export async function openStockroomAdapter(signal, refresh, report) {
 
 export function stockroomTab(hash) {
   const tab = new URLSearchParams(hash.split('?')[1]).get('tab');
-  return Object.hasOwn(tabs, tab) ? tab : 'TOOLS';
+  return Object.hasOwn(tabs, tab) ? tab : 'ALL';
 }
 
-const symbols = { TOOLS: 'Tools', SUPPLIES: 'Box', HOLIDAY_DECOR: 'TreePine', PROJECTS: 'Clipboard' };
+const symbols = { ALL: 'Grid', TOOLS: 'Tools', SUPPLIES: 'Box', HOLIDAY_DECOR: 'TreePine', PROJECTS: 'Clipboard' };
 export const modes = {
   rapid: 'Rapid Shop Walkaround', single: 'Single Item Photo', receipt: 'Scan Store Receipt', manual: 'Manual Entry'
 };
@@ -211,7 +212,7 @@ export function renderItems(view) {
   const rows = visibleItems(view.data, view.catalog, view.filter);
   const results = view.root.querySelector('.sr-results');
   const title = view.catalog.categories.find(row => row.id === view.filter.aisle)?.subcategory;
-  const label = title || view.filter.department || 'All ' + tabs[view.tab];
+  const label = title || view.filter.department || (view.tab === 'ALL' ? 'All items' : 'All ' + tabs[view.tab]);
   results.innerHTML = `<div class="sr-heading"><h2>${h(label)}</h2><span>${rows.length} ${rows.length === 1 ? 'item' : 'items'}</span></div>
     <div class="sr-grid">${rows.map(card).join('')}</div>`;
   showStoredPhotos(results);

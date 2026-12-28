@@ -58,9 +58,16 @@ async function verifyBackfill(send, run, db, directory) {
   try {
     await new Promise(resolve => service.listen(0, '127.0.0.1', resolve));
     await load(send, run, 'http://127.0.0.1:' + service.address().port + '/#stockroom', 'ai');
+    const before = await readInventory(db);
+    const missing = before.items.filter(item => !item.stock_photo_url).map(item => item.id);
+    assert.equal(missing.length, 45);
     await run(checkPhotoBatch);
     const { items } = await readInventory(db);
     assert.equal(items.filter(row => row.stock_photo_url).length, 46);
+    const generated = items.filter(row => missing.includes(row.id));
+    assert.equal(generated.length, 45);
+    await run(checkThumbnails, generated.map(({ id, photo_status, raw_photo_url, stock_photo_url }) =>
+      ({ id, photo_status, raw_photo_url, stock_photo_url })));
   } finally {
     await new Promise(resolve => service.close(resolve));
   }
@@ -81,17 +88,31 @@ async function checkPhotoBatch() {
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   if (!progressed || !action.disabled || !action.textContent.includes('(0)')) throw Error('Backfill progress or completion failed');
-  const image = get('.sr-product .sr-photo img');
-  if (!image.src.includes('inventory-stock/') || !get('.sr-photo small').textContent.includes('AI preview')) {
-    throw Error('Missing generated product thumbnail');
+}
+
+async function checkThumbnails(items) {
+  const stock = items.filter(item => !item.raw_photo_url);
+  if (stock.length !== 43) throw Error('Expected all 43 seeded products');
+  for (const item of items) {
+    const photo = document.querySelector('.sr-product[data-id="' + item.id + '"] .sr-photo');
+    const image = photo?.querySelector('img');
+    const badge = photo?.querySelector('small')?.textContent;
+    const raw = item.photo_status === 'USE_RAW';
+    const expected = raw ? item.raw_photo_url : item.stock_photo_url;
+    if (!image || image.getAttribute('src') !== expected) throw Error('Photo disagrees with saved ' + item.photo_status);
+    if (!item.stock_photo_url.includes('inventory-stock/')) throw Error('Missing generated stock asset');
+    if (raw && badge) throw Error('Original photo should retain raw selection');
+    if (!raw && badge !== 'AI preview') throw Error('Missing generated thumbnail badge for ' + item.photo_status);
   }
+  const image = document.querySelector('.sr-product[data-id="' + stock[0].id + '"] img');
+  image.loading = 'eager';
   await image.decode();
 }
 
 async function checkReadyOnHome() {
   document.querySelector('.sr-bottom a').click();
   for (let i = 0; i < 100; i++) {
-    const label = document.querySelector('#workspaces [data-stock-tab=PROJECTS] small')?.textContent;
+    const label = document.querySelector('#workspaces [data-stock-tab=SUPPLIES] small')?.textContent;
     if (label === 'Supplies 4 · 1 ready project') return;
     await new Promise(resolve => setTimeout(resolve, 30));
   }
