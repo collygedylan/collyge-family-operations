@@ -62,13 +62,16 @@ function nullSpecs() {
     'battery_included', 'size_or_volume', 'color_or_finish', 'notes'].map(key => [key, null]));
 }
 
-test('backfill preserves 63 bundled photos, retries failure and processes only missing photos once', async () => {
+test('backfill preserves 79 bundled photos, retries failure and processes only missing photos once', async () => {
   const path = 'backfill-stock-photos';
   const catalog = (await post('snapshot')).items;
-  assert.equal(catalog.length, 63);
-  const bundled = new Map(inventorySnapshot().items.map(row => [row.id, row.stock_photo_url]));
-  assert.equal(new Set(bundled.values()).size, 63);
-  assert.deepEqual(new Set(catalog.map(row => row.id)), new Set(bundled.keys()));
+  assert.equal(catalog.length, 90);
+  const expected = inventorySnapshot().items;
+  const bundled = new Map(expected.filter(row => row.stock_photo_url).map(row => [row.id, row.stock_photo_url]));
+  assert.equal(new Set(bundled.values()).size, 79);
+  assert.deepEqual(new Set(catalog.map(row => row.id)), new Set(expected.map(row => row.id)));
+  const pending = expected.filter(row => !row.stock_photo_url).map(row => row.id);
+  assert.equal(pending.length, 11);
   const ids = [];
   for (const name of ['Unpictured tool', 'Unpictured accessory']) {
     const { result } = await command('saveItem', {
@@ -78,7 +81,7 @@ test('backfill preserves 63 bundled photos, retries failure and processes only m
   }
   const initial = (await post('snapshot')).items;
   const seeds = initial.filter(row => bundled.has(row.id));
-  assert.equal(seeds.length, 63);
+  assert.equal(seeds.length, 79);
   assert(seeds.every(row => row.photo_status === 'READY' && row.stock_photo_url === bundled.get(row.id)));
   const itemId = ids[0];
   const readPhoto = async () => (await post('snapshot')).items.find(row => row.id === itemId).stock_photo_url;
@@ -93,19 +96,19 @@ test('backfill preserves 63 bundled photos, retries failure and processes only m
   const pair = await Promise.all([post(path, { itemId }), post(path, { itemId })]);
   assert.equal(pair.reduce((sum, row) => sum + row.generated, 0), 1);
   const first = await readPhoto();
-  assert.equal((await post(path)).generated, 1);
+  assert.equal((await post(path)).generated, 12);
   const final = (await post('snapshot')).items;
   assert.equal(await readPhoto(), first);
   assert.deepEqual(Buffer.from(await (await fetch(base + first)).arrayBuffer()), bytes);
-  const generated = final.filter(row => ids.includes(row.id));
-  assert.equal(generated.length, 2);
+  const generated = final.filter(row => ids.includes(row.id) || pending.includes(row.id));
+  assert.equal(generated.length, 13);
   assert(generated.every(row => row.stock_photo_url.startsWith('/inventory-stock/' + row.id + '.webp?')));
   assert(final.every(row => row.photo_status === 'READY'));
   assert.deepEqual(final.filter(row => bundled.has(row.id)), seeds);
   const quantities = rows => new Map(rows.map(row => [row.id, row.qty_on_hand]));
   assert.deepEqual(quantities(final), quantities(initial));
   assert.equal((await post(path)).generated, 0);
-  assert.equal(calls, 2);
+  assert.equal(calls, 13);
   await post(path, { itemId: null }, 400);
 });
 

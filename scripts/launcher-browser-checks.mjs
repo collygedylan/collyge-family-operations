@@ -178,7 +178,7 @@ export async function checkOverview() {
       await new Promise(resolve => requestAnimationFrame(resolve));
     }
     const items = [...root.querySelectorAll('.sr-product')];
-    if (items.length !== 63 || new Set(items.map(row => row.dataset.id)).size !== 63) throw Error('Expected 63 distinct SKUs');
+    if (items.length !== 90 || new Set(items.map(row => row.dataset.id)).size !== 90) throw Error('Expected 90 distinct SKUs');
   }
   await verifyCatalog();
   if (!root.querySelector('.sr-pills [data-page=ALL][aria-pressed=true]')) throw Error('Wrong default overview');

@@ -235,3 +235,115 @@ export const woodShopAudit = [
     specs_json: { size_or_volume: '14 cu in' }
   })
 ];
+
+// Shop Batch #2. Keep the original count descriptions when the unit enum is broader.
+export const shopBatchTwo = [
+  item(301, 'Valves & Hose Bibbs', 'Netafim Electric Irrigation Valve (Dorot 24VAC)', {
+    brand: 'Netafim / Dorot', model_number: 'S-80-2-NC', qty_on_hand: 18,
+    specs_json: { notes: "S-80-2-NC • 24VAC • Normally Closed • Flow control • Prod A19" }
+  }),
+  item(302, 'Pressure Regulators', 'Senninger 12 PSI Inline Pressure Regulator', {
+    brand: 'Senninger', model_number: '12 PSI Inline', qty_on_hand: 17,
+    specs_json: { notes: "12 PSI • 2–20 GPM • Inline • Orlando, FL" }
+  }),
+  item(303, 'Sprinkler Heads & Risers', 'Orbit Center-Strip Pattern Shrub Sprinkler', {
+    brand: 'Orbit', model_number: 'Center-Strip Shrub Head', qty_on_hand: 9,
+    specs_json: { notes: "Center-Strip pattern • Black shrub head" }
+  }),
+  item(304, 'Drip Fittings & Adapters', 'Project Source 3/4-in Threaded PVC Drip Female Adapter', {
+    brand: 'Project Source', model_number: '3/4-in FHT x FPT Drip Adapter', qty_on_hand: 6,
+    specs_json: { notes: "3/4-in PVC • FHT swivel w/ washer x FPT" }
+  }),
+  item(305, 'Sprinkler Heads & Risers', 'Orbit 12-ft Adjustable Pattern Shrub Riser', {
+    brand: 'Orbit', model_number: '12-ft Adjustable Shrub Riser', qty_on_hand: 8,
+    specs_json: { notes: "12 ft (3.6 m) • 0–360° • Green riser shaft • MPT base" }
+  }),
+  item(306, 'Sprinkler Heads & Risers', 'Rain Bird 1800 Series 2" Pop-Up Sprinkler (1802VAN)', {
+    brand: 'Rain Bird', model_number: '1802VAN', qty_on_hand: 4, upc: '077985015657',
+    specs_json: { notes: "2\" pop-up (50 mm) • 0–360° adjustable arc • Up to 15' • 1/2\" female threaded inlet" }
+  }),
+  item(307, 'Valves & Hose Bibbs', 'ProLine 3/4-in Brass Quarter-Turn Hose Bibb', {
+    brand: 'ProLine', model_number: '3/4-in Brass Hose Bibb', qty_on_hand: 4,
+    specs_json: { notes: "3/4-in MPT x 3/4-in MHT angled outlet • Brass body • Red quarter-turn T-handle • cUPC" }
+  }),
+  item(308, 'PVC Fittings & Couplings', 'IPEX Schedule 40 PVC Slip Coupling', {
+    brand: 'IPEX', model_number: 'SCH 40 Slip Coupling', qty_on_hand: 12, upc: '622454354404',
+    specs_json: { notes: "SCH 40 • ASTM D2466 • PVC-I • NSF-pw • Slip x Slip" }
+  }),
+  item(309, 'Drip Fittings & Adapters', 'Rain Bird Male Threaded Barb Adapter (A50865)', {
+    brand: 'Rain Bird', model_number: 'A50865', qty_on_hand: 6,
+    specs_json: { notes: "Part #A50865 • Black plastic • MPT x barb insert" }
+  }),
+  item(310, 'PVC Fittings & Couplings', 'IPEX 3/4-in Schedule 40 PVC Slip Tee', {
+    brand: 'IPEX', model_number: '3/4" SCH 40 Slip Tee', qty_on_hand: 29,
+    specs_json: { notes: "3/4\" x 3/4\" x 3/4\" • SCH 40 • ASTM D2466 • PVC-I • NSF-pw • Slip x Slip x Slip" }
+  }),
+  item(311, 'PVC Fittings & Couplings', '1-1/2-in PVC-U Threaded Pipe Union', {
+    brand: 'Generic / PVC-U', model_number: '1-1/2" FPT Union', qty_on_hand: 3,
+    specs_json: { notes: "1-1/2\" • FPT x FPT • ASTM F1970 • NSF-61 • Lead-Free (LF)" }
+  }),
+  item(312, 'PVC Fittings & Couplings', 'Charlotte Pipe 1-1/2-in Sch 40 PVC Male Adapter (436-015)', {
+    brand: 'Charlotte Pipe', model_number: '436-015', qty_on_hand: 12,
+    specs_json: { notes: "1-1/2\" • Slip x MPT • SCH 40 • ASTM D2466 • PVC-I • NSF-pw" }
+  }),
+  item(313, 'PVC Fittings & Couplings', 'Charlotte Pipe 3/4-in x 1/2-in Sch 40 PVC Reducer Bushing (438-101)', {
+    brand: 'Charlotte Pipe', model_number: '438-101', qty_on_hand: 12, upc: '611942038237',
+    specs_json: { notes: "3/4\" Spigot x 1/2\" FPT • SCH 40 • ASTM D-2466 • PVC-I • NSF-pw" }
+  }),
+  item(314, 'PVC Fittings & Couplings', 'Charlotte Pipe 3/4-in Sch 40 PVC Slip Cap (447-007)', {
+    brand: 'Charlotte Pipe', model_number: '447-007', qty_on_hand: 9,
+    specs_json: { notes: "3/4\" Slip (socket) • SCH 40 • ASTM D2466 • PVC-I • NSF-pw" }
+  }),
+  item(315, 'Edging & Stakes', 'EasyFlex 8" Composite Anchoring Spikes (1984-10)', {
+    brand: 'EasyFlex', model_number: '1984-10', qty_on_hand: 63, unit_label: 'stakes',
+    specs_json: { notes: "8\" heavy-duty composite • For No-Dig edging • Rust- and corrosion-proof", size_or_volume: 'spikes' }
+  }),
+  item(316, 'Poly & Drip Fittings', '2" Poly Insert 90° Elbow (UPPE-20)', {
+    brand: 'Generic / Poly', model_number: 'UPPE-20', qty_on_hand: 14, upc: '777808130986',
+    specs_json: { notes: "2\" Barb x 2\" Barb • 90° elbow • Gray polypropylene • ASTM D2609 • UPC/PW" }
+  }),
+  item(317, 'Poly & Drip Fittings', '2" Poly Insert Tee (UPPT-20)', {
+    brand: 'Generic / Poly', model_number: 'UPPT-20', qty_on_hand: 12, upc: '777808131877',
+    specs_json: { notes: "2\" Barb x 2\" Barb x 2\" Barb • Gray polypropylene" }
+  }),
+  item(318, 'Poly & Drip Fittings', '2" Poly Insert Coupling (UPPC-20)', {
+    brand: 'Generic / Poly', model_number: 'UPPC-20', qty_on_hand: 24, upc: '777808130894',
+    specs_json: { notes: "2\" Barb x 2\" Barb • Gray polypropylene • UPC/PW" }
+  }),
+  item(319, 'Valves & Hose Bibbs', '1" Sch 40 PVC Threaded Ball Valve', {
+    brand: 'B&K / Mueller', model_number: '1" SCH 40 FPT Ball Valve', qty_on_hand: 14,
+    specs_json: { notes: "1\" FPT x FPT • White SCH 40 PVC • Red T-handle • 150 PSI @ 73°F • ASTM F1970 • NSF-pw" }
+  }),
+  item(320, 'Cordless Trimmers & Power Heads', 'Kobalt 48V Max Brushless Universal Connect Power Head', {
+    brand: 'Kobalt', model_number: '48V Max (24V x 2) Universal Connect', qty_on_hand: 1,
+    specs_json: { notes: "48V Max (24V x 2) brushless • 2-speed • Onboard charge indicator • Universal Connect attachment coupler" }
+  }),
+  item(321, 'Shovels & Spades', 'Kobalt 5-in Trenching Spade (TRS-5CF-K)', {
+    brand: 'Kobalt', model_number: 'TRS-5CF-K', qty_on_hand: 1, upc: '755625046109',
+    specs_json: { notes: "5-in heavy-gauge red steel blade • Blue fiberglass handle • Built-in foot step • Comfort grip" }
+  }),
+  item(322, 'Tampers & Compactors', 'Kobalt 10-in x 10-in Steel Handle Tamper', {
+    brand: 'Kobalt', model_number: '10-in x 10-in Steel Tamper', qty_on_hand: 1,
+    specs_json: { notes: "10-in x 10-in welded steel head • All-steel blue handle • Cushioned end grip" }
+  }),
+  item(323, 'Driver Bit Sets', 'Kobalt 45-Piece Impact Driver Bit Set', {
+    brand: 'Kobalt', model_number: '45-Pc Impact Bit Set', qty_on_hand: 1, unit_label: 'kits',
+    specs_json: { notes: "1/4-in impact-rated hex shank bits (Torx, Phillips, Square, Slotted) • Magnetic bit holder • Nut drivers • Hard case", size_or_volume: 'set' }
+  }),
+  item(324, 'Plant Tying & Pruning', 'WORKPRO Plant Tying Machine (Garden Tapener)', {
+    brand: 'WORKPRO', model_number: 'Garden Tapener', qty_on_hand: 1,
+    specs_json: { notes: "Green tape spool • Black squeeze handle/jaw • For tying vines, tomatoes, and nursery stock" }
+  }),
+  item(325, 'Hammers & Sledges', 'Kobalt 6-lb Sledgehammer', {
+    brand: 'Kobalt', model_number: '6-lb Fiberglass Sledgehammer', qty_on_hand: 1,
+    specs_json: { notes: "6 lb forged steel head • Blue/black fiberglass handle • Textured grip" }
+  }),
+  item(326, 'Extension Cord Reels', 'Hyper Tough 50-ft 14/3 Extension Cord Reel (ULH-009A)', {
+    brand: 'Hyper Tough', model_number: 'ULH-009A', qty_on_hand: 1, length_ft_each: 50,
+    specs_json: { notes: "50 ft SJTW 14AWG x 3C • 4 grounded outlets • 10A / 125V / 1250W • Power switch & safety overload reset" }
+  }),
+  item(327, 'Deck & Wood Screws', 'Simpson Strong-Tie Deck-Drive DSV Wood Screws (DSVT3R770)', {
+    brand: 'Simpson Strong-Tie', model_number: 'DSVT3R770', qty_on_hand: 1, unit_label: 'packs',
+    specs_json: { notes: "#10 x 3\" (4.8 x 76mm) • Exterior Grade • T-25 star drive (bit included) • Rimmed flat head with nibs", size_or_volume: 'tub (770-ct)', pieces_per_box: 770 }
+  })
+];

@@ -22,7 +22,8 @@ export const lowesTaxonomy = [
     'Zero-Turn Mowers'
   ]),
   ...department('TOOLS', 3, 'Hand Tools', 'Hammer', [
-    'Screwdrivers & Ratcheting', 'Pliers & Pipe Wrenches', 'Hammers & Pry Bars', 'Wrenches & Sockets', 'Measuring & Levels'
+    'Screwdrivers & Ratcheting', 'Pliers & Pipe Wrenches', 'Hammers & Pry Bars', 'Wrenches & Sockets', 'Measuring & Levels',
+    'Hammers & Sledges'
   ]),
   ...department('TOOLS', 4, 'Paint Sprayers & Equipment', 'SprayCan', [
     'Airless Paint Sprayers', 'HVLP Paint Guns', 'Sprayer Tips & Hoses'
@@ -44,7 +45,7 @@ export const lowesTaxonomy = [
   ]),
   ...department('SUPPLIES', 10, 'Hardware & Fasteners', 'Nut', [
     'Wood & Deck Screws', 'Brad & Finish Nails', 'Bolts/Nuts & Washers', 'Brackets & Ties', 'Anchors', 'Hinges & Latches',
-    'Door & Cabinet Hardware'
+    'Door & Cabinet Hardware', 'Deck & Wood Screws'
   ]),
   ...department('SUPPLIES', 11, 'Electrical', 'Zap', [
     'Wire & UF-B Cable', 'Conduit & Fittings', 'Outlets/GFCI & Switches', 'Weatherproof Boxes', 'Breakers', 'Wire Nuts & Staples',
@@ -70,5 +71,16 @@ export const lowesTaxonomy = [
   ...department('TOOLS', 20, 'Shop Cooling & Ventilation', 'Plug', ['Floor Fans']),
   ...department('TOOLS', 21, 'Paint & Finishing', 'PaintBucket', ['Ratchet Caulk Guns']),
   ...department('TOOLS', 22, 'Woodworking & Clamps', 'Hammer', ['Bar Clamps']),
-  ...department('TOOLS', 23, 'Layout & Measuring', 'Construction', ['Measuring Wheels', 'Open-Reel Tapes'])
+  ...department('TOOLS', 23, 'Layout & Measuring', 'Construction', ['Measuring Wheels', 'Open-Reel Tapes']),
+  ...department('SUPPLIES', 24, 'Irrigation & Plumbing', 'Pipette', [
+    'Valves & Hose Bibbs', 'Pressure Regulators', 'Sprinkler Heads & Risers', 'Drip Fittings & Adapters',
+    'PVC Fittings & Couplings', 'Poly & Drip Fittings'
+  ]),
+  ...department('SUPPLIES', 25, 'Lawn, Garden & Landscaping', 'Trees', ['Edging & Stakes']),
+  ...department('TOOLS', 26, 'Outdoor Power Equipment', 'Trees', ['Cordless Trimmers & Power Heads']),
+  ...department('TOOLS', 27, 'Lawn & Garden Hand Tools', 'Trees', [
+    'Shovels & Spades', 'Tampers & Compactors', 'Plant Tying & Pruning'
+  ]),
+  ...department('TOOLS', 28, 'Power Tool Accessories', 'Wrench', ['Driver Bit Sets']),
+  ...department('TOOLS', 29, 'Electrical & Extension Cords', 'Cable', ['Extension Cord Reels'])
 ];

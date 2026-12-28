@@ -2,8 +2,8 @@
 /** @import { InventorySnapshot, InventoryItem, InventoryInput, PhotoStatus } from './inventory-contracts.ts' */
 import { newId } from './uuid.js';
 
-import { auditedInventory, lowesTaxonomy, migratePhoto } from './inventory-seed.js';
-import { woodShopAudit, toolAudit, holidayAudit } from './inventory-audit.js';
+import { auditedInventory, lowesTaxonomy, migratePhoto, missingShopBatchTwo } from './inventory-seed.js';
+import { woodShopAudit, toolAudit, holidayAudit, shopBatchTwo } from './inventory-audit.js';
 import { units } from '../engine/inventory-catalog.js';
 import { applyPhoto, queuePhoto, receiptCommand, recordCapture } from '../engine/intake-commands.js';
 import {
@@ -14,6 +14,21 @@ import {
 const seededAt = new Date().toISOString();
 const original = [...holidayAudit, ...toolAudit];
 const additions = new Set(woodShopAudit.map(item => item.id));
+const batchAisles = new Set(shopBatchTwo.map(row => row.aisle));
+const batchCategories = lowesTaxonomy.filter(row => batchAisles.has(row.subcategory));
+
+/** @param {InventorySnapshot} data */
+function upgradeShopBatchTwo(data) {
+  const ids = new Set(data.items.map(item => item.id));
+  if (!original.every(row => ids.has(row.id))) return;
+  const missing = batchCategories.filter(seed => !data.categories.some(category =>
+    category.id === seed.id || (category.top_tab === seed.top_tab && category.department === seed.department &&
+      category.subcategory === seed.subcategory)));
+  if (missing.length) data.categories = [...data.categories, ...structuredClone(missing)];
+  if (shopBatchTwo.every(row => ids.has(row.id))) return;
+  const added = missingShopBatchTwo(data.categories, data.items);
+  if (added.length) data.items = [...data.items, ...added.map(seedRow)];
+}
 
 /** @param {InventorySnapshot} data */
 function upgradeWoodShop(data) {
@@ -36,15 +51,21 @@ function seedRow(row) {
 }
 
 /** @returns {InventorySnapshot} */
-export function inventorySnapshot() {
+export function inventoryBase() {
   const items = auditedInventory(lowesTaxonomy).map(seedRow);
-  return hydrateInventory({ items, categories: structuredClone(lowesTaxonomy), projects: [], requirements: [], transactions: [] });
+  return { items, categories: structuredClone(lowesTaxonomy), projects: [], requirements: [], transactions: [] };
+}
+
+/** @returns {InventorySnapshot} */
+export function inventorySnapshot() {
+  return hydrateInventory(inventoryBase());
 }
 
 /** @param {InventorySnapshot} data */
 export function hydrateInventory(data) {
   data.transactions ??= [];
   upgradeWoodShop(data);
+  upgradeShopBatchTwo(data);
   data.categories.sort((a, b) => a.sort_order - b.sort_order);
   data.items = data.items.map(item => ({
     ...migratePhoto(item), total_length_ft: Number((item.qty_on_hand * (item.length_ft_each ?? 0)).toPrecision(15))

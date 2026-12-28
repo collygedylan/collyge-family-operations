@@ -13,12 +13,12 @@ test('Stock Room includes each SKU once and supports shared filters', () => {
   const data = inventorySnapshot();
   const all = stockCatalog(data, 'ALL');
   assert.deepEqual(Object.keys(stockTabs), ['ALL', 'TOOLS', 'SUPPLIES', 'HOLIDAY_DECOR', 'PROJECTS']);
-  assert.equal(all.items.length, 63);
+  assert.equal(all.items.length, 90);
   assert.equal(all.categories.length, data.categories.length);
   const filter = { department: '', aisle: '', stock: '', query: '', location: '' };
   const visible = visibleItems(data, all, filter);
-  assert.equal(visible.length, 63);
-  assert.equal(new Set(visible.map(row => row.item.id)).size, 63);
+  assert.equal(visible.length, 90);
+  assert.equal(new Set(visible.map(row => row.item.id)).size, 90);
   const boxes = visibleItems(data, all, { ...filter, location: 'Wood Shop', query: '088700972148' });
   assert.deepEqual(boxes.map(row => row.item.model_number), ['EZ34DO-HW']);
   const query = visibleItems(data, all, { ...filter, query: 'Avanti' });

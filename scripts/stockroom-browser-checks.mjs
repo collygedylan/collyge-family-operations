@@ -16,10 +16,12 @@ export async function studioChecks(device) {
   background('.sr-product', 'rgb(26, 20, 22)');
   background('.sr-photo', 'rgb(248, 250, 252)');
   const photos = () => [...root.querySelectorAll('.sr-grid .sr-photo img')];
-  for (let n = 0; n < 60 && photos().length < 63; n++) await new Promise(resolve => requestAnimationFrame(resolve));
+  for (let n = 0; n < 60 && root.querySelector('.sr-grid template'); n++) await new Promise(resolve => requestAnimationFrame(resolve));
   const images = photos();
-  if (images.length !== 63 || new Set(images.map(img => img.src)).size !== 63 || get('.sr-photo svg')) {
-    throw Error('Expected 63 distinct studio photos');
+  if (root.querySelectorAll('.sr-grid .sr-product').length !== 90 ||
+      root.querySelectorAll('.sr-photo:not(:has(img)) svg').length !== 11) throw Error('Missing category fallbacks');
+  if (images.length !== 79 || new Set(images.map(img => img.src)).size !== 79 || get('.sr-photo:has(img) svg')) {
+    throw Error('Expected 79 distinct studio photos');
   }
   for (const [i, img] of images.entries()) {
     const style = getComputedStyle(img);
@@ -39,7 +41,7 @@ export async function studioChecks(device) {
   get('[data-options]').click();
   const button = get('[data-backfill]');
   if (!button.offsetWidth || !button.textContent.includes('Generate Missing Photos (')) throw Error('Missing photo action');
-  if (!button.disabled || !button.textContent.includes('(0)')) throw Error('Unexpected missing photos');
+  if (button.disabled || !button.textContent.includes('(11)')) throw Error('Unexpected missing photos');
   get('[data-options]').click();
 }
 
@@ -95,7 +97,7 @@ export function catalogChecks(device) {
   verify(getComputedStyle(get('.sr-photo')).backgroundColor === 'rgb(36, 30, 32)', 'fallback pad');
   click('[data-options]');
   const action = get('[data-backfill]');
-  verify(!action.disabled && action.textContent.includes('(1)'), 'one manual photo missing');
+  verify(!action.disabled && action.textContent.includes('(12)'), 'one more manual photo missing');
   action.click();
   const message = 'Add OPENAI_API_KEY or GEMINI_API_KEY to .env and start the local server to auto-generate studio stock photos, or tap any item card to upload a photo.';
   verify(get('.sr-note').textContent === message, 'missing setup guidance');

@@ -26,27 +26,33 @@ let requests = 0;
 
 async function checkFiles() {
   const order = createHash('sha256');
+  const batch = createHash('sha256');
   let total = 0;
-  assert.equal(items.length, 63);
-  assert.equal(new Set(Object.values(expected)).size, 63);
-  for (const item of items) {
+  assert.equal(items.length, 90);
+  assert.equal(new Set(Object.values(expected).filter(Boolean)).size, 79);
+  const pending = items.filter(item => !item.stock_photo_url);
+  assert.deepEqual(pending.map(item => Number(item.id.slice(-3))), [301, 302, 306, 308, 310, 316, 317, 318, 319, 321, 324]);
+  assert(pending.every(item => item.photo_status === 'NONE' && item.raw_photo_url === null));
+  for (const item of items.filter(row => row.stock_photo_url)) {
     assert.equal(item.photo_status, 'READY');
     assert.match(item.stock_photo_url, /^\.\/assets\/inventory-stock\/[\w-]+\.webp$/);
     const image = await readFile(new URL(item.stock_photo_url, root));
     const { digest, bytes } = await verifyRaster(image, item.name);
-    order.update(item.id).update(digest);
+    const hash = Number(item.id.slice(-3)) >= 301 ? batch : order;
+    hash.update(item.id).update(digest);
     total += bytes;
   }
   assert(total < 1800000);
   // Bind the visually reviewed contact sheet to the actual audit IDs, including variant order.
   assert.equal(order.digest('hex'), 'f364827aa85076cadbc94260ddd97f0bbc4d8ed5fb86cb33e8ca910101ecd0c0');
+  assert.equal(batch.digest('hex'), '2af7bb30866851be77c11c2713425e961b3ab1b5cd92212edbe3376472538488');
   await assert.rejects(verifyRaster(Buffer.alloc(70001), 'oversize'), /Oversize/);
   await assert.rejects(verifyRaster(Buffer.from('not a photo'), 'invalid'));
-  console.log('Verified all 63 photos and audit IDs,', total, 'bytes');
+  console.log('Verified all 79 photos and audit IDs,', total, 'bytes');
 }
 
 function woodShop() {
-  const added = items.slice(43);
+  const added = items.slice(43, 63);
   assert.deepEqual(added.map(item => item.qty_on_hand), [7, 9, 12, 22, 3, 1, 3, 20, 1, 1, 1, 5, 1, 2, 2, 1, 1, 4, 2, 3]);
   assert.deepEqual(added.slice(-2).map(item => item.upc), ['088700972148', '088700019843']);
   const old = { items: structuredClone(items.slice(0, 43)), categories: categories.filter(row =>
@@ -55,7 +61,7 @@ function woodShop() {
   first.qty_on_hand = 2;
   first.stock_photo_url = 'https://drive.google.com/file/d/keep/view';
   const migrated = hydrateInventory(old);
-  assert.equal(migrated.items.length, 63);
+  assert.equal(migrated.items.length, 90);
   assert.equal(migrated.items[0].stock_photo_url, first.stock_photo_url);
   assert.equal(migrated.items[0].qty_on_hand, 2);
   for (const [i, item] of added.entries()) {
@@ -70,12 +76,12 @@ function woodShop() {
 function migration() {
   const obsolete = [null, '', 'data:image/svg+xml,legacy', './assets/inventory-stock/broken.webp',
     '/inventory-stock/old.jpg', 'https://example.invalid/placeholder.png', 'simulated:42'];
-  const rows = items.map((item, index) => ({ ...item, stock_photo_url: obsolete[index % obsolete.length],
+  const rows = items.map((item, index) => ({ ...item, stock_photo_url: item.stock_photo_url ? obsolete[index % obsolete.length] : null,
     photo_status: 'NONE', qty_on_hand: 98, primary_category_id: categories[0].id, storage_location: 'Custom shelf' }));
   const settings = rows.map(row => ({ key: 'stockroom_inventory_items_' + row.id, value: JSON.stringify(row) }));
   const fromSheets = sheetsInventory({ App_Settings: settings });
   for (const [i, item] of fromSheets.items.entries()) {
-    assert.deepEqual(item, { ...rows[i], stock_photo_url: expected[item.id], photo_status: 'READY',
+    assert.deepEqual(item, { ...rows[i], stock_photo_url: expected[item.id], photo_status: expected[item.id] ? 'READY' : 'NONE',
       total_length_ft: Number((98 * (item.length_ft_each ?? 0)).toPrecision(15)) });
   }
   const sample = fromSheets.items[0];
@@ -126,17 +132,21 @@ async function session(page, url) {
     localStorage.setItem(key, JSON.stringify({ tables, lastSync: new Date() }));
   }, { login, storageKey, tables });
   await page.goto(url + 'index.html#stockroom');
-  await page.waitForSelector('.sr-grid .sr-product:nth-child(63)');
+  await page.waitForSelector('.sr-grid .sr-product:nth-child(90)');
 }
 
 function inspectCards(expected) {
   const cards = [...document.querySelectorAll('.sr-grid .sr-product')];
-  if (cards.length !== 63 || document.querySelector('.sr-heading h2').textContent !== 'All items') throw Error('Missing items');
+  if (cards.length !== 90 || document.querySelector('.sr-heading h2').textContent !== 'All items') throw Error('Missing items');
   const seen = new Set();
   for (const [index, card] of cards.entries()) {
     const frame = card.querySelector('.sr-photo');
     const image = frame.querySelector('img');
     const id = card.dataset.id;
+    if (expected[id] === null) {
+      if (image || !frame.querySelector('svg')) throw Error('Missing fallback ' + id);
+      continue;
+    }
     if (frame.querySelector('svg') || !image || image.getAttribute('src') !== expected[id]) throw Error('Wrong image ' + id);
     if (image.getAttribute('width') !== '80' || image.getAttribute('height') !== '80') throw Error('Intrinsic size ' + id);
     if (getComputedStyle(frame).backgroundColor !== 'rgb(248, 250, 252)') throw Error('Studio frame ' + id);
@@ -210,29 +220,29 @@ async function checkDevice(browser, url, name, width, height) {
   page.setDefaultTimeout(15000);
   await session(page, url);
   await page.evaluate(studioChecks, name.toLowerCase());
-  assert.equal(await page.evaluate(inspectCards, expected), 63);
-  assert.equal(responses.size, 63);
+  assert.equal(await page.evaluate(inspectCards, expected), 79);
+  assert.equal(responses.size, 79);
   for (const status of responses.values()) assert.equal(status, 200);
   const before = requests;
   await page.context().setOffline(true);
   await page.evaluate(() => { location.hash = '#home'; });
   await page.waitForSelector('#view-home:not([hidden])');
   const ready = await page.evaluate(reopen);
-  await page.waitForSelector('.sr-grid .sr-product:nth-child(63)');
+  await page.waitForSelector('.sr-grid .sr-product:nth-child(90)');
   assert.equal(ready.frame.complete, 8, 'Above-fold photos missed the first animation frame');
   await page.evaluate(studioChecks, name.toLowerCase());
-  assert.equal(await page.evaluate(inspectCards, expected), 63);
+  assert.equal(await page.evaluate(inspectCards, expected), 79);
   const times = await page.evaluate(warmReads);
   assert.equal(requests, before);
   assert(times[Math.ceil(times.length * 0.95) - 1] < 16, 'Warm cache p95 exceeded 16 ms');
   await page.locator('.sr-photo img').first().evaluate(img => img.dispatchEvent(new Event('error')));
-  assert.equal(await page.locator('.sr-photo svg').count(), 1);
+  assert.equal(await page.locator('.sr-photo svg').count(), 12);
   await page.context().setOffline(false);
   await page.evaluate(catalogChecks, name.toLowerCase());
   await page.evaluate(projectChecks, name.toLowerCase());
   assert.deepEqual(errors, []);
   console.log(name, 'warm eager decode and next frame (ms)', ready);
-  console.log(name, '63 online and offline, SW read p95 / max ms', times[Math.ceil(times.length * 0.95) - 1].toFixed(1), times.at(-1).toFixed(1));
+  console.log(name, '79 online and offline, SW read p95 / max ms', times[Math.ceil(times.length * 0.95) - 1].toFixed(1), times.at(-1).toFixed(1));
   await page.context().close();
 }
 

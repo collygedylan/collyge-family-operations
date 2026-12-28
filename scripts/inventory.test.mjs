@@ -16,7 +16,7 @@ before(async () => {
     await db.exec(await readFile(path, 'utf8'));
   }
   await db.listen('project_ready', payload => events.push(JSON.parse(payload)));
-  assert.deepEqual(await seed(db), { categories: 83, items: 63 });
+  assert.deepEqual(await seed(db), { categories: 98, items: 90 });
 });
 
 after(() => db.close());
@@ -26,12 +26,12 @@ test('the audited directory and physical inventory have independent counts', asy
   const items = await listInventory(db);
   const tabs = ['TOOLS', 'SUPPLIES', 'HOLIDAY_DECOR'];
   const byTab = tabs.map(tab => categories.filter(row => row.top_tab === tab));
-  assert.deepEqual(byTab.map(group => new Set(group.map(row => row.department)).size), [14, 5, 4]);
-  assert.deepEqual(byTab.map(group => group.length), [41, 35, 7]);
+  assert.deepEqual(byTab.map(group => new Set(group.map(row => row.department)).size), [18, 7, 4]);
+  assert.deepEqual(byTab.map(group => group.length), [48, 43, 7]);
   const tabById = new Map(categories.map(row => [row.id, row.top_tab]));
   const groups = tabs.map(tab => items.filter(item => tabById.get(item.primary_category_id) === tab));
-  assert.deepEqual(groups.map(group => group.length), [36, 11, 16]);
-  assert.deepEqual(groups.map(group => group.reduce((sum, row) => sum + row.qty_on_hand, 0)), [45, 86, 126]);
+  assert.deepEqual(groups.map(group => group.length), [43, 31, 16]);
+  assert.deepEqual(groups.map(group => group.reduce((sum, row) => sum + row.qty_on_hand, 0)), [52, 363, 126]);
   assert.equal(items.filter(row => row.cross_listed_category_ids.length).length, 1);
   const sprayer = items.find(row => row.brand === 'Avanti');
   for (const aisle of ['Airless Paint Sprayers', 'Paint Guns & Sprayers']) {
@@ -55,7 +55,10 @@ test('per-unit specs preserve lighted lengths, sets, bulbs and ornament counts',
   const ornaments = items.filter(row => row.storage_location === 'Storage Bin 2');
   assert.deepEqual(ornaments.map(row => row.qty_on_hand * row.specs_json.pieces_per_box).sort((a, b) => a - b), [4, 16, 16, 48]);
   assert.equal(items.filter(row => row.storage_location === 'Wood Shop Storage').length, 5);
-  assert(items.every(row => row.photo_status === 'NONE' && row.upc === null));
+  assert.equal(items.filter(row => row.upc).length, 9);
+  assert.equal(items.filter(row => row.photo_status === 'READY' && row.stock_photo_url.endsWith('.webp')).length, 79);
+  assert.equal(items.filter(row => row.photo_status === 'NONE' && row.stock_photo_url === null).length, 11);
+  assert.equal(items.find(row => row.upc === '077985015657').model_number, '1802VAN');
 });
 
 test('a rerun preserves edits, custom categories, and pre-existing category UUIDs', async () => {
@@ -63,6 +66,8 @@ test('a rerun preserves edits, custom categories, and pre-existing category UUID
     top_tab: 'TOOLS', department: 'Test shop', department_icon: 'Hammer', subcategory: 'Blowers', sort_order: 9999
   });
   await db.exec("UPDATE inventory_items SET qty_on_hand = 1.5, photo_status = 'QUEUED' WHERE item_number = '1295939'");
+  await db.exec("UPDATE inventory_items SET stock_photo_url = NULL, photo_status = 'NONE' WHERE model_number = '436-015'");
+  await db.exec("UPDATE inventory_items SET stock_photo_url = '/custom.webp' WHERE model_number = '438-101'");
   await db.exec("UPDATE inventory_categories SET department_icon = 'Brush' WHERE subcategory = 'Brushes'");
   await db.exec("DELETE FROM inventory_items WHERE item_number = '961862'");
   await db.exec("UPDATE inventory_categories SET id = gen_random_uuid() WHERE department = 'Outdoor Power & Lawn' AND subcategory = 'Blowers'");
@@ -72,10 +77,14 @@ test('a rerun preserves edits, custom categories, and pre-existing category UUID
   const lights = rows.find(row => row.item_number === '1295939');
   assert.deepEqual([lights.qty_on_hand, lights.total_length_ft, lights.photo_status], [1.5, 24, 'QUEUED']);
   const categories = await listCategories(db);
-  assert.equal(categories.length, 84);
+  assert.equal(categories.length, 99);
   assert.equal(categories.find(row => row.subcategory === 'Brushes').department_icon, 'Brush');
   assert.deepEqual(await listInventory(db, custom.id), []);
-  assert.equal(rows.length, 63);
+  assert.equal(rows.length, 90);
+  const restored = rows.find(row => row.model_number === '436-015');
+  assert.equal(restored.photo_status, 'READY');
+  assert(restored.stock_photo_url.endsWith('436-015.webp'));
+  assert.equal(rows.find(row => row.model_number === '438-101').stock_photo_url, '/custom.webp');
 });
 
 test('a failed inventory insert rolls the category seed back too', async () => {

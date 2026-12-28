@@ -1,7 +1,7 @@
 import { batchUpsert, getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import { state } from '../core/state.js';
 import { moduleAccess, requireWrite } from '../core/family-auth.js';
-import { hydrateInventory, inventorySnapshot, inventoryCommand } from '../core/inventory-store.js';
+import { hydrateInventory, inventoryBase, inventorySnapshot, inventoryCommand } from '../core/inventory-store.js';
 
 const preview = 'collyge.stockroom.preview.v1';
 const prefix = 'stockroom_';
@@ -49,7 +49,8 @@ function changedRows(previous, current, name) {
 }
 
 export function sheetsInventory(snapshot) {
-  const data = inventorySnapshot();
+  // Match the new batch against saved product codes before adding any defaults.
+  const data = inventoryBase();
   for (const name of Object.keys(tableNames)) {
     data[name] = readSettings(snapshot.App_Settings ?? [], name, snapshot[tableNames[name]] ?? data[name]);
   }

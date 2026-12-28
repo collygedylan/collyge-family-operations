@@ -1,6 +1,6 @@
 // @ts-check
 /** @import { InventoryCategory, InventoryItem, UUID } from './inventory-contracts.ts' */
-import { holidayAudit, toolAudit, woodShopAudit } from './inventory-audit.js';
+import { holidayAudit, toolAudit, woodShopAudit, shopBatchTwo } from './inventory-audit.js';
 import { lowesTaxonomy } from './inventory-taxonomy.js';
 
 export { lowesTaxonomy };
@@ -20,7 +20,9 @@ function resolveAisle(categories, aisle) {
 const audit = [...holidayAudit, ...toolAudit, ...woodShopAudit];
 
 // Resolve by permanent audit ID so renamed and relocated stock keeps its original thumbnail.
-const studio = new Map(audit.map(({ id, name }) => {
+const withPhoto = new Set([303, 304, 305, 307, 309, 311, 312, 313, 314, 315, 320, 322, 323, 325, 326, 327]);
+const bundled = [...audit, ...shopBatchTwo.filter(row => withPhoto.has(Number(row.id.slice(-4))))];
+const studio = new Map(bundled.map(({ id, name }) => {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '');
   return [id, './assets/inventory-stock/' + slug + '.webp'];
 }));
@@ -51,14 +53,42 @@ function obsolete(url) {
     /^(?:\.\.?\/)?(?:assets|public)\//.test(url);
 }
 
-/** @param {InventoryCategory[]} categories
- * @returns {Omit<InventoryItem, 'total_length_ft'|'updated_at'|'raw_photo_url'>[]} */
+/** @typedef {Omit<InventoryItem, 'total_length_ft'|'updated_at'|'raw_photo_url'>} SeedRow */
+
+/** @param {InventoryCategory[]} categories @param {typeof audit} rows @returns {SeedRow[]} */
+function resolveRows(categories, rows) {
+  return rows.map(({ aisle, crossList, ...fields }) => {
+    const path = studioPhoto(fields.id);
+    return {
+      ...fields, stock_photo_url: path ?? null, photo_status: path ? 'READY' : 'NONE',
+      primary_category_id: resolveAisle(categories, aisle),
+      cross_listed_category_ids: crossList ? [resolveAisle(categories, crossList)] : []
+    };
+  });
+}
+
+/** @param {InventoryCategory[]} categories */
 export function auditedInventory(categories) {
-  return audit.map(({ aisle, crossList, ...fields }) => ({
-    ...fields,
-    stock_photo_url: studioPhoto(fields.id) ?? null,
-    photo_status: 'READY',
-    primary_category_id: resolveAisle(categories, aisle),
-    cross_listed_category_ids: crossList ? [resolveAisle(categories, crossList)] : []
-  }));
+  return resolveRows(categories, audit);
+}
+
+/** @param {Pick<InventoryItem, 'id'|'item_number'|'model_number'|'upc'|'name'>} row */
+function productKeys(row) {
+  const codes = [row.item_number, row.model_number, row.upc].map(value =>
+    value?.toLowerCase().replace(/[^a-z0-9]/g, '')).filter(Boolean);
+  const name = row.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return [row.id, 'name:' + name, ...codes.map(code => 'code:' + code)];
+}
+
+/** @param {InventoryCategory[]} categories @param {InventoryItem[]} existing */
+export function missingShopBatchTwo(categories, existing) {
+  const known = new Set(existing.flatMap(productKeys));
+  const missing = [];
+  for (const row of shopBatchTwo) {
+    const keys = productKeys(row);
+    if (keys.some(key => known.has(key))) continue;
+    missing.push(row);
+    for (const key of keys) known.add(key);
+  }
+  return resolveRows(categories, missing);
 }
