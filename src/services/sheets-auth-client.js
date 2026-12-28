@@ -34,7 +34,7 @@ export function sessionDenied(error, action) {
   if (error.code === 401) return true;
   if (error.code !== 403) return false;
   if (['unauthorized', 'invalid_session', 'session_expired', 'auth_unavailable', 'http_403'].includes(error.message)) return true;
-  return action === 'bootstrap' && error.message === 'FORBIDDEN';
+  return error.message === 'FORBIDDEN' && ['bootstrap', 'private_vault_read', 'private_vault_write'].includes(action);
 }
 
 function failed(reason, code) {

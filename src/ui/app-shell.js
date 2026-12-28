@@ -346,9 +346,9 @@ function afterPaint(callback) {
 function startSession() {
   const username = activeUser();
   if (!username || shellRoute()?.public) return;
+  refreshFamilyViews();
   updateComms(shellRoute());
   watchdog();
-  refreshFamilyViews();
   prepared.clear();
   for (const id of ['stockroom', 'drive-mode', 'boston-tracker', 'personal-finance', 'table-management', 'schedule']) {
     const route = resolveRoute('#' + id, username);
@@ -383,17 +383,17 @@ function start() {
     if (event.key === storageKey || event.key === null) location.reload();
   });
   window.addEventListener('cfo-sign-out', () => location.reload());
-  requestAnimationFrame(renderRoute);
   afterPaint(() => {
     painted = true;
-    release.check();
     startSession();
+    release.check();
     registerWorker();
     syncTools().then(module => {
       operationalSummary = module.operationalSummary;
-      if (activeUser() && !shellRoute()) showOperations();
+      if (activeUser() && !shellRoute()) afterPaint(renderSummary);
     }).catch(error => showSyncNote(syncMessage(error.message)));
   });
+  requestAnimationFrame(renderRoute);
 }
 
 start();

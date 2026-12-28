@@ -171,6 +171,10 @@ async function checkSessionErrors() {
     globalThis.fetch = async () => Response.json({ ok: false, error: 'sharing_unsafe', code: 403 });
     await assert.rejects(client.readAccess(), /sharing_unsafe/);
     assert.equal(client.session().session_token, login.session_token);
+    globalThis.fetch = async () => Response.json({ ok: false, error: 'FORBIDDEN', code: 403 });
+    const read = () => client.request('private_vault_read', { tab: 'boston_time_logs' });
+    await assert.rejects(read, /FORBIDDEN/);
+    await assert.rejects(read, /session_expired/);
     for (const code of [401, 403]) {
       client.resume(login);
       globalThis.fetch = async () => Response.json({ ok: false, error: 'invalid_session', code });
