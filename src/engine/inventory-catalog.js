@@ -1,9 +1,10 @@
 // @ts-check
 /** @import { InventorySnapshot, InventoryCategory, InventoryItem, UnitLabel } from '../core/inventory-contracts.ts' */
 
+import { stockTarget } from '../core/inventory-locations.js';
 import { findRow } from './project-readiness.js';
 
-/** @typedef {{department:string, aisle:string, stock:string, query:string, location:string, retainedId?:string}} Filter */
+/** @typedef {{department:string, aisle:string, stock:string, query:string, location:string, retainedId?:string, retainedQuery?:string}} Filter */
 export const tabs = {
   TOOLS: 'Tools', SUPPLIES: 'Supplies', HOLIDAY_DECOR: 'Holiday Decor', PROJECTS: 'Projects'
 };
@@ -12,7 +13,7 @@ export const tabs = {
 export const units = ['units', 'boxes', 'rolls', 'stakes', 'cords', 'kits', 'tubes', 'cans', 'boards', 'packs'];
 
 /** @param {number} value */
-export const format = value => value.toLocaleString('en-US', { maximumFractionDigits: 4 });
+export const format = value => value.toLocaleString('en-US', { maximumFractionDigits: 15 });
 
 /** @param {UnitLabel} unit */
 export const singularUnit = unit => unit === 'boxes' ? 'box' : unit.slice(0, -1);
@@ -61,15 +62,18 @@ export function visibleItems(data, catalog, filter) {
   const categories = visibleCategories(catalog, filter);
   const result = [];
   for (const item of matchingItems(catalog.items, categories)) {
-    if (filter.location && item.storage_location !== filter.location) continue;
-    // Keep a just-adjusted card in place across zero until the next filter change.
-    if (item.id !== filter.retainedId && filter.stock === 'out' && item.qty_on_hand > 0) continue;
-    if (item.id !== filter.retainedId && filter.stock === 'in' && !item.qty_on_hand) continue;
+    const retained = item.id === filter.retainedId;
+    const target = stockTarget(item, filter.location);
+    if (!retained && filter.location && !target.count) continue;
+    if (!retained && filter.stock === 'out' && item.qty_on_hand > 0) continue;
+    if (!retained && filter.stock === 'in' && !item.qty_on_hand) continue;
     const primary = findRow(data.categories, item.primary_category_id);
     const category = categories.find(row => row.id === primary.id)
       ?? categories.find(row => item.cross_listed_category_ids.includes(row.id));
     if (!category) throw Error('Missing display category.');
-    if (matchesText(item, filter.query, category)) result.push({ item, primary, category });
+    if (matchesText(item, filter.query, category) || (retained && filter.retainedQuery === filter.query)) {
+      result.push({ item, primary, category, target, location: filter.location });
+    }
   }
   return result;
 }

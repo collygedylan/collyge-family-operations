@@ -1,5 +1,6 @@
 // @ts-check
 /** @import { InventorySnapshot, InventoryItem, InventoryInput, PhotoStatus } from './inventory-contracts.ts' */
+import { adjustStock, locationChange, savedStock, stockFields, stockTarget } from './inventory-locations.js';
 import { newId } from './uuid.js';
 
 import { lowesTaxonomy, migratePhoto, missingInventory } from './inventory-seed.js';
@@ -41,9 +42,13 @@ export function inventorySnapshot() {
 export function hydrateInventory(data) {
   data.transactions ??= [];
   mergeCatalog(data);
-  data.items = data.items.map(item => ({
-    ...migratePhoto(item), total_length_ft: Number((item.qty_on_hand * (item.length_ft_each ?? 0)).toPrecision(15))
-  }));
+  data.items = data.items.map(item => {
+    const fields = stockFields(item);
+    const total_length_ft = Number((fields.qty_on_hand * (item.length_ft_each ?? 0)).toPrecision(15));
+    const specs_json = { ...item.specs_json };
+    delete specs_json.location_balances;
+    return { ...migratePhoto(item), ...fields, specs_json, total_length_ft };
+  });
   return data;
 }
 
@@ -102,8 +107,7 @@ function saveItem(data, input, now) {
     ...classifications(data, input), ...photoFields(input, item),
     brand: input.brand?.trim() || null, model_number: input.model_number?.trim() || null,
     item_number: input.item_number?.trim() || null, upc: input.upc?.trim() || null,
-    storage_location: input.storage_location?.trim() || 'Wood Shop',
-    unit_label: input.unit_label, qty_on_hand: quantity(input.qty_on_hand, true),
+    ...savedStock(item, input), unit_label: input.unit_label,
     length_ft_each: input.length_ft_each ? quantity(input.length_ft_each, true) : null,
     specs_json: input.specs_json ?? {}, updated_at: now
   };
@@ -120,8 +124,16 @@ function step(data, input, now) {
   if (typeof delta !== 'number' || !Number.isSafeInteger(delta) || (delta < 1 && delta !== -1)) {
     throw Error('Enter a positive whole number to add.');
   }
-  row.qty_on_hand = quantity(Math.max(0, row.qty_on_hand + delta), true);
-  row.updated_at = now;
+  const { name, count } = stockTarget(row, input.to);
+  if (delta < 0 && !count) return;
+  Object.assign(row, adjustStock(row, Math.max(-count, delta), name), { updated_at: now });
+}
+
+/** @param {InventorySnapshot} data @param {InventoryInput} input @param {string} now */
+function manageStock(data, input, now) {
+  const row = findRow(data.items, input.id);
+  if (input.updated_at && row.updated_at !== input.updated_at) throw Error('Stock changed. Reopen the item to edit.');
+  Object.assign(row, locationChange(row, input), { updated_at: now });
 }
 
 /** @param {InventorySnapshot} data @param {InventoryInput} input @param {string} now */
@@ -134,9 +146,30 @@ function requirement(data, input, now) {
 }
 
 const commands = {
-  newAisle, saveItem, step, createProject, requirement, removeRequirement, startProject, completeProject,
+  newAisle, saveItem, step, manageStock, createProject, requirement, removeRequirement, startProject, completeProject,
   importReceipt: receiptCommand(saveItem), queuePhoto, applyPhoto
 };
+
+// The local SQL adapter compares entire rows and only has a JSON column for
+// extra fields. Do not turn a read migration into writes to untouched rows.
+/** @param {InventorySnapshot} snapshot @param {InventorySnapshot} data */
+function preserveStorageShape(snapshot, data) {
+  const original = new Map(snapshot.items.filter(row => !row.location_balances).map(row => [row.id, row]));
+  if (!original.size) return;
+  for (const [index, row] of data.items.entries()) {
+    const prior = original.get(row.id);
+    if (!prior) continue;
+    const canonical = { ...prior, ...stockFields(prior) };
+    const specs = { ...canonical.specs_json };
+    delete specs.location_balances;
+    canonical.specs_json = specs;
+    if (JSON.stringify(canonical) === JSON.stringify(row)) {
+      data.items[index] = structuredClone(prior);
+    } else if (row.location_balances && Object.keys(row.location_balances).length > 1) {
+      row.specs_json.location_balances = row.location_balances;
+    }
+  }
+}
 
 /** @param {InventorySnapshot} snapshot @param {keyof typeof commands} action @param {InventoryInput} input */
 export function inventoryCommand(snapshot, action, input, now = new Date().toISOString()) {
@@ -144,5 +177,7 @@ export function inventoryCommand(snapshot, action, input, now = new Date().toISO
   const data = structuredClone(snapshot);
   const result = commands[action](data, input, now);
   const events = evaluateProjectReadiness(data, now);
-  return { data: hydrateInventory(data), result, events };
+  hydrateInventory(data);
+  preserveStorageShape(snapshot, data);
+  return { data, result, events };
 }

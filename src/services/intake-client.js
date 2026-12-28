@@ -1,3 +1,4 @@
+import { hydrateInventory } from '../core/inventory-store.js';
 import { manualProduct, manualReceipt } from '../engine/intake-matching.js';
 import { previewCard, storePhoto } from './intake-media.js';
 
@@ -13,7 +14,7 @@ async function post(name, body, timeout = 105000) {
 export async function connectInventory(signal, refresh) {
   const mode = document.querySelector('meta[name="inventory-api"]')?.content;
   if (!mode) return null;
-  let snapshot = await post('snapshot', {}, 4500);
+  let snapshot = hydrateInventory(await post('snapshot', {}, 4500));
   let pending = Promise.resolve();
   function serialize(task) {
     const work = pending.then(task, task);
@@ -21,7 +22,7 @@ export async function connectInventory(signal, refresh) {
     return work;
   }
   function update(data) {
-    snapshot = data;
+    snapshot = hydrateInventory(data);
     if (!signal.aborted) refresh();
     else window.dispatchEvent(new Event('inventory:server-changed'));
   }

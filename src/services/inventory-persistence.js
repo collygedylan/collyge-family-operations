@@ -13,7 +13,8 @@ function localInventory() {
   const saved = JSON.parse(raw);
   const before = saved.items;
   const data = hydrateInventory(saved);
-  const changed = data.items.some((row, i) => row.stock_photo_url !== before[i]?.stock_photo_url ||
+  const changed = data.items.some((row, i) => !before[i]?.location_balances ||
+    row.stock_photo_url !== before[i]?.stock_photo_url ||
     row.photo_status !== before[i]?.photo_status);
   if (changed) localStorage.setItem(preview, JSON.stringify(data));
   return data;

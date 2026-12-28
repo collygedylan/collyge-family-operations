@@ -1,3 +1,4 @@
+import { checkBuildings } from './stockroom-location-checks.mjs';
 import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
 
@@ -9,6 +10,11 @@ async function prepareLegacyStock() {
   const key = 'collyge.data.v1.' + url + ':' + username + ':snapshot';
   const tables = structuredClone(blueprint());
   const items = inventorySnapshot().items.slice(0, 63);
+  for (const row of items) {
+    delete row.location_balances;
+    delete row.quantity;
+    delete row.location;
+  }
   items[0].id = crypto.randomUUID();
   items[1].stock_photo_url = null;
   items[1].photo_status = 'NONE';
@@ -35,8 +41,8 @@ async function verifySyncedCards() {
   if (saved.qty_on_hand !== 78 || saved.storage_location !== 'Legacy rack') throw Error('Lost legacy edits');
   if (reads[0] !== 63 || reads.at(-1) !== 90 || rows.length !== 90) throw Error('Unexpected sync reads ' + reads);
   const repaired = [...added, catalog[1], catalog[2]];
-  if (writes.length !== 1 || writes[0].length !== repaired.length || !repaired.every(item => writes[0].includes(prefix + item.id))) {
-    throw Error('Expected 27 new SKUs and two photo repairs');
+  if (writes.length !== 1 || writes[0].length !== 90 || new Set(writes[0]).size !== 90 || !repaired.every(item => writes[0].includes(prefix + item.id))) {
+    throw Error('Expected 63 migrations including two photo repairs and 27 new SKUs');
   }
   const photos = new Map(rows.map(row => [row.key, JSON.parse(row.value).stock_photo_url]));
   if (!repaired.every(item => photos.get(prefix + item.id) === item.stock_photo_url)) throw Error('Wrong Sheets photo');
@@ -66,7 +72,7 @@ async function verifyLocationPhotos(location, count) {
   if (cards.length !== count || grid.querySelector('.sr-photo svg') || photos.some(img => !img)) {
     throw Error('Missing product photo in ' + (location || 'Stock Room') + ' ' + cards.length);
   }
-  if (location && cards.some(card => card.querySelector('.sr-location').textContent.trim() !== location)) {
+  if (location && cards.some(card => card.querySelector('.sr-location span').textContent.trim() !== location)) {
     throw Error('Location filter failed');
   }
   for (const img of photos) img.loading = 'eager';
@@ -91,8 +97,9 @@ async function checkBulkIncrease() {
   button.scrollIntoView({ block: 'center' });
   button.click();
   const input = get('dialog[open] [name=delta]');
-  for (const invalid of ['0', '-1', '1.5']) {
+  for (const invalid of ['0', '-1', '']) {
     input.value = invalid;
+    input.dispatchEvent(new Event('input'));
     if (input.checkValidity()) throw Error('Accepted invalid delta');
   }
   input.value = '8';
@@ -136,8 +143,9 @@ export async function verifyStockUpgrade(device, send, run, openRoute) {
     await run(verifyLocationPhotos, '', 90);
     await run(verifyLocationPhotos, 'Wood Shop', 80);
     await run(checkBulkIncrease);
+    await checkBuildings(send, run);
     await run(openRoute, 'home');
-    console.log(device + ' | persisted 63 -> 90 cards, photos, Wood Shop, Dashboard and filtered +8 after stale sync verified');
+    console.log(device + ' | persisted 63 -> 90 cards, photos, Wood Shop, Dashboard and filtered +8 after stale sync, moves and splits after reload verified');
     return;
   }
   throw Error('Legacy Stock Room did not sync on boot');

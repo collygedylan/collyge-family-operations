@@ -16,6 +16,7 @@ export interface InventoryCategory {
 }
 
 export interface InventorySpecs {
+  location_balances?: Record<string, number>;
   bulb_count?: number;
   wire_color?: string;
   wattage?: number;
@@ -46,6 +47,9 @@ export interface InventoryItem {
   readonly total_length_ft: number;
   specs_json: InventorySpecs;
   storage_location: string;
+  location_balances?: Record<string, number>;
+  quantity?: number;
+  location?: string;
   raw_photo_url: string | null;
   stock_photo_url: string | null;
   photo_status: PhotoStatus;
@@ -113,6 +117,10 @@ export interface InventoryInput extends Partial<Omit<InventoryItem, 'qty_on_hand
   length_ft_each?: number | string;
   use_raw?: boolean;
   delta?: number;
+  operation?: 'move' | 'transfer' | 'adjust' | 'breakdown';
+  from?: string;
+  to?: string;
+  amount?: number;
   title?: string;
   description?: string;
   planned?: boolean;

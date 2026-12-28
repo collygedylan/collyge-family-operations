@@ -1,5 +1,6 @@
 // @ts-check
 /** @import { InventorySnapshot, InventoryInput, InventoryItem, ReceiptLine, UUID } from '../core/inventory-contracts.ts' */
+import { adjustStock } from '../core/inventory-locations.js';
 import { newId } from '../core/uuid.js';
 import { findRow, quantity, requireText } from './project-readiness.js';
 
@@ -44,7 +45,7 @@ function increment(data, line, id, now) {
     row.primary_category_id = line.suggested_category_id;
     row.cross_listed_category_ids = row.cross_listed_category_ids.filter(key => key !== row.primary_category_id);
   }
-  row.qty_on_hand = quantity(Number((row.qty_on_hand + quantity(line.qty_purchased)).toPrecision(15)));
+  Object.assign(row, adjustStock(row, quantity(line.qty_purchased)));
   row.updated_at = now;
   return row;
 }

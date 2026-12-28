@@ -1,6 +1,8 @@
 // @ts-check
 /** @import { InventorySnapshot, InventoryInput, Project, ProjectReadyBanner } from '../core/inventory-contracts.ts' */
+import { consumeStock, quantity } from '../core/inventory-locations.js';
 import { newId } from '../core/uuid.js';
+export { quantity };
 
 const waiting = 'WAITING_ON_SUPPLIES';
 const ready = 'READY_TO_START';
@@ -39,14 +41,6 @@ export function requireText(value, label) {
   const text = String(value ?? '').trim();
   if (!text) throw Error('Enter ' + label + '.');
   return text;
-}
-
-/** @param {unknown} value */
-export function quantity(value, allowZero = false) {
-  const number = Number(value);
-  if (String(value ?? '').trim() && Number.isFinite(number) && number <= Number.MAX_SAFE_INTEGER &&
-    (allowZero ? number >= 0 : number > 0)) return number;
-  throw Error(allowZero ? 'Enter zero or a positive quantity.' : 'Enter a positive quantity.');
 }
 
 /** @template {{id: string}} T @param {T[]} rows @param {string | undefined} id */
@@ -100,7 +94,7 @@ export function startProject(data, input, now) {
   if (project.status !== ready || !coverage.complete) throw Error('Check all required quantities before starting.');
   for (const line of coverage.lines) {
     if (!line.is_consumable) continue;
-    line.item.qty_on_hand = Number((line.item.qty_on_hand - line.required_qty).toPrecision(15));
+    Object.assign(line.item, consumeStock(line.item, line.required_qty));
     line.item.updated_at = now;
   }
   project.status = 'IN_PROGRESS';

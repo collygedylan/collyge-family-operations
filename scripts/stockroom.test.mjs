@@ -112,9 +112,17 @@ test('a read-only bridge snapshot stays intact while browser changes are overlai
   assert.equal(snapshot.inventory_items[0].qty_on_hand, 14);
 });
 
+function legacyRow(row) {
+  delete row.location_balances;
+  delete row.location;
+  delete row.quantity;
+  return row;
+}
+
 function legacyInventory() {
   const legacy = inventorySnapshot();
   legacy.items.length = 63;
+  legacy.items.forEach(legacyRow);
   legacy.categories = legacy.categories.slice(0, 80);
   legacy.items[0].id = crypto.randomUUID();
   Object.assign(legacy.items[1], { qty_on_hand: 78, storage_location: 'Custom rack', name: 'Saved product' });
@@ -142,9 +150,10 @@ test('partial legacy catalogs merge all missing seeds without reverting saved ro
   const remote = { inventory_items: Object.freeze(prior.items), inventory_categories: Object.freeze(prior.categories) };
   assertUpgrade(sheetsInventory(remote));
   const cached = { inventory_items: structuredClone(upgraded.items) };
-  cached.inventory_items.at(-1).qty_on_hand = 86;
+  legacyRow(cached.inventory_items.at(-1)).qty_on_hand = 86;
   const patch = inventorySeedRows(remote, cached);
-  assert.equal(patch.length, 27);
+  assert.equal(patch.length, 90);
+  assert.equal(patch.filter(record => !prior.items.some(item => record.key.endsWith(item.id))).length, 27);
   const saved = sheetsInventory({ ...remote, App_Settings: patch });
   assertUpgrade(saved);
   assert.equal(saved.items.find(row => row.model_number === 'DSVT3R770').qty_on_hand, 86);
@@ -175,7 +184,7 @@ function legacyDevice(t, tables) {
   return key;
 }
 
-test('cached 63 Settings items boot as 90 and sync only the absent 27 once with write permission', async t => {
+test('cached 63 Settings items boot as 90 and sync migration and absent 27 once with write permission', async t => {
   const remote = structuredClone(blueprint());
   const { items } = legacyInventory();
   const prefix = 'stockroom_inventory_items_';
@@ -190,7 +199,8 @@ test('cached 63 Settings items boot as 90 and sync only the absent 27 once with 
     assert.equal(action, 'batch_upsert');
     assert.equal(tab, 'App_Settings');
     writes.push(rows.length);
-    remote.App_Settings.push(...rows);
+    const keys = new Set(rows.map(row => row.key));
+    remote.App_Settings = remote.App_Settings.filter(row => !keys.has(row.key)).concat(rows);
     return Response.json({ ok: true, written: rows.length });
   });
   assertUpgrade(sheetsInventory(await syncNow()));
@@ -198,7 +208,7 @@ test('cached 63 Settings items boot as 90 and sync only the absent 27 once with 
   permission = 'FULL_EDIT';
   assertUpgrade(sheetsInventory(await syncNow()));
   assertUpgrade(sheetsInventory(await syncNow()));
-  assert.deepEqual(writes, [27]);
+  assert.deepEqual(writes, [90]);
   const count = tables => tables.App_Settings.filter(row => row.key.startsWith(prefix)).length;
   assert.equal(count(remote), 90);
   assert.equal(count(JSON.parse(localStorage.getItem(key)).tables), 90);
@@ -209,7 +219,7 @@ test('reconcile blank and obsolete stock photos without overwriting edits or pri
   const stored = structuredClone(items);
   const stale = [null, '', 'data:image/svg+xml,tool', './assets/inventory-stock/wrong.webp', items[4].stock_photo_url + '0'];
   for (const [i, url] of stale.entries()) {
-    Object.assign(stored[i], { qty_on_hand: 44, storage_location: 'Office', stock_photo_url: url, photo_status: 'NONE' });
+    Object.assign(legacyRow(stored[i]), { qty_on_hand: 44, storage_location: 'Office', stock_photo_url: url, photo_status: 'NONE' });
   }
   stored[5].stock_photo_url = 'local-photo:' + stored[5].id;
   stored[6].photo_status = 'USE_RAW';
@@ -240,7 +250,7 @@ test('one +8 adjustment keeps EasyFlex unique, validates inputs and preserves a 
   for (const invalid of [-8, 0, 1.5, '8', NaN, Infinity, Number.MAX_SAFE_INTEGER]) {
     assert.throws(() => adjust(invalid), /positive|quantity/);
   }
-  item.qty_on_hand = 0;
+  legacyRow(item).qty_on_hand = 0;
   const { data } = adjust(8);
   assert.equal(inventoryChanges(before, data).length, 1);
   const catalog = catalogFor(data, 'SUPPLIES');
@@ -274,9 +284,90 @@ test('an acknowledged +8 survives stale bootstrap, device restore and row reorde
   assert.deepEqual(amounts(JSON.parse(localStorage.getItem(key)).tables), [item.qty_on_hand + 8]);
   assert.deepEqual(amounts(await syncNow()), [item.qty_on_hand + 8]);
   assert.equal(writes.length, 1);
-  const newer = { ...JSON.parse(writes[0].value), qty_on_hand: 99, updated_at: '2030-01-01T00:00:01Z' };
+  const newer = { ...JSON.parse(writes[0].value), qty_on_hand: 99, quantity: 99,
+    location_balances: { 'Wood Shop': 99 }, updated_at: '2030-01-01T00:00:01Z' };
   remote.App_Settings = remote.App_Settings.filter(row => row.key !== writes[0].key);
   remote.App_Settings.push({ key: writes[0].key, value: JSON.stringify(newer) });
   assert.deepEqual(amounts(await syncNow()), [99]);
   assert.equal(writes.length, 1);
+});
+test('legacy aliases, move all, split, filtered adjustments and Sheets preserve individual balances', () => {
+  const { read, command } = session();
+  const seed = read().items.find(row => row.model_number === '1984-10');
+  const id = seed.id;
+  delete seed.qty_on_hand;
+  delete seed.storage_location;
+  Object.assign(legacyRow(seed), { location: '', quantity: 10 });
+  hydrateInventory(read());
+  const item = () => read().items.find(row => row.id === id);
+  const change = input => command('manageStock', { id, ...input });
+  assert.deepEqual(item().location_balances, { 'Wood Shop': 10 });
+  change({ operation: 'move', to: 'Barn' });
+  assert.equal(item().location, 'Barn');
+  assert.deepEqual(item().location_balances, { Barn: 10 });
+  change({ operation: 'move', to: 'Wood Shop' });
+  const before = read();
+  const transfer = { operation: 'transfer', from: 'Wood Shop', to: 'Well House', amount: 4 };
+  change(transfer);
+  assert.deepEqual(item().location_balances, { 'Wood Shop': 6, 'Well House': 4 });
+  assert.equal(item().location, 'Wood Shop (6) · Well House (4)');
+  assert.equal(item().quantity, 10);
+  assert.throws(() => change({ ...transfer, amount: 7 }), /Not enough/);
+  assert.throws(() => change({ ...transfer, to: 'Wood Shop' }), /different/);
+  change({ operation: 'adjust', to: 'Well House', delta: 8 });
+  const split = item();
+  assert.deepEqual(split.location_balances, { 'Wood Shop': 6, 'Well House': 12 });
+  assert.equal(split.quantity, 18);
+  assert.equal(split.storage_location, split.location);
+  assert.equal(split.qty_on_hand, split.quantity);
+  command('saveItem', { ...split, name: 'New name' });
+  assert.deepEqual(item().location_balances, split.location_balances);
+  const changes = inventoryChanges(before, read());
+  assert.equal(changes.length, 1);
+  const saved = { App_Settings: changes };
+  const loaded = sheetsInventory(saved);
+  assert.deepEqual(loaded.items.find(row => row.id === id), item());
+  const old = { ...seed, updated_at: '2000-01-01' };
+  const repair = inventorySeedRows({ inventory_items: [old] }, saved);
+  assert.deepEqual(JSON.parse(repair.find(row => row.key.endsWith(id)).value).location_balances, split.location_balances);
+  assert.deepEqual(inventorySeedRows({ inventory_items: loaded.items }, {}), []);
+});
+
+test('decimal breakdown, negative adjustments, transfers, empty buildings and custom locations', () => {
+  const { read, command } = session();
+  const id = read().items[0].id;
+  const change = input => command('manageStock', { id, ...input });
+  const item = () => read().items[0];
+  change({ operation: 'breakdown', location_balances: { Barn: 0.3, Shed: 2, 'Pool House': 0 } });
+  assert.equal(item().qty_on_hand, 2.3);
+  assert.throws(() => change({ operation: 'adjust', to: 'Barn', delta: -8 }), /Not enough/);
+  assert.throws(() => change({ operation: 'breakdown', location_balances: { Barn: -1 } }), /positive/);
+  assert.throws(() => change({ operation: 'move', to: 'Barn', updated_at: 'old' }), /Stock changed/);
+  change({ operation: 'adjust', to: 'Barn', delta: -0.1 });
+  assert.equal(item().location, 'Barn (0.2) · Shed (2)');
+  change({ operation: 'transfer', from: 'Barn', to: 'Shed', amount: 0.2 });
+  assert.deepEqual(item().location_balances, { Shed: 2.2 });
+  command('step', { id, to: 'Barn', delta: 1 });
+  command('step', { id, to: 'Shed', delta: -1 });
+  assert.deepEqual(item().location_balances, { Barn: 1, Shed: 1.2 });
+  change({ operation: 'breakdown', location_balances: { Barn: 0, Shed: 0 } });
+  assert.deepEqual(item().location_balances, {});
+  assert.equal(item().qty_on_hand, 0);
+});
+test('a matched receipt and a consumable project keep split stock totals in sync', () => {
+  const { read, command } = session();
+  const { id, primary_category_id } = read().items.find(row => row.model_number === '1984-10');
+  const item = () => read().items.find(row => row.id === id);
+  command('manageStock', { id, operation: 'breakdown', location_balances: { Barn: 3, 'Wood Shop': 2 } });
+  command('importReceipt', { transactionId: crypto.randomUUID(), line_items: [{
+    clean_product_name: 'Spikes', matched_existing_item_id: id, qty_purchased: 2, is_inventory_candidate: true,
+    suggested_category_id: primary_category_id
+  }] });
+  assert.deepEqual(item().location_balances, { 'Wood Shop': 4, Barn: 3 });
+  const project_id = command('createProject', { title: 'Path' }).result.id;
+  command('requirement', { project_id, inventory_item_id: id, required_qty: 5, is_consumable: true });
+  command('startProject', { id: project_id });
+  assert.deepEqual(item().location_balances, { Barn: 2 });
+  assert.equal(item().quantity, 2);
+  assert.equal(item().storage_location, 'Barn');
 });

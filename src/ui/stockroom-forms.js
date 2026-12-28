@@ -1,6 +1,7 @@
 import { amountLabel, tabs, units, visibleCategories } from '../engine/inventory-catalog.js';
 import { findRow, quantity } from '../engine/project-readiness.js';
 import { escapeHtml as h, icon } from './stockroom-icons.js';
+import { manageLocations } from './stockroom-locations.js';
 import { intakeOptions } from './stockroom-catalog.js';
 import { openCapture } from './stockroom-intake.js';
 import { photoControls, wirePhotoControls } from './item-photos.js';
@@ -58,10 +59,14 @@ function specifications(specs) {
 }
 
 function itemFields(view, item) {
+  const split = Object.keys(item.location_balances ?? {}).length > 1;
+  const count = split ? field('Quantity on hand', 'qty_on_hand', item.qty_on_hand, 'readonly')
+    : numeric('Quantity on hand', 'qty_on_hand', item.qty_on_hand ?? 1, '0', true);
   return `${item.id || item.intake ? photoControls(item) : ''}
     ${field('Item name', 'name', item.name, 'required autofocus')}
-    <div class="sr-pair">${numeric('Quantity on hand', 'qty_on_hand', item.qty_on_hand ?? 1, '0', true)}${unitField(item.unit_label)}</div>
-    ${field('Storage location', 'storage_location', item.storage_location ?? 'Wood Shop')}
+    <div class="sr-pair">${count}${unitField(item.unit_label)}</div>
+    ${field('Storage location', 'storage_location', item.storage_location ?? (view.filter.location || 'Wood Shop'), split ? 'readonly' : '')}
+    ${split ? '<p>Tap the location badge on the card to edit split quantities.</p>' : ''}
     ${classifications(view, item)}
     <div class="sr-pair">${field('Brand', 'brand', item.brand)}${field('Item #', 'item_number', item.item_number)}
       ${field('Model #', 'model_number', item.model_number)}${field('UPC', 'upc', item.upc)}</div>
@@ -176,29 +181,9 @@ function intake(view, mode) {
   openCapture(view, mode);
 }
 
-function increaseModal(view, id) {
-  const item = findRow(view.data.items, id);
-  const amount = value => h(amountLabel(value, item.unit_label));
-  const content = `<strong>${h(item.name)}</strong><p>On hand · ${amount(item.qty_on_hand)}</p>
-    ${field('Increase by', 'delta', '', 'type="number" step="1" min="1" inputmode="numeric" required autofocus')}
-    <output aria-live="polite"></output>`;
-  modal(view, 'Increase stock', content, 'step', 'Add to stock', fields => {
-    const delta = Number(fields.delta);
-    if (!Number.isSafeInteger(delta) || delta < 1) throw Error('Enter a positive whole number.');
-    return { id, delta };
-  });
-  const dialog = view.root.querySelector('dialog');
-  const input = dialog.querySelector('[name=delta]');
-  input.max = String(Math.floor(Number.MAX_SAFE_INTEGER - item.qty_on_hand));
-  input.oninput = () => {
-    const total = item.qty_on_hand + input.valueAsNumber;
-    dialog.querySelector('output').textContent = input.validity.valid
-      ? 'New total · ' + amountLabel(total, item.unit_label) : '';
-  };
-}
-
 export function openForm(view, dataset) {
-  if (dataset.increase) return increaseModal(view, dataset.increase);
+  const id = dataset.manage || dataset.increase;
+  if (id) return manageLocations(view, findRow(view.data.items, id), modal, Boolean(dataset.increase));
   const { edit, mode, require, plan, line } = dataset;
   if (mode) return intake(view, mode);
   if (edit) return itemModal(view, findRow(view.data.items, edit));

@@ -1,4 +1,5 @@
 import { hydrateInventory, inventoryBase } from '../core/inventory-store.js';
+import { stockFields } from '../core/inventory-locations.js';
 import { isInventorySeed, migratePhoto } from '../core/inventory-seed.js';
 
 const prefix = 'stockroom_';
@@ -80,7 +81,7 @@ export function newerInventoryRows(remote, cached) {
 }
 
 // Compare against materialized rows, not the already hydrated view. Never
-// publish preview data. Repair only the photo fields of existing cloud rows.
+// publish preview data. Upgrade legacy locations and photos in the same write.
 export function inventorySeedRows(remote, cached) {
   const stored = storedInventory(remote);
   const previous = new Map(storedInventory(cached).items.map(row => [row.id, row]));
@@ -88,11 +89,18 @@ export function inventorySeedRows(remote, cached) {
   const saved = new Map(stored.items.map(row => [row.id, row]));
   const rows = [];
   for (const row of catalog.items) {
-    if (!isInventorySeed(row.id)) continue;
     const current = saved.get(row.id);
-    const item = migratePhoto(current ?? previous.get(row.id) ?? row);
-    if (current === item) continue;
-    rows.push({ key: tableKey('items') + row.id, value: serialized(item) });
+    const prior = previous.get(row.id);
+    if (!current && !isInventorySeed(row.id)) continue;
+    const keepSplit = prior?.location_balances && !current?.location_balances &&
+      Object.keys(prior.location_balances).length > 1 &&
+      !(Date.parse(current?.updated_at) > Date.parse(prior.updated_at));
+    const item = migratePhoto(keepSplit ? prior : current ?? prior ?? row);
+    const fields = stockFields(item);
+    if (current === item && item.location_balances && item.location === fields.location &&
+        item.quantity === fields.quantity && item.qty_on_hand === fields.quantity &&
+        item.storage_location === fields.location) continue;
+    rows.push({ key: tableKey('items') + row.id, value: serialized({ ...item, ...fields }) });
   }
   return rows;
 }

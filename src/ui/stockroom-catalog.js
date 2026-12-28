@@ -1,3 +1,4 @@
+import { locationPills } from './stockroom-locations.js';
 import { studioPhoto } from '../core/inventory-seed.js';
 import { progressiveMarkup } from './mobile-nav.js';
 import { stockTabs as tabs } from '../core/stockroom-overview.js';
@@ -37,6 +38,7 @@ export function layout() {
       <div class="sr-wrap sr-totals"></div></div>
     <div class="sr-wrap sr-body">
       <div class="sr-catalog">
+        <nav class="sr-buildings" aria-label="Stock by location"></nav>
         <div class="sr-lane"><nav class="sr-depts" aria-label="Departments"></nav>
           <button data-scroll="-1" aria-label="Previous departments">${icon('Down')}</button>
           <button data-scroll="1" aria-label="More departments">${icon('Down')}</button></div>
@@ -143,8 +145,7 @@ export function directory(root, catalog, filter) {
   });
   const chipsRow = root.querySelector('.sr-chips');
   chipsRow.innerHTML = chips(catalog, filter);
-  const locations = [...new Set(catalog.items.map(item => item.storage_location))].sort();
-  if (!locations.includes(filter.location)) filter.location = '';
+  const locations = locationPills(root, catalog.items, filter.location);
   const fields = root.querySelector('.sr-filters');
   fields.innerHTML = `<select name="stock" aria-label="Stock status"><option value="">All stock</option>
     <option value="in">In stock</option><option value="out">Out of stock</option></select>
@@ -201,22 +202,28 @@ function subtitle(item) {
   return h(parts.join(' • '));
 }
 
-function card({ item, primary, category }, index) {
+function card({ item, primary, category, target, location }, index) {
+  const local = location ? `<strong>${format(target.count)} in ${h(location)} · ${format(item.qty_on_hand)} total</strong>` : '';
+  const split = Object.keys(item.location_balances).length > 1;
+  const caption = !location && split ? '± ' + h(target.name) : 'Increase by';
   const id = h(item.id);
   const cross = primary.id !== category.id ? `<span class="sr-cross">Cross-Listed in ${tabs[primary.top_tab]}</span>` : '';
   return `<article class="sr-product" data-id="${id}">
     <button class="sr-open" data-edit="${id}">${thumbnail(item, category, index)}
       <span class="sr-details"><strong>${h(item.name)}</strong><span>${subtitle(item)}</span>${cross}
-        <span class="sr-location">${icon('Pin', 15)}${h(item.storage_location)}</span></span>
+      </span>
+    </button>
+    <button type="button" class="sr-location" data-manage="${id}" aria-haspopup="dialog">
+      ${icon('Pin', 15)}<span>${h(item.storage_location)}</span>${local}
     </button>
     <div class="sr-base"><span class="sr-crumb">${h(category.department)} › ${h(category.subcategory)}</span>
       <div class="sr-step">
-        <button aria-label="Decrease ${h(item.name)}" data-delta="-1" ${item.qty_on_hand ? '' : 'disabled'}>−</button>
+        <button aria-label="Decrease ${h(item.name)} in ${h(target.name)}" data-delta="-1" ${target.count ? '' : 'disabled'}>−</button>
         <button type="button" data-increase="${id}" aria-haspopup="dialog"
           aria-label="Increase by an amount for ${h(item.name)}, ${format(item.qty_on_hand)} ${h(item.unit_label)} on hand">
-          <b>${format(item.qty_on_hand)}</b><span>Increase by</span>
+          <b>${format(location ? target.count : item.qty_on_hand)}</b><span>${caption}</span>
         </button>
-        <button aria-label="Increase ${h(item.name)}" data-delta="1">+</button>
+        <button aria-label="Increase ${h(item.name)} in ${h(target.name)}" data-delta="1">+</button>
       </div></div>
   </article>`;
 }

@@ -84,7 +84,10 @@ function reveal(view, category) {
 }
 
 function dispatch(view, action, input) {
-  if (input.id && (action === 'step' || action === 'saveItem')) view.filter.retainedId = input.id;
+  if (input.id && ['step', 'manageStock', 'saveItem'].includes(action)) {
+    view.filter.retainedId = input.id;
+    view.filter.retainedQuery = view.filter.query;
+  }
   return view.adapter.dispatch(action, input);
 }
 
@@ -100,6 +103,7 @@ function focusItem(view, id, control) {
 
 function afterSave(view, action, result, input) {
   if (view.signal.aborted) return;
+  if (action === 'manageStock') return focusItem(view, input.id, '[data-manage]');
   if (action === 'step') return focusItem(view, input.id, '[data-increase]');
   if (action === 'saveItem' && input.id && !input.intake) return focusItem(view, input.id, '[data-edit]');
   if (action === 'newAisle') return reveal(view, result);
@@ -159,7 +163,8 @@ function browse(view, key) {
     rail.scrollBy({ left: Number(key.scroll) * rail.clientWidth * 0.8, behavior: 'smooth' });
     return;
   }
-  if ('dept' in key || 'aisle' in key) delete view.filter.retainedId;
+  if ('dept' in key || 'aisle' in key || 'building' in key) delete view.filter.retainedId;
+  if ('building' in key) view.filter.location = key.building;
   if ('dept' in key) {
     view.filter.department = key.dept;
     view.filter.aisle = '';
@@ -182,10 +187,10 @@ async function click(view, target) {
   if (key.start) return adapter.dispatch('startProject', { id: key.start });
   if (key.complete) return adapter.dispatch('completeProject', { id: key.complete });
   if (key.remove) return adapter.dispatch('removeRequirement', { id: key.remove });
-  if (key.increase) return openForm(view, key);
+  if (key.increase || key.manage) return openForm(view, key);
   if (key.delta) {
     const id = button.closest('[data-id]').dataset.id;
-    await view.dispatch('step', { id, delta: Number(key.delta) });
+    await view.dispatch('step', { id, delta: Number(key.delta), to: view.filter.location });
     return focusItem(view, id, '[data-delta="' + key.delta + '"]');
   }
   if (button.closest('.sr-catalog') && !button.matches('[data-intake],[data-mode],[data-new-aisle]')) return browse(view, key);
@@ -207,7 +212,7 @@ function bind(view) {
   root.querySelector('.sr-filters').onchange = ({ target }) => {
     delete view.filter.retainedId;
     view.filter[target.name] = target.value;
-    renderItems(view);
+    refresh(view);
   };
   document.addEventListener('click', event => {
     if (!event.target.closest('.sr-split')) closeMenu(root);
@@ -228,6 +233,22 @@ function bind(view) {
   }, { once: true });
 }
 
+function restoreFilters(view) {
+  const owner = view.current.username;
+  const key = 'collyge.stockroom.filters';
+  const prior = JSON.parse(sessionStorage.getItem(key) || 'null');
+  sessionStorage.removeItem(key);
+  const reload = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+  if (reload && prior && prior.owner === owner && prior.tab === view.tab) {
+    view.filter = { ...filters(), ...prior.filter };
+    view.root.querySelector('[type=search]').value = view.filter.query;
+  }
+  window.addEventListener('pagehide', () => {
+    const stockroom = { owner, tab: view.tab, filter: view.filter };
+    sessionStorage.setItem(key, JSON.stringify(stockroom));
+  }, { signal: view.signal });
+}
+
 export async function mountView(container, ctx) {
   const root = document.createElement('section');
   root.className = 'stockroom';
@@ -241,6 +262,7 @@ export async function mountView(container, ctx) {
   view.review = (draft, manual) => itemModal(view, draft, manual);
   view.dispatch = (action, input) => dispatch(view, action, input);
   view.saved = (action, result, input) => afterSave(view, action, result, input);
+  restoreFilters(view);
   bind(view);
   refresh(view);
 }
