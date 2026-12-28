@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inventorySnapshot, inventoryCommand } from '../src/core/inventory-store.js';
+import { randomBytes } from 'node:crypto';
+import { accounts, rememberLogin, savedLogin } from '../src/core/family-auth.js';
+import { restoreDevice, getSnapshot, syncNow, signOut } from '../src/core/cfo-data-client.js';
+import { blueprint } from '../src/core/seed-blueprint-data.js';
+import { inventorySeedRows } from '../src/services/inventory-sync.js';
+import { inventorySnapshot, inventoryCommand, hydrateInventory } from '../src/core/inventory-store.js';
 import { catalogFor, footage, visibleItems } from '../src/engine/inventory-catalog.js';
 import { inventoryChanges, sheetsInventory } from '../src/services/inventory-persistence.js';
 
@@ -105,4 +110,96 @@ test('a read-only bridge snapshot stays intact while browser changes are overlai
   const App_Settings = inventoryChanges(original, updated);
   assert.equal(sheetsInventory({ ...snapshot, App_Settings }).items[0].qty_on_hand, 13);
   assert.equal(snapshot.inventory_items[0].qty_on_hand, 14);
+});
+
+function legacyInventory() {
+  const legacy = inventorySnapshot();
+  legacy.items.length = 63;
+  legacy.categories = legacy.categories.slice(0, 80);
+  legacy.items[0].id = crypto.randomUUID();
+  Object.assign(legacy.items[1], { qty_on_hand: 78, storage_location: 'Custom rack', name: 'Saved product' });
+  const original = legacy.items.find(row => row.model_number === 'TRS-5CF-K 35251');
+  original.model_number = 'TRS-5CF-K';
+  return legacy;
+}
+
+function assertUpgrade(data) {
+  assert.equal(data.items.length, 90);
+  assert.equal(new Set(data.items.map(item => item.id)).size, 90);
+  assert.equal(data.items.filter(row => row.model_number === 'TRS-5CF-K').length, 2);
+  const saved = data.items.find(row => row.name === 'Saved product');
+  assert.equal(saved.qty_on_hand, 78);
+  assert.equal(saved.storage_location, 'Custom rack');
+  assert(data.items.some(row => row.model_number === 'DSVT3R770'));
+  assert.equal(data.categories.length, 98);
+}
+
+test('partial legacy catalogs merge all missing seeds without reverting saved rows or colliding spades', () => {
+  const prior = legacyInventory();
+  const upgraded = hydrateInventory(structuredClone(prior));
+  assertUpgrade(upgraded);
+  assert.deepEqual(hydrateInventory(structuredClone(upgraded)), upgraded);
+  const remote = { inventory_items: Object.freeze(prior.items), inventory_categories: Object.freeze(prior.categories) };
+  assertUpgrade(sheetsInventory(remote));
+  const cached = { inventory_items: structuredClone(upgraded.items) };
+  cached.inventory_items.at(-1).qty_on_hand = 86;
+  const patch = inventorySeedRows(remote, cached);
+  assert.equal(patch.length, 27);
+  const saved = sheetsInventory({ ...remote, App_Settings: patch });
+  assertUpgrade(saved);
+  assert.equal(saved.items.find(row => row.model_number === 'DSVT3R770').qty_on_hand, 86);
+  const gap = structuredClone(saved);
+  gap.items.splice(3, 1);
+  assertUpgrade(hydrateInventory(gap));
+});
+
+function legacyDevice(t, tables) {
+  const storage = new Map();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    get length() { return storage.size; },
+    key: i => [...storage.keys()][i],
+    getItem: key => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, value),
+    removeItem: key => storage.delete(key)
+  } });
+  rememberLogin({ user: accounts[3], permissions: { stockroom: 'FULL_EDIT' }, must_reset_password: false,
+    expires_at: Date.now() + 60000, session_token: randomBytes(32).toString('base64url') });
+  const { url, username } = savedLogin();
+  const key = 'collyge.data.v1.' + url + ':' + username + ':snapshot';
+  localStorage.setItem(key, JSON.stringify({ tables }));
+  t.after(() => {
+    signOut();
+    delete globalThis.localStorage;
+  });
+  restoreDevice();
+  return key;
+}
+
+test('cached 63 Settings items boot as 90 and sync only the absent 27 once with write permission', async t => {
+  const remote = structuredClone(blueprint());
+  const { items } = legacyInventory();
+  const prefix = 'stockroom_inventory_items_';
+  remote.App_Settings.push(...items.map(row => ({ key: prefix + row.id, value: JSON.stringify(row) })));
+  const key = legacyDevice(t, remote);
+  assertUpgrade(sheetsInventory(getSnapshot()));
+  let permission = 'VIEW_ONLY';
+  const writes = [];
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    const { action, rows, username, tab } = JSON.parse(options.body);
+    if (action === 'bootstrap') return Response.json({ ok: true, username, tables: remote, permissions: { stockroom: permission } });
+    assert.equal(action, 'batch_upsert');
+    assert.equal(tab, 'App_Settings');
+    writes.push(rows.length);
+    remote.App_Settings.push(...rows);
+    return Response.json({ ok: true, written: rows.length });
+  });
+  assertUpgrade(sheetsInventory(await syncNow()));
+  assert.deepEqual(writes, []);
+  permission = 'FULL_EDIT';
+  assertUpgrade(sheetsInventory(await syncNow()));
+  assertUpgrade(sheetsInventory(await syncNow()));
+  assert.deepEqual(writes, [27]);
+  const count = tables => tables.App_Settings.filter(row => row.key.startsWith(prefix)).length;
+  assert.equal(count(remote), 90);
+  assert.equal(count(JSON.parse(localStorage.getItem(key)).tables), 90);
 });

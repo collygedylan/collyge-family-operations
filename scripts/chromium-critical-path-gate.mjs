@@ -5,7 +5,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import { catalogChecks, projectChecks, restoredItem, studioChecks } from './stockroom-browser-checks.mjs';
+import { catalogChecks, projectChecks, restoredItem, studioChecks, verifyStockUpgrade } from './stockroom-browser-checks.mjs';
 import { captureFlow, verifyCapture } from './intake-browser-checks.mjs';
 import { verifyInventoryServer } from './intake-api-browser.mjs';
 import { checkHome, signedInHome } from './home-browser-checks.mjs';
@@ -237,6 +237,7 @@ async function audit(device, width, height) {
   await checkStockroom(device);
   await checkHome(device, send, run);
   await run(() => new Promise(resolve => requestAnimationFrame(() => resolve(true))));
+  await verifyStockUpgrade(device, send, run, openRoute);
   await switchAccount(run, 'dylan_collyge', true);
   const routes = await run(fixture);
   let maxCard;

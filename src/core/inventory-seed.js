@@ -80,15 +80,37 @@ function productKeys(row) {
   return [row.id, 'name:' + name, ...codes.map(code => 'code:' + code)];
 }
 
+const catalog = [...audit, ...shopBatchTwo];
+const permanentIds = new Set(catalog.map(row => row.id));
+
+/** @param {UUID} id */
+export function isInventorySeed(id) {
+  return permanentIds.has(id);
+}
+
+/** Permanent IDs take precedence over editable product codes. A rekeyed
+ * import can stand in for one seed only, even when two models overlap.
+ * @param {typeof audit} rows @param {InventoryItem[]} existing */
+function absentRows(rows, existing) {
+  const known = new Set(existing.map(row => row.id));
+  const candidates = rows.filter(row => !known.has(row.id));
+  const keys = new Map(candidates.map(row => [row.id, productKeys(row)]));
+  for (const item of existing) {
+    if (isInventorySeed(item.id)) continue;
+    const codes = new Set(productKeys(item));
+    const matches = candidates.filter(row => keys.get(row.id)?.some(code => codes.has(code)));
+    const match = matches.length === 1 ? matches[0] : matches.find(row => row.name === item.name);
+    if (match) known.add(match.id);
+  }
+  return candidates.filter(row => !known.has(row.id));
+}
+
+/** @param {InventoryCategory[]} categories @param {InventoryItem[]} existing */
+export function missingInventory(categories, existing) {
+  return resolveRows(categories, absentRows(catalog, existing));
+}
+
 /** @param {InventoryCategory[]} categories @param {InventoryItem[]} existing */
 export function missingShopBatchTwo(categories, existing) {
-  const known = new Set(existing.flatMap(productKeys));
-  const missing = [];
-  for (const row of shopBatchTwo) {
-    const keys = productKeys(row);
-    if (keys.some(key => known.has(key))) continue;
-    missing.push(row);
-    for (const key of keys) known.add(key);
-  }
-  return resolveRows(categories, missing);
+  return resolveRows(categories, absentRows(shopBatchTwo, existing));
 }

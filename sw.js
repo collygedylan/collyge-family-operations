@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'cfo-v12.28.26.06';
+const CACHE_VERSION = 'cfo-v12.28.26.07';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
@@ -20,7 +20,7 @@ const files = [
   './src/engine/intake-commands.js', './src/engine/intake-matching.js',
   './src/engine/inventory-catalog.js', './src/engine/project-readiness.js',
   './src/services/intake-client.js', './src/services/intake-media.js',
-  './src/services/intake-queue.js', './src/services/inventory-persistence.js',
+  './src/services/intake-queue.js', './src/services/inventory-persistence.js', './src/services/inventory-sync.js',
   './src/ui/item-photos.js', './src/ui/photo-picker.js', './src/ui/receipt-checklist.js',
   './src/ui/stockroom-catalog.js', './src/ui/stockroom-forms.js', './src/ui/stockroom-icons.js',
   './src/ui/stockroom-intake.js', './src/ui/stockroom-projects.js', './src/ui/stockroom.css',
@@ -74,9 +74,20 @@ self.addEventListener('install', event => {
   event.waitUntil(precache());
 });
 
+// Fetch the store and its seed dependencies under the same release key,
+// including when the CDN still holds unversioned scripts from the last build.
+function stockAsset(url) {
+  if (/\/(?:inventory-[\w-]+|cfo-data-client|stockroom-[\w-]+)\.js$/.test(url.pathname)) {
+    url.searchParams.set('v', CACHE_VERSION);
+  }
+  return url.href;
+}
+
 async function precache() {
   const cache = await caches.open(cacheName);
-  await cache.addAll(files.map(file => new Request(new URL(file, scope), { cache: 'no-store', referrerPolicy: 'no-referrer' })));
+  await cache.addAll(files.map(file => new Request(stockAsset(new URL(file, scope)), {
+    cache: 'no-store', referrerPolicy: 'no-referrer'
+  })));
   await self.skipWaiting();
 }
 
@@ -102,7 +113,7 @@ function shellKey(request) {
   const path = url.href.slice(scope.length);
   if (!path || path === 'index.html') return scope + 'index.html';
   if (path === 'manifest.webmanifest' || path === 'version.json') return url.href;
-  if (/^(assets|src)\/[\w./-]+\.(css|js|html|webp|jpe?g|png|svg)$/i.test(path)) return url.href;
+  if (/^(assets|src)\/[\w./-]+\.(css|js|html|webp|jpe?g|png|svg)$/i.test(path)) return stockAsset(url);
 }
 
 self.addEventListener('fetch', event => {

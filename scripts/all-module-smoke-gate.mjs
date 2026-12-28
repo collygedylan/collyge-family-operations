@@ -264,7 +264,7 @@ async function checkClient() {
   const permissions = Object.fromEntries(workspaces.map(row => [moduleKey(row.id), 'FULL_EDIT']));
   const login = { username: 'bpston_collyge', user: accounts[4], session_token: crypto.randomUUID().replaceAll('-', '') + 'abcdefghijk',
     expires_at: Date.now() + 60000, permissions, must_reset_password: false, url: validateEndpoint() };
-  const server = { tables: Object.fromEntries(Object.keys(blueprint()).map(tab => [tab, []])), rejectBatch: true, actions: [] };
+  const server = { tables: Object.fromEntries(Object.keys(blueprint()).map(tab => [tab, []])), rejectBatch: false, actions: [] };
   Object.defineProperty(globalThis, 'localStorage', { value: new TestStorage(), configurable: true });
   globalThis.fetch = fakeTransport(server, login);
   client.workOffline();
@@ -274,6 +274,8 @@ async function checkClient() {
   assert(server.tables.Zones.length === 8 && server.tables.Schedule_Tasks.length && countPlants(client.getSnapshot().Crop_Blocks).production === 6108, 'Seed sync');
   await client.signIn(login);
   await assert.rejects(householdRequest('household_status', { username: 'dylan_collyge' }), { message: 'unauthorized' });
+  assert.equal(server.tables.App_Settings.filter(row => row.key.startsWith('stockroom_inventory_items_')).length, 90);
+  server.rejectBatch = true;
   const duration = await checkQueue(server);
   for (const verify of [checkMapZones, checkSchedule, checkInventory, checkWoodshop, checkTax]) await verify(server.tables);
   for (const p of agro.plants) agro.record({ type: 'ph', id: p.id, date: '2025-01-01', ph: p.phMin }, accounts[0].username);

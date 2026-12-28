@@ -54,7 +54,6 @@ function notify() {
 export function getSnapshot() {
   return state.tables;
 }
-
 function storageScope(login) {
   return namespace + (login.preview ? 'preview' : login.url + ':' + login.username);
 }
@@ -63,7 +62,6 @@ function session() {
   requireValid(login && storageScope(login) === scope, 'sign_in');
   return login;
 }
-
 function remoteSession() {
   const login = session();
   requireValid(!login.preview, 'preview_only');
@@ -107,7 +105,6 @@ async function pull(login) {
   }
   return tables;
 }
-
 async function populate(login) {
   const tables = await pull(login);
   let changed = !tables.Family_Users.length || !tables.App_Settings.length;
@@ -120,11 +117,9 @@ async function populate(login) {
   }
   return changed ? pull(login) : tables;
 }
-
 function keyFor(tab) {
   return tab === 'App_Settings' ? 'key' : 'id';
 }
-
 function validateRows(tab, rows) {
   requireValid(Object.hasOwn(columns, tab), 'invalid_tab');
   requireValid(Array.isArray(rows) && rows.length > 0 && rows.length <= 200, 'invalid_rows');
@@ -150,7 +145,6 @@ function merge(tables, { tab, rows }) {
   for (const row of rows) byKey.set(row[key], Object.freeze({ ...byKey.get(row[key]), ...row }));
   return Object.freeze({ ...tables, [tab]: Object.freeze([...byKey.values()]) });
 }
-
 function prepareTables(tables) {
   const result = hydratePlan(tables);
   for (const rows of Object.values(result)) {
@@ -184,7 +178,6 @@ function drain() {
     dirty.delete(key);
   }
 }
-
 function persistSoon(key, record) {
   dirty.set(key, record);
   if (timer !== undefined) return;
@@ -292,7 +285,20 @@ async function sendJob(login, job) {
   requireValid(receipt.written === rows.length, 'incomplete_write');
 }
 
-async function flush(login, refresh) {
+async function reconcileInventory(login, remote) {
+  if (state.permissions?.stockroom !== 'FULL_EDIT') return remote;
+  const { inventorySeedRows } = await import('../services/inventory-sync.js');
+  const rows = inventorySeedRows(pending.reduce(merge, remote), state.tables);
+  if (!rows.length) return remote;
+  requireValid(remoteSession().session_token === login.session_token, 'session_changed');
+  requireWrite('stockroom');
+  validateRows('App_Settings', rows);
+  const job = { action: 'batch_upsert', tab: 'App_Settings', rows };
+  await sendJob(login, job);
+  return merge(remote, job);
+}
+
+async function flush(login, mode) {
   drain();
   const batch = pending.slice();
   if (batch.length && !state.online) await pull(login);
@@ -302,8 +308,9 @@ async function flush(login, refresh) {
     localStorage.removeItem(job.key);
     pending.shift();
   }
+  const refresh = mode === 'refresh' || (mode === 'connect' && batch.length);
   const tables = refresh ? prepareTables(await pull(login)) : state.tables;
-  const next = refresh ? pending.reduce(merge, tables) : tables;
+  const next = mode === 'background' ? tables : pending.reduce(merge, await reconcileInventory(login, tables));
   const lastSync = new Date();
   const changed = next !== state.tables && JSON.stringify(next) !== JSON.stringify(state.tables);
   if (changed || !state.lastSync) persist(scope, next, lastSync);
@@ -315,7 +322,7 @@ async function run(login, mode) {
     const tables = await populate(login);
     activate(login, tables, new Date(), true);
   }
-  if (mode === 'refresh' || pending.length) await flush(login, mode !== 'background');
+  await flush(login, mode);
   return getSnapshot();
 }
 
@@ -355,7 +362,6 @@ export function revalidate() {
   if (pending.length) return syncNow();
   return sharedRead(login, 'bootstrap', () => syncNow().then(() => state.lastSync));
 }
-
 export async function syncNow() {
   return flight || startSync(remoteSession(), 'refresh');
 }
@@ -387,7 +393,6 @@ async function publicGet(action, sku) {
 export function fetchPublicManual(sku) {
   return publicGet('public_manual', sku);
 }
-
 export function fetchPublicCatalog() {
   return publicGet('public_catalog');
 }

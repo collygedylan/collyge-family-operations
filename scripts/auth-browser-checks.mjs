@@ -68,7 +68,13 @@ async function fixtureReply(body, users, tables) {
   if (action === 'private_vault_upload_file') return { file: { id: 'document.pdf' } };
   if (!tables.has(username)) {
     const { blueprint } = await import(new URL('./src/core/seed-blueprint-data.js', location.href));
-    tables.set(username, structuredClone(blueprint()));
+    const prior = sessionStorage.getItem('legacy-stock:' + username);
+    const data = prior ? JSON.parse(prior) : structuredClone(blueprint());
+    if (prior) {
+      sessionStorage.removeItem('legacy-stock:' + username);
+      window.stockUpgrade = { data, writes: [], reads: [] };
+    }
+    tables.set(username, data);
   }
   const farm = tables.get(username);
   if (action === 'bootstrap') {
@@ -77,9 +83,16 @@ async function fixtureReply(body, users, tables) {
       await new Promise(resolve => setTimeout(resolve, 1500));
       window.cachedBoot.finished = true;
     }
+    if (window.stockUpgrade?.data === farm) {
+      const stock = farm.App_Settings.filter(row => row.key.startsWith('stockroom_inventory_items_'));
+      window.stockUpgrade.reads.push(stock.length);
+    }
     return { username, tables: farm };
   }
   if (tab === 'App_Settings') {
+    if (window.stockUpgrade?.data === farm && rows?.some(row => row.key.startsWith('stockroom_inventory_items_'))) {
+      window.stockUpgrade.writes.push(rows.map(row => row.key));
+    }
     for (const item of rows ?? [body.row]) {
       farm[tab] = farm[tab].filter(row => row.key !== item.key).concat(item);
     }

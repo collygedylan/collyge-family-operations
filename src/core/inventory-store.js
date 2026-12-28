@@ -2,8 +2,7 @@
 /** @import { InventorySnapshot, InventoryItem, InventoryInput, PhotoStatus } from './inventory-contracts.ts' */
 import { newId } from './uuid.js';
 
-import { auditedInventory, lowesTaxonomy, migratePhoto, missingShopBatchTwo } from './inventory-seed.js';
-import { woodShopAudit, toolAudit, holidayAudit, shopBatchTwo } from './inventory-audit.js';
+import { lowesTaxonomy, migratePhoto, missingInventory } from './inventory-seed.js';
 import { units } from '../engine/inventory-catalog.js';
 import { applyPhoto, queuePhoto, receiptCommand, recordCapture } from '../engine/intake-commands.js';
 import {
@@ -12,48 +11,25 @@ import {
 } from '../engine/project-readiness.js';
 
 const seededAt = new Date().toISOString();
-const original = [...holidayAudit, ...toolAudit];
-const additions = new Set(woodShopAudit.map(item => item.id));
-const batchAisles = new Set(shopBatchTwo.map(row => row.aisle));
-const batchCategories = lowesTaxonomy.filter(row => batchAisles.has(row.subcategory));
-
 /** @param {InventorySnapshot} data */
-function upgradeShopBatchTwo(data) {
-  const ids = new Set(data.items.map(item => item.id));
-  if (!original.every(row => ids.has(row.id))) return;
-  const missing = batchCategories.filter(seed => !data.categories.some(category =>
-    category.id === seed.id || (category.top_tab === seed.top_tab && category.department === seed.department &&
-      category.subcategory === seed.subcategory)));
-  if (missing.length) data.categories = [...data.categories, ...structuredClone(missing)];
-  if (shopBatchTwo.every(row => ids.has(row.id))) return;
-  const added = missingShopBatchTwo(data.categories, data.items);
-  if (added.length) data.items = [...data.items, ...added.map(seedRow)];
-}
-
-/** @param {InventorySnapshot} data */
-function upgradeWoodShop(data) {
-  if (data.items.length < original.length) return;
-  const ids = new Set(data.items.map(row => row.id));
-  if (!original.every(row => ids.has(row.id)) || woodShopAudit.every(row => ids.has(row.id))) return;
-  const defaults = auditedInventory(lowesTaxonomy).filter(row => additions.has(row.id));
+function mergeCatalog(data) {
   const known = new Set(data.categories.map(row => row.id));
-  const aisles = new Set(defaults.map(row => row.primary_category_id));
-  const missing = lowesTaxonomy.filter(row => aisles.has(row.id) && !known.has(row.id));
-  if (!missing.length && woodShopAudit.some(row => ids.has(row.id))) return;
-  data.categories = [...data.categories, ...structuredClone(missing)];
-  const fresh = defaults.filter(row => !ids.has(row.id)).map(seedRow);
-  data.items = [...data.items, ...fresh];
+  const missing = lowesTaxonomy.filter(seed => !known.has(seed.id) && !data.categories.some(category =>
+    category.top_tab === seed.top_tab && category.department === seed.department &&
+    category.subcategory === seed.subcategory));
+  data.categories = [...data.categories, ...structuredClone(missing)].sort((a, b) => a.sort_order - b.sort_order);
+  const additions = missingInventory(data.categories, data.items);
+  if (additions.length) data.items = [...data.items, ...additions.map(seedRow)];
 }
 
-/** @param {ReturnType<typeof auditedInventory>[number]} row @returns {InventoryItem} */
+/** @param {ReturnType<typeof missingInventory>[number]} row @returns {InventoryItem} */
 function seedRow(row) {
   return { ...row, total_length_ft: 0, raw_photo_url: null, updated_at: seededAt };
 }
 
 /** @returns {InventorySnapshot} */
 export function inventoryBase() {
-  const items = auditedInventory(lowesTaxonomy).map(seedRow);
-  return { items, categories: structuredClone(lowesTaxonomy), projects: [], requirements: [], transactions: [] };
+  return { items: [], categories: [], projects: [], requirements: [], transactions: [] };
 }
 
 /** @returns {InventorySnapshot} */
@@ -64,9 +40,7 @@ export function inventorySnapshot() {
 /** @param {InventorySnapshot} data */
 export function hydrateInventory(data) {
   data.transactions ??= [];
-  upgradeWoodShop(data);
-  upgradeShopBatchTwo(data);
-  data.categories.sort((a, b) => a.sort_order - b.sort_order);
+  mergeCatalog(data);
   data.items = data.items.map(item => ({
     ...migratePhoto(item), total_length_ft: Number((item.qty_on_hand * (item.length_ft_each ?? 0)).toPrecision(15))
   }));

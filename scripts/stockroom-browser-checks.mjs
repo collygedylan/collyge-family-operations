@@ -1,3 +1,68 @@
+import assert from 'node:assert/strict';
+import { setTimeout as wait } from 'node:timers/promises';
+
+async function prepareLegacyStock() {
+  const { savedLogin } = await import('./src/core/family-auth.js');
+  const { inventorySnapshot } = await import('./src/core/inventory-store.js');
+  const { blueprint } = await import('./src/core/seed-blueprint-data.js');
+  const { url, username } = savedLogin();
+  const key = 'collyge.data.v1.' + url + ':' + username + ':snapshot';
+  const tables = structuredClone(blueprint());
+  const items = inventorySnapshot().items.slice(0, 63);
+  items[0].id = crypto.randomUUID();
+  items[1].qty_on_hand = 78;
+  items[1].storage_location = 'Legacy rack';
+  const prefix = 'stockroom_inventory_items_';
+  tables.App_Settings.push(...items.map(row => ({ key: prefix + row.id, value: JSON.stringify(row) })));
+  localStorage.setItem(key, JSON.stringify({ tables, lastSync: new Date() }));
+  sessionStorage.setItem('legacy-stock:' + username, JSON.stringify(tables));
+  return location.origin + location.pathname + '?stock-upgrade=1#home';
+}
+
+async function verifySyncedCards() {
+  const { getSnapshot, syncNow } = await import('./src/core/cfo-data-client.js');
+  const { inventorySnapshot } = await import('./src/core/inventory-store.js');
+  const { reads, writes } = window.stockUpgrade;
+  await syncNow();
+  const catalog = inventorySnapshot().items;
+  const added = catalog.slice(63);
+  const prefix = 'stockroom_inventory_items_';
+  const rows = getSnapshot().App_Settings.filter(row => row.key.startsWith(prefix));
+  const saved = JSON.parse(rows.find(row => row.key === prefix + catalog[1].id).value);
+  if (saved.qty_on_hand !== 78 || saved.storage_location !== 'Legacy rack') throw Error('Lost legacy edits');
+  if (reads[0] !== 63 || reads.at(-1) !== 90 || rows.length !== 90) throw Error('Unexpected sync reads ' + reads);
+  if (writes.length !== 1 || writes[0].length !== 27 || !added.every(item => writes[0].includes(prefix + item.id))) {
+    throw Error('Expected one missing-only batch of 27');
+  }
+  for (let i = 0; i < 100; i++) {
+    const cards = document.querySelectorAll('.sr-grid .sr-product');
+    const ids = new Set([...cards].map(node => node.dataset.id));
+    const total = document.querySelector('.sr-totals')?.textContent;
+    const home = document.querySelector('[data-stock-tab=ALL] small')?.textContent;
+    const spade = catalog.find(row => row.model_number === 'TRS-5CF-K 35251');
+    if (home === '90 SKUs' && total?.includes('90 Items') && cards.length === 90 && ids.size === 90 &&
+        ids.has(spade.id) && added.every(item => ids.has(item.id))) return true;
+    await new Promise(resolve => requestAnimationFrame(resolve));
+  }
+  throw Error('Missing upgraded Dashboard count, Stock Room total or Batch 2 cards');
+}
+
+export async function verifyStockUpgrade(device, send, run, openRoute) {
+  const url = await run(prepareLegacyStock);
+  await send('Page.navigate', { url });
+  for (let i = 0; i < 120; i++) {
+    await wait(35);
+    const ready = await run(target => location.href === target && window.stockUpgrade?.writes.length > 0, url);
+    if (!ready) continue;
+    await run(openRoute, 'stockroom');
+    assert(await run(verifySyncedCards));
+    await run(openRoute, 'home');
+    console.log(device + ' | persisted 63 -> 90 cards, Dashboard and Sheets sync verified');
+    return;
+  }
+  throw Error('Legacy Stock Room did not sync on boot');
+}
+
 export async function studioChecks(device) {
   const root = document.querySelector('.stockroom');
   const get = selector => root.querySelector(selector);
