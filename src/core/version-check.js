@@ -1,4 +1,4 @@
-export const runningVersion = '12.27.26.04';
+export const runningVersion = '12.27.26.05';
 
 async function serverVersion() {
   const response = await fetch('./version.json?t=' + Date.now(), {

@@ -216,7 +216,10 @@ html[data-route=stockroom] #app { padding:0; margin:0; max-width:none }
   [data-route=stockroom] #version-pill { margin-left:auto; margin-right:0 }
   [data-route=stockroom] #version-pill span { font-size:9px; padding:3px 5px }
   #app .stockroom .sr-pills { gap:4px; padding-block:3px 10px; justify-content:space-between }
-  #app .stockroom .sr-pills button { font-size:clamp(10px,3vw,13px); gap:2px; padding:7px 1.5vw; min-height:36px; flex:1 0 auto }
+  #app .stockroom .sr-pills button {
+    font-size:clamp(11px,3.15vw,13px); gap:2px; padding:5px 4px; min-height:42px;
+    flex:1 1 auto; white-space:normal; overflow-wrap:anywhere; line-height:1.2;
+  }
   .actions #open-stockroom { font-size:11px; padding-inline:6px }
   .actions #open-stockroom svg { display:none }
   .sr-pills svg { display:none }
@@ -249,8 +252,12 @@ html[data-route=stockroom] #app { padding:0; margin:0; max-width:none }
   .sr-filters { gap:5px; flex-wrap:wrap }
   .sr-filters select { flex:1 }
 }
+@media(max-width:480px) {
+  #app .stockroom .sr-pills button[data-page=PROJECTS] { display:flex; flex-direction:column; gap:0 }
+  .sr-ready { font-size:11px; white-space:nowrap }
+}
 @media(max-width:375px) {
-  #app .stockroom .sr-pills button { padding-inline:5px }
+  #app .stockroom .sr-pills button { padding-inline:2px }
   .sr-split [data-intake] svg,.sr-banner>div>svg { display:none }
   [data-route=stockroom] .stock-brand { font-size:15px }
   #open-stockroom svg { display:none }

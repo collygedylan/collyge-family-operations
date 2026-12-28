@@ -74,6 +74,11 @@ export function projectChecks(device) {
   const card = '[data-id="' + item + '"]';
   click(card + ' [data-delta="1"]');
   verify(get('.sr-banner b')?.textContent.endsWith(device), 'missing banner');
+  const tabs = get('.sr-pills');
+  verify(tabs.scrollWidth <= tabs.clientWidth + 1, 'ready count clips navigation');
+  for (const button of tabs.children) {
+    verify(button.scrollWidth <= button.clientWidth + 1, 'clipped tab ' + button.dataset.page);
+  }
   verify(get('.sr-banner>div').getBoundingClientRect().bottom <= get('.sr-bottom').getBoundingClientRect().top, 'overlapping banner');
   click(card + ' [data-delta="-1"]');
   verify(!get('[data-start]'), 'missing demotion');
