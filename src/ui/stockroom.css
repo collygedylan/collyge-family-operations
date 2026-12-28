@@ -4,18 +4,18 @@ html[data-route=stockroom] {
   --sr-ink:#fff; --sr-muted:#c3b9be; --sr-accent:#c81e2b; --sr-line:rgba(220,38,38,.22);
   --sr-base:#0b090a; --sr-top:#120e10; --sr-card:#1a1416; --sr-raised:#22191c; --sr-frame:#241e20;
   --sr-highlight:#ff9099; --sr-tint:#40171f;
-  --sr-width:1184px; --sr-pad:clamp(14px,3vw,32px); --sr-nav:calc(67px + env(safe-area-inset-bottom));
+  --sr-pad:clamp(14px,3vw,32px); --sr-nav:calc(67px + env(safe-area-inset-bottom));
   background:var(--sr-base); color-scheme:dark;
 }
 html[data-route=stockroom] body { background:var(--sr-base); padding:0 }
-html:root[data-route=stockroom] body :is(#mobile-nav,#farm-brain-launch,#workspace>h1,.bar .brand,#global-header-inline-back),
-html[data-route=stockroom] .bar > :not(#workspace-toggle,.stock-brand,#version-pill,#member,#connection) {
+html:root[data-route=stockroom] body :is(#mobile-nav,#farm-brain-launch,#workspace>h1),
+html[data-route=stockroom] .bar > :not(#workspace-toggle,#global-header-inline-back,.stock-brand,#version-pill,#member,#connection) {
   display:none;
 }
 html[data-route=stockroom] #app { padding:0; margin:0; max-width:none }
 [data-route=stockroom] header { background:var(--sr-top); box-shadow:none; position:relative }
 [data-route=stockroom] .bar,.sr-wrap {
-  width:100%; max-width:var(--sr-width); margin-inline:auto; padding-inline:var(--sr-pad);
+  width:100%; max-width:none; padding-inline:var(--sr-pad);
 }
 [data-route=stockroom] .bar { height:65px }
 [data-route=stockroom] .stock-brand {
@@ -261,7 +261,7 @@ html[data-route=stockroom] #app { padding:0; margin:0; max-width:none }
 }
 @media(max-width:375px) {
   #app .stockroom .sr-pills button { padding-inline:2px }
-  .sr-split [data-intake] svg,.sr-banner>div>svg { display:none }
+  .sr-split [data-intake] svg,.sr-banner>div>svg,.stock-brand svg { display:none }
   [data-route=stockroom] .stock-brand { font-size:15px }
 }
 @media(prefers-reduced-motion:reduce) {

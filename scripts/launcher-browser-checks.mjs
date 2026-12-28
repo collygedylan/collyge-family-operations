@@ -36,6 +36,20 @@ async function closed() {
   throw Error('Drawer did not close');
 }
 
+function stockRoomBack() {
+  const bar = document.querySelector('.bar');
+  const back = bar.querySelector('#global-header-inline-back');
+  const toggle = bar.querySelector('#workspace-toggle');
+  if (!back?.offsetWidth || back.disabled || !toggle.offsetWidth) throw Error('Missing Stock Room header navigation');
+  if (bar.scrollWidth > bar.clientWidth + 1) throw Error('Clipped Stock Room header');
+  const width = document.documentElement.clientWidth;
+  for (const node of [bar, document.querySelector('.sr-body')]) {
+    const bounds = node.getBoundingClientRect();
+    if (bounds.left > 1 || bounds.right < width - 1) throw Error('Stock Room side gutter');
+  }
+  back.click();
+}
+
 async function checkDrawer(send, run, settled) {
   await run(openDrawer);
   const x = await run(() => innerWidth - 4);
@@ -57,9 +71,11 @@ async function checkDrawer(send, run, settled) {
       await new Promise(resolve => setTimeout(resolve, 25));
     }
     if (!document.querySelector('.sr-pills [data-page=ALL][aria-pressed=true]')) throw Error('Sidebar overview');
-    document.querySelector('.sr-bottom a').click();
   });
+  await run(stockRoomBack);
   await run(settled, 1);
+  assert(await run(() => location.hash === '#home' && !document.querySelector('#global-header-inline-back').offsetWidth),
+    'Back should return directly to Home and disappear');
 }
 
 function center(selector) {
