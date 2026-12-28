@@ -161,7 +161,7 @@ export async function signedInOrder(run) {
   assert.deepEqual(await run(compareModules), before);
 }
 
-export function checkOverview() {
+export async function checkOverview() {
   const root = document.querySelector('.stockroom');
   const labels = selector => [...root.querySelector(selector).children].map(node => node.textContent.trim());
   const top = labels('.sr-pills');
@@ -173,8 +173,14 @@ export function checkOverview() {
   for (const tab of root.querySelectorAll('.sr-pills,.sr-pills button,.sr-bottom,.sr-bottom>*')) {
     if (tab.scrollWidth > tab.clientWidth + 1 || tab.scrollHeight > tab.clientHeight + 1) throw Error('Tab overflow ' + tab.textContent);
   }
-  const items = [...root.querySelectorAll('.sr-product')];
-  if (items.length !== 43 || new Set(items.map(row => row.dataset.id)).size !== 43) throw Error('Expected 43 distinct SKUs');
+  async function verifyCatalog() {
+    for (let frame = 0; frame < 60 && root.querySelector('.sr-grid template'); frame++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+    const items = [...root.querySelectorAll('.sr-product')];
+    if (items.length !== 63 || new Set(items.map(row => row.dataset.id)).size !== 63) throw Error('Expected 63 distinct SKUs');
+  }
+  await verifyCatalog();
   if (!root.querySelector('.sr-pills [data-page=ALL][aria-pressed=true]')) throw Error('Wrong default overview');
   if (!root.querySelector('[data-intake]').offsetWidth) throw Error('Missing Add / Audit');
   root.querySelector('[data-dept^=Paint]').click();
@@ -184,5 +190,5 @@ export function checkOverview() {
   if (root.querySelectorAll('.sr-product').length !== 1) throw Error('All-items department search');
   root.querySelector('.sr-bottom [data-page=TOOLS]').click();
   root.querySelector('.sr-bottom [data-page=ALL]').click();
-  if (root.querySelectorAll('.sr-product').length !== 43) throw Error('Overview reset');
+  await verifyCatalog();
 }

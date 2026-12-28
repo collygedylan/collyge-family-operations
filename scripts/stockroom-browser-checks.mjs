@@ -1,4 +1,4 @@
-export function studioChecks(device) {
+export async function studioChecks(device) {
   const root = document.querySelector('.stockroom');
   const get = selector => root.querySelector(selector);
   const background = (selector, color) => {
@@ -14,7 +14,24 @@ export function studioChecks(device) {
   }
   background('[data-intake]', 'rgb(200, 30, 43)');
   background('.sr-product', 'rgb(26, 20, 22)');
-  background('.sr-photo', 'rgb(36, 30, 32)');
+  background('.sr-photo', 'rgb(248, 250, 252)');
+  const photos = () => [...root.querySelectorAll('.sr-grid .sr-photo img')];
+  for (let n = 0; n < 60 && photos().length < 63; n++) await new Promise(resolve => requestAnimationFrame(resolve));
+  const images = photos();
+  if (images.length !== 63 || new Set(images.map(img => img.src)).size !== 63 || get('.sr-photo svg')) {
+    throw Error('Expected 63 distinct studio photos');
+  }
+  for (const [i, img] of images.entries()) {
+    const style = getComputedStyle(img);
+    if (style.objectFit !== 'contain' || style.padding !== '5px') throw Error('Bad studio pad');
+    if (img.loading !== (i < 8 ? 'eager' : 'lazy') || img.decoding !== 'async') throw Error('Bad photo priority');
+    if (!img.src.endsWith('.webp')) throw Error('Expected WebP');
+    img.scrollIntoView({ block: 'center' });
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    await img.decode();
+    if (!img.complete || img.naturalWidth !== 480 || img.naturalHeight !== 480) throw Error('Invalid studio raster');
+  }
+  images[0].scrollIntoView({ block: 'center' });
   background('.sr-search', 'rgb(34, 25, 28)');
   background('.sr-bottom', 'rgb(26, 20, 22)');
   const border = getComputedStyle(get('.sr-step button'));
@@ -22,10 +39,8 @@ export function studioChecks(device) {
   get('[data-options]').click();
   const button = get('[data-backfill]');
   if (!button.offsetWidth || !button.textContent.includes('Generate Missing Photos (')) throw Error('Missing photo action');
-  if (device === 'phone' && !button.textContent.includes('(43)')) throw Error('Wrong initial photo count');
-  button.click();
-  const message = 'Add OPENAI_API_KEY or GEMINI_API_KEY to .env and start the local server to auto-generate studio stock photos, or tap any item card to upload a photo.';
-  if (get('.sr-note').textContent !== message) throw Error('Missing setup guidance');
+  if (!button.disabled || !button.textContent.includes('(0)')) throw Error('Unexpected missing photos');
+  get('[data-options]').click();
 }
 
 export function catalogChecks(device) {
@@ -76,6 +91,14 @@ export function catalogChecks(device) {
   get('[name=notes]').value = 'Waterproof';
   get('form').requestSubmit();
   verify(get('.sr-location').textContent.includes('Paint Shelf'), 'drawer save');
+  verify(get('.sr-photo svg') && !get('.sr-photo img'), 'missing manual item fallback');
+  verify(getComputedStyle(get('.sr-photo')).backgroundColor === 'rgb(36, 30, 32)', 'fallback pad');
+  click('[data-options]');
+  const action = get('[data-backfill]');
+  verify(!action.disabled && action.textContent.includes('(1)'), 'one manual photo missing');
+  action.click();
+  const message = 'Add OPENAI_API_KEY or GEMINI_API_KEY to .env and start the local server to auto-generate studio stock photos, or tap any item card to upload a photo.';
+  verify(get('.sr-note').textContent === message, 'missing setup guidance');
 }
 
 export function projectChecks(device) {

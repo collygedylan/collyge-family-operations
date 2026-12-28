@@ -103,7 +103,7 @@ async function verifyReturn(run, units) {
   await run(() => document.querySelector('.sr-bottom a').click());
   await run(settled, 1);
   const text = await run(() => document.querySelector('[data-stock-tab=TOOLS] small').textContent);
-  assert.equal(text, '27 SKUs · ' + units + ' units');
+  assert.equal(text, '36 SKUs · ' + units + ' units');
 }
 
 async function testLinks(run) {
@@ -112,11 +112,11 @@ async function testLinks(run) {
   for (const delta of [1, -1]) {
     await run(activateTab, 'TOOLS');
     await run(change => document.querySelector('.sr-grid [data-delta="' + change + '"]').click(), delta);
-    await verifyReturn(run, delta === 1 ? 31 : 30);
+    await verifyReturn(run, delta === 1 ? 46 : 45);
   }
   for (const tab of ['SUPPLIES', 'HOLIDAY_DECOR', 'ALL']) {
     await run(activateTab, tab);
-    await verifyReturn(run, 30);
+    await verifyReturn(run, 45);
   }
   assert.equal(await run(() => document.querySelector('[data-module="map-zones/27.PH-POOL"]').hash), '#map-zones/27.PH-POOL');
   assert(await run(() => !document.querySelector('[data-module=table-management]')));

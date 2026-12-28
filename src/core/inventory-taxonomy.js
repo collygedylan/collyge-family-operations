@@ -18,7 +18,8 @@ export const lowesTaxonomy = [
     'Drills & Impact Drivers', 'Impact Wrenches', 'Saws', 'Nailers & Staplers', 'Sanders & Grinders', 'Multi-Tools'
   ]),
   ...department('TOOLS', 2, 'Outdoor Power & Lawn', 'Trees', [
-    'Chainsaws & Pole Saws', 'Blowers', 'Hedge Trimmers & Shears', 'Digging & Shovels', 'Rakes', 'Wheelbarrows & Yard Carts'
+    'Chainsaws & Pole Saws', 'Blowers', 'Hedge Trimmers & Shears', 'Digging & Shovels', 'Rakes', 'Wheelbarrows & Yard Carts',
+    'Zero-Turn Mowers'
   ]),
   ...department('TOOLS', 3, 'Hand Tools', 'Hammer', [
     'Screwdrivers & Ratcheting', 'Pliers & Pipe Wrenches', 'Hammers & Pry Bars', 'Wrenches & Sockets', 'Measuring & Levels'
@@ -42,10 +43,12 @@ export const lowesTaxonomy = [
     'Dimensional Lumber', 'Treated Lumber & Posts', 'Plywood & Sheathing', 'Trim & Moulding', 'Concrete & Masonry', 'Drywall'
   ]),
   ...department('SUPPLIES', 10, 'Hardware & Fasteners', 'Nut', [
-    'Wood & Deck Screws', 'Brad & Finish Nails', 'Bolts/Nuts & Washers', 'Brackets & Ties', 'Anchors', 'Hinges & Latches'
+    'Wood & Deck Screws', 'Brad & Finish Nails', 'Bolts/Nuts & Washers', 'Brackets & Ties', 'Anchors', 'Hinges & Latches',
+    'Door & Cabinet Hardware'
   ]),
   ...department('SUPPLIES', 11, 'Electrical', 'Zap', [
-    'Wire & UF-B Cable', 'Conduit & Fittings', 'Outlets/GFCI & Switches', 'Weatherproof Boxes', 'Breakers', 'Wire Nuts & Staples'
+    'Wire & UF-B Cable', 'Conduit & Fittings', 'Outlets/GFCI & Switches', 'Weatherproof Boxes', 'Breakers', 'Wire Nuts & Staples',
+    'Electrical & Wallplates', 'Switches, Dimmers & Outlets', 'Electrical Boxes & Enclosures'
   ]),
   ...department('SUPPLIES', 12, 'Paint, Caulk & Sundries', 'PaintBucket', [
     'Caulk & Sealants', 'Caulk Guns', 'Brushes', 'Rollers & Trays', 'Paint Guns & Sprayers',
@@ -61,5 +64,11 @@ export const lowesTaxonomy = [
     'Outdoor Extension Cords', 'Ground Stakes', 'Roof Clips & Timers'
   ]),
   ...department('HOLIDAY_DECOR', 16, 'Inflatables & Yard', 'Snowman', ['Airblown LED Inflatables']),
-  ...department('HOLIDAY_DECOR', 17, 'Ornaments & Indoor', 'Gift', ['Shatterproof Ornaments'])
+  ...department('HOLIDAY_DECOR', 17, 'Ornaments & Indoor', 'Gift', ['Shatterproof Ornaments']),
+  ...department('TOOLS', 18, 'Air Tools & Compressors', 'Wrench', ['Air Compressors']),
+  ...department('TOOLS', 19, 'Automotive & Garage', 'Wrench', ['Floor Jacks', 'Jump Starters']),
+  ...department('TOOLS', 20, 'Shop Cooling & Ventilation', 'Plug', ['Floor Fans']),
+  ...department('TOOLS', 21, 'Paint & Finishing', 'PaintBucket', ['Ratchet Caulk Guns']),
+  ...department('TOOLS', 22, 'Woodworking & Clamps', 'Hammer', ['Bar Clamps']),
+  ...department('TOOLS', 23, 'Layout & Measuring', 'Construction', ['Measuring Wheels', 'Open-Reel Tapes'])
 ];

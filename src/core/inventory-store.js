@@ -2,7 +2,8 @@
 /** @import { InventorySnapshot, InventoryItem, InventoryInput, PhotoStatus } from './inventory-contracts.ts' */
 import { newId } from './uuid.js';
 
-import { auditedInventory, lowesTaxonomy } from './inventory-seed.js';
+import { auditedInventory, lowesTaxonomy, migratePhoto } from './inventory-seed.js';
+import { woodShopAudit, toolAudit, holidayAudit } from './inventory-audit.js';
 import { units } from '../engine/inventory-catalog.js';
 import { applyPhoto, queuePhoto, receiptCommand, recordCapture } from '../engine/intake-commands.js';
 import {
@@ -11,22 +12,42 @@ import {
 } from '../engine/project-readiness.js';
 
 const seededAt = new Date().toISOString();
+const original = [...holidayAudit, ...toolAudit];
+const additions = new Set(woodShopAudit.map(item => item.id));
+
+/** @param {InventorySnapshot} data */
+function upgradeWoodShop(data) {
+  if (data.items.length < original.length) return;
+  const ids = new Set(data.items.map(row => row.id));
+  if (!original.every(row => ids.has(row.id)) || woodShopAudit.every(row => ids.has(row.id))) return;
+  const defaults = auditedInventory(lowesTaxonomy).filter(row => additions.has(row.id));
+  const known = new Set(data.categories.map(row => row.id));
+  const aisles = new Set(defaults.map(row => row.primary_category_id));
+  const missing = lowesTaxonomy.filter(row => aisles.has(row.id) && !known.has(row.id));
+  if (!missing.length && woodShopAudit.some(row => ids.has(row.id))) return;
+  data.categories = [...data.categories, ...structuredClone(missing)];
+  const fresh = defaults.filter(row => !ids.has(row.id)).map(seedRow);
+  data.items = [...data.items, ...fresh];
+}
+
+/** @param {ReturnType<typeof auditedInventory>[number]} row @returns {InventoryItem} */
+function seedRow(row) {
+  return { ...row, total_length_ft: 0, raw_photo_url: null, updated_at: seededAt };
+}
 
 /** @returns {InventorySnapshot} */
 export function inventorySnapshot() {
-  /** @type {InventoryItem[]} */
-  const items = auditedInventory(lowesTaxonomy).map(row => ({
-    ...row, total_length_ft: 0, upc: null, photo_status: 'NONE', raw_photo_url: null, stock_photo_url: null, updated_at: seededAt
-  }));
+  const items = auditedInventory(lowesTaxonomy).map(seedRow);
   return hydrateInventory({ items, categories: structuredClone(lowesTaxonomy), projects: [], requirements: [], transactions: [] });
 }
 
 /** @param {InventorySnapshot} data */
 export function hydrateInventory(data) {
   data.transactions ??= [];
+  upgradeWoodShop(data);
   data.categories.sort((a, b) => a.sort_order - b.sort_order);
   data.items = data.items.map(item => ({
-    ...item, total_length_ft: Number((item.qty_on_hand * (item.length_ft_each ?? 0)).toPrecision(15))
+    ...migratePhoto(item), total_length_ft: Number((item.qty_on_hand * (item.length_ft_each ?? 0)).toPrecision(15))
   }));
   return data;
 }
@@ -49,6 +70,7 @@ function newAisle(data, input) {
 function safePhoto(value) {
   const url = value?.trim();
   if (!url) return null;
+  if (/^\.\/assets\/inventory-stock\/[a-z0-9-]+\.webp$/.test(url) || /^data:image\/(jpeg|png|webp);base64,/i.test(url)) return url;
   if (/^https:\/\//i.test(url) || /^\/(?![\\/])/.test(url) || /^local-photo:[a-f0-9-]{36}$/.test(url)) return url;
   throw Error('Use an HTTPS or site-relative photo URL.');
 }

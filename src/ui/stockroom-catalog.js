@@ -1,3 +1,4 @@
+import { studioPhoto } from '../core/inventory-seed.js';
 import { progressiveMarkup } from './mobile-nav.js';
 import { stockTabs as tabs } from '../core/stockroom-overview.js';
 import { format, matchingItems, footage, visibleItems, singularUnit } from '../engine/inventory-catalog.js';
@@ -152,21 +153,24 @@ export function directory(root, catalog, filter) {
   for (const field of fields.querySelectorAll('select')) field.value = filter[field.name];
 }
 
-function thumbnail(item, category) {
+function thumbnail(item, category, index) {
   const raw = item.raw_photo_url;
   const url = item.photo_status === 'USE_RAW' ? raw : item.stock_photo_url || raw;
-  const fallback = raw && raw !== url ? raw : '';
+  const bundled = studioPhoto(item.id);
+  const fallback = raw && raw !== url ? raw : (bundled !== url && bundled) || '';
   const src = url?.startsWith('local-photo:') ? 'data-device-photo' : 'src';
-  const image = url ? `<img loading="lazy" referrerpolicy="no-referrer" ${src}="${h(url)}" data-fallback="${h(fallback)}" alt="">` : '';
-  const cleaning = photoBadge(item);
-  return `<span class="sr-photo">${icon(category.department_icon, 54)}${image}${cleaning}</span>`;
+  const loading = index < 8 ? 'eager' : 'lazy';
+  const symbol = category.department_icon;
+  const image = url ? `<img width="80" height="80" decoding="async" loading="${loading}" referrerpolicy="no-referrer"
+    ${src}="${h(url)}" data-fallback="${h(fallback)}" data-symbol="${h(symbol)}" alt="">` : icon(symbol, 44);
+  return `<span class="sr-photo">${image}${photoBadge(item)}</span>`;
 }
 
 function photoBadge(item) {
   if (['CLEANING', 'QUEUED'].includes(item.photo_status)) return '<small data-cleaning>Cleaning</small>';
   if (item.photo_status === 'USE_RAW') return '';
   if (item.stock_photo_url?.includes('&generated=1')) return '<small>AI preview</small>';
-  return item.stock_photo_url && !item.raw_photo_url && item.stock_photo_url.includes('inventory-stock/')
+  return item.stock_photo_url && !item.raw_photo_url && item.stock_photo_url.startsWith('/inventory-stock/')
     ? '<small>Preview</small>' : '';
 }
 
@@ -174,7 +178,10 @@ export function photoFallback(event) {
   const img = event.target;
   if (!img.matches?.('.sr-photo img')) return;
   const next = img.dataset.fallback;
-  if (!next) return img.remove();
+  if (!next) {
+    img.outerHTML = icon(img.dataset.symbol, 44);
+    return;
+  }
   img.dataset.fallback = '';
   if (next.startsWith('local-photo:')) {
     img.dataset.devicePhoto = next;
@@ -194,11 +201,11 @@ function subtitle(item) {
   return h(parts.join(' • '));
 }
 
-function card({ item, primary, category }) {
+function card({ item, primary, category }, index) {
   const id = h(item.id);
   const cross = primary.id !== category.id ? `<span class="sr-cross">Cross-Listed in ${tabs[primary.top_tab]}</span>` : '';
   return `<article class="sr-product" data-id="${id}">
-    <button class="sr-open" data-edit="${id}">${thumbnail(item, category)}
+    <button class="sr-open" data-edit="${id}">${thumbnail(item, category, index)}
       <span class="sr-details"><strong>${h(item.name)}</strong><span>${subtitle(item)}</span>${cross}
         <span class="sr-location">${icon('Pin', 15)}${h(item.storage_location)}</span></span>
     </button>
@@ -218,7 +225,7 @@ function patchProducts(results, previous, label, rows) {
   if (rows.some((row, i) => row.item.id !== previous.rows[i].item.id)) return false;
   for (const [index, row] of rows.entries()) {
     if (JSON.stringify(row) === JSON.stringify(previous.rows[index])) continue;
-    grid.children[index].outerHTML = card(row);
+    grid.children[index].outerHTML = card(row, index);
     showStoredPhotos(grid.children[index]);
   }
   return true;
@@ -232,8 +239,9 @@ export function renderItems(view) {
   const previous = view.renderedItems;
   view.renderedItems = { label, rows };
   if (patchProducts(results, previous, label, rows)) return;
+  let index = 0;
   results.innerHTML = `<div class="sr-heading"><h2>${h(label)}</h2><span>${rows.length} ${rows.length === 1 ? 'item' : 'items'}</span></div>
-    <div class="sr-grid">${progressiveMarkup(rows, card, showStoredPhotos)}</div>`;
+    <div class="sr-grid">${progressiveMarkup(rows, row => card(row, index++), showStoredPhotos)}</div>`;
   showStoredPhotos(results);
   if (!rows.length) results.insertAdjacentHTML('beforeend', `<div class="sr-empty">${icon('Box', 38)}
     <h3>No items here yet</h3><button data-clear>Clear filters</button><button class="sr-primary" data-mode="manual">Add item</button></div>`);

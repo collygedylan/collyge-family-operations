@@ -1,6 +1,7 @@
 import { loginScreen } from './auth-browser-checks.mjs';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { inventorySnapshot } from '../src/core/inventory-store.js';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { openDatabase, readInventory, commitInventory } from '../server/inventory-db.mjs';
@@ -44,7 +45,7 @@ export async function verifyInventoryServer(send, run) {
     const data = await readInventory(db);
     assert.equal(data.projects[0].status, 'READY_TO_START');
     assert.equal(await run(() => document.querySelector('.sr-banner b')?.textContent), 'Project Ready: Receipt test');
-    assert.equal(data.items.length, 46);
+    assert.equal(data.items.length, 66);
     assert.deepEqual(data.transactions.map(row => row.source_type).sort(), ['RAPID_AUDIT', 'RECEIPT_SCAN', 'SINGLE_PHOTO']);
     assert.equal(data.items.find(row => row.name.endsWith('server receipt')).photo_status, 'READY');
     await run(checkReadyOnHome);
@@ -58,21 +59,34 @@ export async function verifyInventoryServer(send, run) {
 }
 
 async function verifyBackfill(send, run, db, directory) {
-  const image = await run(() => document.createElement('canvas').toDataURL('image/webp'));
-  const ai = { stock: async () => Buffer.from(image.split(',')[1], 'base64') };
+  const seeds = inventorySnapshot().items;
+  assert.equal(seeds.length, 63);
+  const image = await readFile(seeds[0].stock_photo_url);
+  let calls = 0;
+  const ai = { stock: async () => {
+    calls++;
+    await wait(120);
+    return image;
+  } };
   const service = inventoryServer({ db, directory, ai });
   try {
     await new Promise(resolve => service.listen(0, '127.0.0.1', resolve));
     await load(send, run, 'http://127.0.0.1:' + service.address().port + '/#stockroom', 'ai');
     const before = await readInventory(db);
     const missing = before.items.filter(item => !item.stock_photo_url).map(item => item.id);
-    assert.equal(missing.length, 45);
+    assert.equal(missing.length, 2);
+    assert(before.items.filter(item => missing.includes(item.id)).every(item => item.raw_photo_url));
     await run(checkPhotoBatch);
     const { items } = await readInventory(db);
-    assert.equal(items.filter(row => row.stock_photo_url).length, 46);
+    assert.equal(items.filter(row => row.stock_photo_url).length, 66);
     const generated = items.filter(row => missing.includes(row.id));
-    assert.equal(generated.length, 45);
-    await run(checkThumbnails, generated.map(({ id, photo_status, raw_photo_url, stock_photo_url }) =>
+    assert.equal(generated.length, 2);
+    assert.equal(calls, 2);
+    const urls = new Map(seeds.map(item => [item.id, item.stock_photo_url]));
+    const bundled = items.filter(item => urls.has(item.id));
+    assert.equal(bundled.length, 63);
+    assert(bundled.every(item => item.photo_status === 'READY' && urls.get(item.id) === item.stock_photo_url));
+    await run(checkThumbnails, [...bundled, ...generated].map(({ id, photo_status, raw_photo_url, stock_photo_url }) =>
       ({ id, photo_status, raw_photo_url, stock_photo_url })));
   } finally {
     await new Promise(resolve => service.close(resolve));
@@ -83,22 +97,25 @@ async function checkPhotoBatch() {
   const get = selector => document.querySelector(selector);
   get('.sr-split [data-options]').click();
   const action = get('[data-backfill]');
-  if (!action.textContent.includes('(45)')) throw Error('Wrong missing photo count');
+  if (!action.textContent.includes('(2)')) throw Error('Wrong missing photo count');
   action.click();
   get('dialog[open].cfo-glass-dialog .primary').click();
   let progressed = false;
   for (let i = 0; i < 400; i++) {
     const status = get('.sr-note').textContent;
-    if (status.startsWith('Generating studio photo') && !action.textContent.includes('(45)')) progressed = true;
-    if (status.includes('45 of 45') && action.textContent.includes('(0)')) break;
+    if (status.startsWith('Generating studio photo') && !action.textContent.includes('(2)')) progressed = true;
+    if (status.includes('2 of 2') && action.textContent.includes('(0)')) break;
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   if (!progressed || !action.disabled || !action.textContent.includes('(0)')) throw Error('Backfill progress or completion failed');
 }
 
 async function checkThumbnails(items) {
+  for (let frame = 0; frame < 60 && document.querySelector('.sr-grid template'); frame++) {
+    await new Promise(resolve => requestAnimationFrame(resolve));
+  }
   const stock = items.filter(item => !item.raw_photo_url);
-  if (stock.length !== 43) throw Error('Expected all 43 seeded products');
+  if (stock.length !== 63) throw Error('Expected all 63 seeded products');
   for (const item of items) {
     const photo = document.querySelector('.sr-product[data-id="' + item.id + '"] .sr-photo');
     const image = photo?.querySelector('img');
@@ -108,7 +125,9 @@ async function checkThumbnails(items) {
     if (!image || image.getAttribute('src') !== expected) throw Error('Photo disagrees with saved ' + item.photo_status);
     if (!item.stock_photo_url.includes('inventory-stock/')) throw Error('Missing generated stock asset');
     if (raw && badge) throw Error('Original photo should retain raw selection');
-    if (!raw && badge !== 'AI preview') throw Error('Missing generated thumbnail badge for ' + item.photo_status);
+    const bundled = item.stock_photo_url.startsWith('./assets/inventory-stock/');
+    if (bundled && badge) throw Error('Bundled product incorrectly marked as generated');
+    if (!raw && !bundled && badge !== 'AI preview') throw Error('Missing generated thumbnail badge for ' + item.photo_status);
   }
   const image = document.querySelector('.sr-product[data-id="' + stock[0].id + '"] img');
   image.loading = 'eager';
@@ -119,7 +138,7 @@ async function checkReadyOnHome() {
   document.querySelector('.sr-bottom a').click();
   for (let i = 0; i < 100; i++) {
     const label = document.querySelector('#workspaces [data-stock-tab=SUPPLIES] small')?.textContent;
-    if (label === 'Supplies 4 · 1 ready project') return;
+    if (label === 'Supplies 15 · 1 ready project') return;
     await new Promise(resolve => setTimeout(resolve, 30));
   }
   throw Error('Ready project or supply count missing on Home after receipt');

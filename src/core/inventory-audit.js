@@ -1,7 +1,7 @@
 // @ts-check
 /** @import { InventoryItem, InventorySpecs, UUID } from './inventory-contracts.ts' */
 
-/** @typedef {Pick<InventoryItem, 'id' | 'name' | 'brand' | 'item_number' | 'model_number' |
+/** @typedef {Pick<InventoryItem, 'id' | 'name' | 'brand' | 'item_number' | 'model_number' | 'upc' |
  * 'qty_on_hand' | 'unit_label' | 'length_ft_each' | 'specs_json' | 'storage_location'> &
  * {aisle: string, crossList?: string}} AuditedItem */
 
@@ -15,7 +15,7 @@ function auditId(key) {
  * @param {Partial<Omit<AuditedItem, 'id' | 'aisle' | 'name'>>} fields @returns {AuditedItem} */
 function item(key, aisle, name, fields) {
   return {
-    id: auditId(key), aisle, name, brand: null, item_number: null, model_number: null,
+    id: auditId(key), aisle, name, brand: null, item_number: null, model_number: null, upc: null,
     qty_on_hand: 1, unit_label: 'units', length_ft_each: null, specs_json: {}, storage_location: 'Wood Shop',
     ...fields
   };
@@ -151,5 +151,87 @@ export const toolAudit = [
   }),
   item(127, drivers, 'Kobalt 24V Max Brushless 1/4-in Cordless Impact Driver', {
     brand: 'Kobalt', specs_json: { ...bare, notes: 'Belt clip' }
+  })
+];
+
+const hardware = 'Door & Cabinet Hardware';
+const plates = 'Electrical & Wallplates';
+const controls = 'Switches, Dimmers & Outlets';
+const boxes = 'Electrical Boxes & Enclosures';
+
+export const woodShopAudit = [
+  item(201, 'Caulk & Sealants', 'DAP ALEX PLUS Siliconized Acrylic Latex Caulk, White', {
+    brand: 'DAP', qty_on_hand: 7, unit_label: 'tubes',
+    specs_json: { size_or_volume: '10.1 fl oz', color_or_finish: 'White', notes: 'Molding & Trim' }
+  }),
+  item(202, hardware, 'RELIABILT 3-1/2-in Matte Black Door Hinge', {
+    brand: 'RELIABILT', qty_on_hand: 9, item_number: '5730368', model_number: '16-8942',
+    specs_json: { size_or_volume: '3-1/2 in', color_or_finish: 'Matte black', notes: 'Individual hinges, 5/8-in radius' }
+  }),
+  item(203, hardware, 'Gatehouse 3-in Oil-Rubbed Bronze Spring Door Stop', {
+    brand: 'Gatehouse', qty_on_hand: 12, item_number: '0308846', model_number: '32026ORXLG',
+    specs_json: { size_or_volume: '76 mm', color_or_finish: 'Oil-rubbed bronze', notes: 'Spring stops with white tips' }
+  }),
+  item(204, plates, 'Eaton 1-Gang Mid-Size Black Decorator Wallplate', {
+    brand: 'Eaton', qty_on_hand: 22, model_number: 'PJ26BK-10-LW',
+    specs_json: { color_or_finish: 'Black', notes: 'Individual polycarbonate wallplates, cULus 358B' }
+  }),
+  item(205, plates, 'Eaton 2-Gang Mid-Size Black Decorator Wallplate', {
+    brand: 'Eaton', qty_on_hand: 3, model_number: 'PJ262BK-F-LW', item_number: '777901',
+    specs_json: { size_or_volume: '5 in x 5 in', color_or_finish: 'Black', notes: 'Polycarbonate wallplates' }
+  }),
+  item(206, controls, 'Eaton 3-Way Black Decorator Rocker Light Switch', {
+    brand: 'Eaton', model_number: '7503BK-BX-LW', item_number: '64321',
+    specs_json: { amperage: 15, color_or_finish: 'Black', notes: 'Boxed 3-way rocker switch' }
+  }),
+  item(207, controls, 'Eaton 15-Amp Black 3-Way Toggle Light Switch', {
+    brand: 'Eaton', qty_on_hand: 3, model_number: '1303-7BK-LW', item_number: '777688',
+    specs_json: { amperage: 15, voltage: 120, color_or_finish: 'Black', notes: 'AC 3-way toggle switches' }
+  }),
+  item(208, controls, 'Eaton 15A 125V Black TR Decorator Duplex Receptacle', {
+    brand: 'Eaton', qty_on_hand: 20,
+    specs_json: { amperage: 15, voltage: 125, color_or_finish: 'Black', pieces_per_box: 10,
+      notes: 'Individual tamper-resistant receptacles, side/push-in wire' }
+  }),
+  item(209, 'Zero-Turn Mowers', 'BigDog Diablo MP 72" Zero-Turn Mower', {
+    brand: 'BigDog', specs_json: { size_or_volume: '72-in deck', notes: 'Folded ROPS, dual lap-bar controls' }
+  }),
+  item(210, 'Air Compressors', 'Kobalt 6-Gal 150-PSI Pancake Air Compressor', {
+    brand: 'Kobalt', specs_json: { size_or_volume: '6 gal', notes: '2.6 SCFM @ 90 PSI, 1.0 HP, blue hose & gauges' }
+  }),
+  item(211, 'Floor Jacks', 'Pittsburgh Racing 2.5-Ton Rapid Pump Floor Jack', {
+    brand: 'Pittsburgh', item_number: '64553',
+    specs_json: { size_or_volume: '2.5 ton', color_or_finish: 'Blue', notes: 'Aluminum chassis, long handle' }
+  }),
+  item(212, 'Floor Fans', 'Utilitech High-Velocity Metal Drum / Floor Fan', {
+    brand: 'Utilitech', qty_on_hand: 5, specs_json: { notes: '3-blade metal fan, tilt bracket' }
+  }),
+  item(213, 'Jump Starters', 'Viking 3400 Peak Amps 12V/24V Jump Starter', {
+    brand: 'Viking', model_number: '57084', specs_json: { amperage: 3400, notes: 'Two 12V 22Ah batteries, USB/LED' }
+  }),
+  item(214, 'Ratchet Caulk Guns', 'Blue & Black 10-oz Ratchet Caulk Gun', {
+    qty_on_hand: 2, specs_json: { size_or_volume: '10 oz', color_or_finish: 'Blue & black',
+      notes: 'Toothed steel rod, hook end, cradle frame' }
+  }),
+  item(215, 'Bar Clamps', 'DEWALT Medium-Duty Trigger Bar Clamp', {
+    brand: 'DEWALT', qty_on_hand: 2, specs_json: { notes: 'Quick-release trigger, non-marring pads, long bar' }
+  }),
+  item(216, 'Measuring Wheels', 'Crescent Lufkin SAE Measuring Wheel', {
+    brand: 'Crescent Lufkin', specs_json: { notes: 'Red spoked wheel, folding stand, SAE counter' }
+  }),
+  item(217, 'Open-Reel Tapes', 'Lufkin 200-ft Open-Reel Measuring Tape', {
+    brand: 'Lufkin', model_number: 'FE-200', length_ft_each: 200, specs_json: { notes: 'Folding crank' }
+  }),
+  item(218, hardware, 'RELIABILT 18-in Bottom Mount Drawer Slide Set', {
+    brand: 'RELIABILT', qty_on_hand: 4, item_number: '5329102',
+    specs_json: { size_or_volume: '18 in', color_or_finish: 'White epoxy', notes: 'Sets of wrapped pairs' }
+  }),
+  item(219, boxes, '2-Gang Old Work PVC Electrical Box (34 cu in)', {
+    qty_on_hand: 2, unit_label: 'boxes', model_number: 'EZ34DO-HW', upc: '088700972148',
+    specs_json: { size_or_volume: '34 cu in' }
+  }),
+  item(220, boxes, 'Cantex 1-Gang Old Work PVC Electrical Box (14 cu in)', {
+    brand: 'Cantex', qty_on_hand: 3, unit_label: 'boxes', model_number: 'EZ14SO', upc: '088700019843',
+    specs_json: { size_or_volume: '14 cu in' }
   })
 ];
