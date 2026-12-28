@@ -16,7 +16,7 @@ before(async () => {
     await db.exec(await readFile(path, 'utf8'));
   }
   await db.listen('project_ready', payload => events.push(JSON.parse(payload)));
-  assert.deepEqual(await seed(db), { categories: 70, items: 43 });
+  assert.deepEqual(await seed(db), { categories: 83, items: 63 });
 });
 
 after(() => db.close());
@@ -26,12 +26,12 @@ test('the audited directory and physical inventory have independent counts', asy
   const items = await listInventory(db);
   const tabs = ['TOOLS', 'SUPPLIES', 'HOLIDAY_DECOR'];
   const byTab = tabs.map(tab => categories.filter(row => row.top_tab === tab));
-  assert.deepEqual(byTab.map(group => new Set(group.map(row => row.department)).size), [8, 5, 4]);
-  assert.deepEqual(byTab.map(group => group.length), [32, 31, 7]);
+  assert.deepEqual(byTab.map(group => new Set(group.map(row => row.department)).size), [14, 5, 4]);
+  assert.deepEqual(byTab.map(group => group.length), [41, 35, 7]);
   const tabById = new Map(categories.map(row => [row.id, row.top_tab]));
   const groups = tabs.map(tab => items.filter(item => tabById.get(item.primary_category_id) === tab));
-  assert.deepEqual(groups.map(group => group.length), [27, 0, 16]);
-  assert.equal(groups[0].reduce((sum, row) => sum + row.qty_on_hand, 0), 30);
+  assert.deepEqual(groups.map(group => group.length), [36, 11, 16]);
+  assert.deepEqual(groups.map(group => group.reduce((sum, row) => sum + row.qty_on_hand, 0)), [45, 86, 126]);
   assert.equal(items.filter(row => row.cross_listed_category_ids.length).length, 1);
   const sprayer = items.find(row => row.brand === 'Avanti');
   for (const aisle of ['Airless Paint Sprayers', 'Paint Guns & Sprayers']) {
@@ -72,10 +72,10 @@ test('a rerun preserves edits, custom categories, and pre-existing category UUID
   const lights = rows.find(row => row.item_number === '1295939');
   assert.deepEqual([lights.qty_on_hand, lights.total_length_ft, lights.photo_status], [1.5, 24, 'QUEUED']);
   const categories = await listCategories(db);
-  assert.equal(categories.length, 71);
+  assert.equal(categories.length, 84);
   assert.equal(categories.find(row => row.subcategory === 'Brushes').department_icon, 'Brush');
   assert.deepEqual(await listInventory(db, custom.id), []);
-  assert.equal(rows.length, 43);
+  assert.equal(rows.length, 63);
 });
 
 test('a failed inventory insert rolls the category seed back too', async () => {

@@ -13,16 +13,20 @@ test('Stock Room includes each SKU once and supports shared filters', () => {
   const data = inventorySnapshot();
   const all = stockCatalog(data, 'ALL');
   assert.deepEqual(Object.keys(stockTabs), ['ALL', 'TOOLS', 'SUPPLIES', 'HOLIDAY_DECOR', 'PROJECTS']);
-  assert.equal(all.items.length, 43);
+  assert.equal(all.items.length, 63);
   assert.equal(all.categories.length, data.categories.length);
   const filter = { department: '', aisle: '', stock: '', query: '', location: '' };
   const visible = visibleItems(data, all, filter);
-  assert.equal(new Set(visible.map(row => row.item.id)).size, 43);
+  assert.equal(visible.length, 63);
+  assert.equal(new Set(visible.map(row => row.item.id)).size, 63);
+  const boxes = visibleItems(data, all, { ...filter, location: 'Wood Shop', query: '088700972148' });
+  assert.deepEqual(boxes.map(row => row.item.model_number), ['EZ34DO-HW']);
   const query = visibleItems(data, all, { ...filter, query: 'Avanti' });
   assert.equal(query.length, 1);
   const cross = visibleItems(data, all, { ...filter, department: 'Paint, Caulk & Sundries' });
-  assert.equal(cross[0].item.id, query[0].item.id);
-  assert.equal(cross[0].category.top_tab, 'SUPPLIES');
+  const sprayer = cross.find(row => row.item.id === query[0].item.id);
+  assert.equal(sprayer.category.top_tab, 'SUPPLIES');
+  assert(cross.some(row => row.item.brand === 'DAP'));
 });
 
 test('launcher retains every authorized route and strips stale private IDs', () => {
