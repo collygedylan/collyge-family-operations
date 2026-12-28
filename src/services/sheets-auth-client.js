@@ -1,5 +1,42 @@
 import { DEFAULT_SHEETS_WEBAPP_URL } from '../core/env-config.js';
 
+const sessions = new WeakMap();
+
+// Each authenticated session owns its own endpoint/action flights. Never retain a rejection.
+export function sharedRead(session, action, request, ttl = 20000) {
+  let reads = sessions.get(session);
+  if (!reads) {
+    reads = new Map();
+    sessions.set(session, reads);
+  }
+  const key = DEFAULT_SHEETS_WEBAPP_URL + ':' + action;
+  const prior = reads.get(key);
+  if (prior && prior.until > Date.now()) return prior.promise;
+  const entry = { until: Infinity };
+  entry.promise = request().then(value => {
+    if (!ttl) reads.delete(key);
+    else entry.until = Date.now() + ttl;
+    return value;
+  }, error => {
+    if (reads.get(key) === entry) reads.delete(key);
+    throw error;
+  });
+  reads.set(key, entry);
+  return entry.promise;
+}
+
+export function invalidateReads(session) {
+  sessions.delete(session);
+}
+
+export function sessionDenied(error, action) {
+  if (action === 'auth_change_password') return false;
+  if (error.code === 401) return true;
+  if (error.code !== 403) return false;
+  if (['unauthorized', 'invalid_session', 'session_expired', 'auth_unavailable', 'http_403'].includes(error.message)) return true;
+  return action === 'bootstrap' && error.message === 'FORBIDDEN';
+}
+
 function failed(reason, code) {
   return Object.assign(new Error(reason), { code });
 }
@@ -25,7 +62,7 @@ async function post(action, fields) {
     throw error;
   }
   if (!result || result.error === 'invalid_action' || result.error === 'provision_required') throw failed('auth_unavailable');
-  if (result.ok !== true) throw failed(result.error || 'request_failed', result.code);
+  if (result.ok !== true) throw failed(result.error || 'request_failed', Number(result.code));
   return result;
 }
 
@@ -123,9 +160,10 @@ export function createSheetsAuthClient(onDenied = () => {}) {
     try {
       const result = await post(action, { ...data, session_token: active.session_token });
       if (session() !== active) throw failed('session_changed', 403);
+      if (action === 'user_role_access_write') invalidateReads(active);
       return result;
     } catch (error) {
-      if (error.code === 403 && current === active && action !== 'auth_change_password') {
+      if (current === active && sessionDenied(error, action)) {
         logout();
         onDenied();
       }
@@ -166,7 +204,7 @@ function commands({ session, logout, request, changePassword, resume, signIn }) 
     login: (username, password) => signIn(username, password, false),
     loginPasskey: username => signIn(username, undefined, true),
     resetPassword: target_username => request('auth_admin_reset_password', { target_username }),
-    readAccess: () => request('user_role_access_read'),
+    readAccess: () => sharedRead(session(), 'user_role_access_read', () => request('user_role_access_read')),
     setAccess: (subject, module, access) => request('user_role_access_write', { subject, module, access })
   });
 }

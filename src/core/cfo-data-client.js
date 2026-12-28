@@ -1,6 +1,7 @@
 import { newId } from './uuid.js';
 import { state } from './state.js';
-import { expireLogin, requireWrite, credentials, forgetLogin, rememberLogin, savedLogin, validateEndpoint } from './family-auth.js';
+import { sharedRead, invalidateReads, sessionDenied } from '../services/sheets-auth-client.js';
+import { checkPermissions, expireLogin, requireWrite, credentials, forgetLogin, rememberLogin, savedLogin, validateEndpoint } from './family-auth.js';
 import { blueprint, hydratePlan, sheetRow } from './seed-blueprint-data.js';
 
 const namespace = 'collyge.data.v1.';
@@ -29,16 +30,22 @@ let scope;
 let pending = [];
 let flight;
 let switching = false;
-
 function requireValid(valid, code) {
   if (!valid) throw new Error(code);
 }
 
-export function subscribe(listener) {
-  subscribers.add(listener);
-  return () => subscribers.delete(listener);
+export function subscribe(listener, includeStatus = false) {
+  let tables = state.tables;
+  let permissions = state.permissions;
+  const update = () => {
+    if (!includeStatus && tables === state.tables && permissions === state.permissions) return;
+    tables = state.tables;
+    permissions = state.permissions;
+    listener();
+  };
+  subscribers.add(update);
+  return () => subscribers.delete(update);
 }
-
 function notify() {
   state.pending = pending.length;
   for (const listener of subscribers) listener();
@@ -51,7 +58,6 @@ export function getSnapshot() {
 function storageScope(login) {
   return namespace + (login.preview ? 'preview' : login.url + ':' + login.username);
 }
-
 function session() {
   const login = state.preview ? { preview: true } : savedLogin();
   requireValid(login && storageScope(login) === scope, 'sign_in');
@@ -65,9 +71,9 @@ function remoteSession() {
 }
 
 async function decode(response) {
-  requireValid(response.ok, 'http_' + response.status);
+  if (!response.ok) throw Object.assign(Error('http_' + response.status), { code: response.status });
   const body = await response.json();
-  requireValid(body.ok === true, body.error || 'request_failed');
+  if (body.ok !== true) throw Object.assign(Error(body.error || 'request_failed'), { code: Number(body.code) });
   return body;
 }
 
@@ -83,18 +89,21 @@ async function post(login, action, payload = {}) {
   try {
     return await decode(response);
   } catch (error) {
-    if (action === 'bootstrap' && ['FORBIDDEN', 'unauthorized', 'http_403'].includes(error.message) &&
-        savedLogin()?.session_token === session_token) expireLogin();
+    if (sessionDenied(error, action) && savedLogin()?.session_token === session_token) expireLogin();
     throw error;
   }
 }
 
 async function pull(login) {
-  const { username, tables } = await post(login, 'bootstrap');
-  if (username && username !== login.username && savedLogin()?.session_token === login.session_token) expireLogin();
+  const { username, tables, permissions } = await post(login, 'bootstrap');
   requireValid(username === login.username && tables, 'invalid_snapshot');
   for (const tab of ['Family_Users', ...Object.keys(columns)]) {
     requireValid(Array.isArray(tables[tab]), 'invalid_snapshot');
+  }
+  if (!switching) {
+    requireValid(savedLogin()?.session_token === login.session_token, 'session_changed');
+    await checkPermissions(login, permissions);
+    requireValid(savedLogin()?.session_token === login.session_token, 'session_changed');
   }
   return tables;
 }
@@ -135,7 +144,6 @@ function validateCell(fields, field, value) {
   if (Number.isFinite(value) || typeof value === 'boolean') return;
   requireValid(typeof value === 'string' && value.length <= 49000 && !/^\s*=/.test(value), 'invalid_value');
 }
-
 function merge(tables, { tab, rows }) {
   const key = keyFor(tab);
   const byKey = new Map(tables[tab].map(row => [row[key], row]));
@@ -166,11 +174,42 @@ function restoreQueue(prefix) {
   });
 }
 
+let timer;
+const dirty = new Map();
+function drain() {
+  clearTimeout(timer);
+  timer = undefined;
+  for (const [key, record] of dirty) {
+    localStorage.setItem(key, JSON.stringify(record));
+    dirty.delete(key);
+  }
+}
+
+function persistSoon(key, record) {
+  dirty.set(key, record);
+  if (timer !== undefined) return;
+  if (!globalThis.document) return drain();
+  timer = setTimeout(commitLocal, 24);
+}
+
+function commitLocal() {
+  try {
+    drain();
+    resumeQueue();
+  } catch (error) {
+    recordFailure(error);
+  }
+}
+
+globalThis.addEventListener?.('pagehide', commitLocal);
+globalThis.document?.addEventListener('visibilitychange', () => {
+  if (document.hidden && dirty.size) commitLocal();
+});
 function persist(prefix, tables, lastSync) {
   localStorage.setItem(prefix + ':snapshot', JSON.stringify({ tables, lastSync }));
 }
-
 function activate(login, tables, lastSync, online) {
+  drain();
   const prefix = storageScope(login);
   const jobs = restoreQueue(prefix);
   const snapshot = jobs.reduce(merge, prepareTables(tables));
@@ -187,6 +226,7 @@ function activate(login, tables, lastSync, online) {
 
 export function restoreDevice() {
   requireValid(!flight, 'busy');
+  drain();
   const login = savedLogin();
   if (!login) return;
   const raw = localStorage.getItem(storageScope(login) + ':snapshot');
@@ -198,6 +238,7 @@ export function restoreDevice() {
 
 export function workOffline(url) {
   requireValid(!flight, 'busy');
+  drain();
   const login = { preview: true, url: validateEndpoint(url) };
   const raw = localStorage.getItem(storageScope(login) + ':snapshot');
   activate(login, raw ? JSON.parse(raw).tables : blueprint(), null, false);
@@ -205,13 +246,13 @@ export function workOffline(url) {
 
 export function signOut() {
   requireValid(!flight, 'busy');
+  drain();
   forgetLogin();
   scope = undefined;
   pending = [];
   Object.assign(state, { username: null, preview: false, tables: null, lastSync: null, online: false, syncError: null });
   notify();
 }
-
 function enqueue(tab, records, action) {
   requireValid(!switching, 'busy');
   if (state.workspace) requireWrite(state.workspace);
@@ -222,16 +263,17 @@ function enqueue(tab, records, action) {
   const job = { tab, rows, action };
   const snapshot = merge(state.tables, job);
   if (login.preview) {
-    persist(scope, snapshot, null);
+    persistSoon(scope + ':snapshot', { tables: snapshot, lastSync: null });
   } else {
     const stamp = Math.max(Date.now(), (pending.at(-1)?.stamp ?? 0) + 1);
     const key = scope + ':job:' + stamp + ':' + newId();
-    localStorage.setItem(key, JSON.stringify({ ...job, stamp }));
+    invalidateReads(login);
+    persistSoon(key, { ...job, stamp });
     pending.push({ ...job, key, stamp });
   }
   state.tables = snapshot;
   notify();
-  if (!login.preview && !flight) queueMicrotask(resumeQueue);
+  if (!timer && !login.preview && !flight) queueMicrotask(resumeQueue);
   return snapshot[tab];
 }
 
@@ -251,6 +293,7 @@ async function sendJob(login, job) {
 }
 
 async function flush(login, refresh) {
+  drain();
   const batch = pending.slice();
   if (batch.length && !state.online) await pull(login);
   if (batch.length) persist(scope, state.tables, state.lastSync);
@@ -260,10 +303,11 @@ async function flush(login, refresh) {
     pending.shift();
   }
   const tables = refresh ? prepareTables(await pull(login)) : state.tables;
-  const snapshot = refresh ? pending.reduce(merge, tables) : tables;
+  const next = refresh ? pending.reduce(merge, tables) : tables;
   const lastSync = new Date();
-  persist(scope, snapshot, lastSync);
-  Object.assign(state, { tables: snapshot, lastSync, online: true });
+  const changed = next !== state.tables && JSON.stringify(next) !== JSON.stringify(state.tables);
+  if (changed || !state.lastSync) persist(scope, next, lastSync);
+  Object.assign(state, { tables: changed ? next : state.tables, lastSync, online: true });
 }
 
 async function run(login, mode) {
@@ -303,6 +347,13 @@ function startSync(login, mode) {
 export async function signIn(input) {
   requireValid(!flight, 'busy');
   return startSync(credentials(input), 'connect');
+}
+
+export function revalidate() {
+  if (flight) return flight;
+  const login = remoteSession();
+  if (pending.length) return syncNow();
+  return sharedRead(login, 'bootstrap', () => syncNow().then(() => state.lastSync));
 }
 
 export async function syncNow() {

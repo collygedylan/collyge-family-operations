@@ -1,3 +1,4 @@
+import { warmPrivateView } from '../services/private-vault-sync.js';
 import { watchAccess } from './workspace-access.js';
 import { initRuntimeWatchdog, reportIncident } from '../core/runtime-watchdog.js';
 import { APP_NAME } from '../core/env-config.js';
@@ -5,9 +6,8 @@ import { setOffline, state } from '../core/state.js';
 import { accounts, getVaultPin, savedLogin, storageKey, isHouseholdFinanceAuthorized, moduleAccess, expireLogin } from '../core/family-auth.js';
 import { plantTotals } from '../core/zone-code-registry.js';
 import { serviceLogs } from '../views/ops-equipment-view.js';
-import { operationalSummary, runSync } from './sync-progress-modal.js';
 import { syncCard, updateTiles, wireCustomControls } from './cfo-custom-controls.js';
-import { getSnapshot, restoreDevice, subscribe, syncNow } from '../core/cfo-data-client.js';
+import { getSnapshot, restoreDevice, subscribe, revalidate } from '../core/cfo-data-client.js';
 import { createLoginModal, syncMessage } from './login-modal.js';
 import { loadView, resolveRoute } from '../core/module-registry.js';
 import { openKeypad } from './fast-keypad.js';
@@ -19,6 +19,7 @@ import { initDeviceScreenDetector } from './device-screen-detector.js';
 import { initIncomingCallOverlay } from './incoming-call-overlay.js';
 import { wireBrain } from '../views/farm-brain-assistant.js';
 
+const syncTools = () => import('./sync-progress-modal.js');
 const byId = id => document.getElementById(id);
 const home = byId('view-home');
 const panel = byId('workspace');
@@ -30,14 +31,13 @@ const markRoute = wireNavigation();
 const watchdog = initRuntimeWatchdog(state, () => release.refresh());
 let updateComms;
 const vault = document.createElement('a');
-let active;
+let active, painted, metrics, metricsPermissions, operationalSummary;
+const prepared = new Map();
 
 let showLogin;
-
 function activeUser() {
   return state.username && savedLogin()?.username === state.username ? state.username : null;
 }
-
 function renderRelease({ live, message, busy, capturing, update }) {
   const banner = byId('release-banner');
   banner.hidden = !update;
@@ -47,18 +47,16 @@ function renderRelease({ live, message, busy, capturing, update }) {
   byId('check-version').disabled = busy;
   byId('update-now').disabled = byId('reload-version').disabled = busy || capturing;
 }
-
-async function refreshFamilyViews(route) {
-  if (route && !route.refreshOnOpen) return;
+async function refreshFamilyViews() {
+  if (shellRoute()?.public) return;
   if (document.hidden || !navigator.onLine || !state.username || state.preview || state.syncing || cameraActive(state.cameraCaptureInFlight)) return;
   try {
-    await syncNow();
+    await revalidate();
   } catch (error) {
     if (!state.syncError) reportIncident('rpc');
     showSyncNote(syncMessage(error.message));
   }
 }
-
 function wireRelease() {
   const sheet = byId('release-sheet');
   const observer = new ResizeObserver(([entry]) => {
@@ -83,17 +81,14 @@ function wireRelease() {
     else if (state.username && !activeUser()) expireLogin();
     else {
       release.check();
-      if (!shellRoute()?.public) refreshFamilyViews(null);
+      refreshFamilyViews();
     }
   });
-  release.check();
 }
-
 function showSyncNote(note) {
   byId('sync-note').textContent = note;
   byId('sync-note').title = note;
 }
-
 function connectionNote() {
   if (state.syncing) return 'Syncing Sheets…';
   if (state.pending) return state.pending + ' edits pending · Run sync to retry';
@@ -101,13 +96,14 @@ function connectionNote() {
   const time = state.lastSync?.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return time ? 'Last sync · ' + time : 'Sign in to sync Google Sheets';
 }
-
 function shellRoute() {
-  return resolveRoute(location.hash, activeUser());
+  return resolveRoute(location.hash.replace(/^#table-mgmt(?=\?|$)/, '#table-management'), activeUser());
 }
-
 function showOperations() {
   const tables = getSnapshot();
+  if (!operationalSummary || (metrics === tables && metricsPermissions === state.permissions)) return showSyncNote(connectionNote());
+  metrics = tables;
+  metricsPermissions = state.permissions;
   const data = operationalSummary(tables);
   try {
     if (tables) data.equipment = serviceLogs(tables).length;
@@ -126,7 +122,6 @@ function showOperations() {
   describeHomeTiles();
   renderVision(home.querySelector('.hero'), data.photos ?? []);
 }
-
 function renderSummary() {
   if (!activeUser() && !shellRoute()?.public) {
     if (state.username) expireLogin();
@@ -134,9 +129,16 @@ function renderSummary() {
   }
   release.refresh();
   const route = shellRoute();
+  if (state.workspace && !route && !panel.hidden) return renderRoute();
+  if (route && state.workspace && !route.public) {
+    const readonly = moduleAccess(state.username, state.workspace) === 'VIEW_ONLY';
+    if (readonly !== panel.hasAttribute('data-readonly')) return renderRoute();
+  }
   markRoute(route, activeUser());
-  updateComms(route);
-  watchdog();
+  if (painted) {
+    updateComms(route);
+    watchdog();
+  }
   if (!route) showOperations();
   const live = state.online && !state.syncError && !state.pending && !state.syncing;
   badge.classList.toggle('live', live);
@@ -148,35 +150,35 @@ function renderSummary() {
   member.querySelector('span').textContent = account?.display_name ?? fallback;
   member.setAttribute('aria-label', (account?.display_name ?? fallback) + ' account menu');
 }
-
 function wireSync() {
   showLogin = createLoginModal(byId('signin'), member, () => {
     if (state.username) return location.reload();
     restoreDevice();
     renderRoute();
-    if (shellRoute()) refreshFamilyViews(null);
+    afterPaint(startSession);
   });
   wireCustomControls();
   byId('sync').onclick = () => {
     if (!state.username) return showLogin();
     if (cameraActive(state.cameraCaptureInFlight)) return showSyncNote('Finish camera capture first.');
     release.check();
-    runSync();
+    syncTools().then(module => module.runSync()).catch(error => showSyncNote(syncMessage(error.message)));
   };
   let frame;
   subscribe(() => {
     cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(renderSummary);
-  });
+    if (painted) frame = requestAnimationFrame(renderSummary);
+  }, true);
   window.addEventListener('offline', () => {
     setOffline();
     renderSummary();
   });
   window.addEventListener('online', () => {
     const frame = home.querySelector('[data-vision]');
+    metrics = undefined;
     if (frame) delete frame.dataset.source;
     renderSummary();
-    if (activeUser() && !shellRoute()?.public) refreshFamilyViews(null);
+    refreshFamilyViews();
   });
   localStorage.removeItem('collyge.family.login.v1');
   try {
@@ -185,7 +187,6 @@ function wireSync() {
     state.syncError = error.message;
   }
 }
-
 function showMessage(container, route, message) {
   const card = document.createElement('section');
   card.className = 'pending';
@@ -199,14 +200,27 @@ function showMessage(container, route, message) {
   card.append(heading, body, link);
   container.replaceChildren(card);
 }
-
+function watchVault(container, signal) {
+  const notify = text => {
+    const status = container.querySelector('[data-note],[role=status]');
+    if (status) status.textContent = text;
+  };
+  signal.addEventListener('vault-error', event => notify('Refresh failed: ' + event.detail), { once: true });
+  let editing = false;
+  container.addEventListener('input', () => { editing = true; }, { signal });
+  signal.addEventListener('vault-ready', () => {
+    if (editing || container.querySelector('dialog[open],form:focus-within,details[open],input[type=search]:focus')) {
+      return notify('Updated records available. Refresh after editing.');
+    }
+    container.querySelector('[data-act=refresh]')?.click();
+  }, { once: true });
+}
 async function mountRoute(route, signal) {
   const container = document.createElement('div');
   container.textContent = 'Opening ' + route.title + '…';
   panel.replaceChildren(container);
-  panel.focus({ preventScroll: true });
   try {
-    const mount = await loadView(route);
+    const mount = (!route.mode && prepared.get(route.load)) || await loadView(route);
     if (signal.aborted) return;
     if (!mount) return showMessage(container, route, 'Ready in Next Build Batch');
     container.replaceChildren();
@@ -218,15 +232,18 @@ async function mountRoute(route, signal) {
       heading.textContent = route.title;
       panel.prepend(heading);
     }
+    if (['boston-tracker', 'personal-finance'].includes(route.id)) watchVault(container, signal);
     await mount(container, ctx);
-    if (!signal.aborted) panel.dataset.mounted = route.id;
+    if (signal.aborted) return;
+    if (document.activeElement === document.body) panel.focus({ preventScroll: true });
+    panel.dataset.mounted = route.id;
   } catch (error) {
     if (!signal.aborted) reportIncident('mount');
     if (!signal.aborted) showMessage(panel, route, 'Could not open this workspace (' + error.name + ').');
   }
 }
-
 function renderRoute() {
+  window.scrollTo(0, 0);
   active?.abort();
   delete panel.dataset.mounted;
   active = new AbortController();
@@ -242,12 +259,7 @@ function renderRoute() {
   const readonly = state.workspace && !route.public && moduleAccess(username, state.workspace) === 'VIEW_ONLY';
   panel.toggleAttribute('data-readonly', Boolean(readonly));
   if (!route && location.hash && location.hash.split('?', 1)[0] !== '#home') history.replaceState(null, '', '#home');
-  markRoute(route, username);
-  updateComms(route);
-  watchdog();
-  if (route && !route.public) showOperations();
-  refreshFamilyViews(route);
-  release.refresh();
+  if (painted && (!route || route.refreshOnOpen)) afterPaint(refreshFamilyViews);
   for (const dialog of document.querySelectorAll('dialog[open]:not([data-incoming])')) dialog.close();
   document.title = route ? route.title + ' · ' + APP_NAME : APP_NAME;
   home.hidden = Boolean(route);
@@ -255,12 +267,10 @@ function renderRoute() {
   panel.classList.toggle('cfo-dashboard', Boolean(route && !route.public));
   back.disabled = !route;
   badge.hidden = member.hidden = Boolean(route?.public);
-  panel.replaceChildren();
-  window.scrollTo(0, 0);
-  if (route) return mountRoute(route, active.signal);
+  if (!route) panel.replaceChildren();
   renderSummary();
+  if (route) return mountRoute(route, active.signal);
 }
-
 async function registerWorker() {
   if (!('serviceWorker' in navigator)) return;
   const hadController = Boolean(navigator.serviceWorker.controller);
@@ -273,7 +283,6 @@ async function registerWorker() {
     showSyncNote('Offline storage unavailable (' + error.name + ').');
   }
 }
-
 function drawerBack() {
   const drawer = panel.querySelector('.zone-sheet[open]');
   const takeoff = drawer?.querySelector('[data-takeoff]:not([hidden])');
@@ -286,7 +295,6 @@ function drawerBack() {
   if (drawer) drawer.close();
   return Boolean(drawer);
 }
-
 function goBack() {
   if (drawerBack()) return;
   const route = shellRoute();
@@ -304,7 +312,6 @@ function goBack() {
   if (route?.sku && state.username) return location.replace('#woodshop');
   location.replace('#home');
 }
-
 function wireBack() {
   back.onclick = goBack;
   const brand = document.querySelector('.bar .brand');
@@ -317,7 +324,6 @@ function wireBack() {
   observer.observe(panel, { subtree: true, attributeFilter: ['open'] });
   window.addEventListener('hashchange', () => brand.before(back));
 }
-
 function wireShell() {
   initDeviceScreenDetector();
   document.querySelector('main').id = 'app';
@@ -331,7 +337,30 @@ function wireShell() {
   vault.innerHTML = '🔐 <span>Vault</span>';
   vault.setAttribute('aria-label', 'Vault');
 }
-
+function afterPaint(callback) {
+  requestAnimationFrame(() => {
+    if (window.scheduler) scheduler.postTask(callback, { priority: 'user-visible' });
+    else setTimeout(callback, 0);
+  });
+}
+function startSession() {
+  const username = activeUser();
+  if (!username || shellRoute()?.public) return;
+  updateComms(shellRoute());
+  watchdog();
+  refreshFamilyViews();
+  prepared.clear();
+  for (const id of ['stockroom', 'drive-mode', 'boston-tracker', 'personal-finance', 'table-management', 'schedule']) {
+    const route = resolveRoute('#' + id, username);
+    if (!route) continue;
+    loadView(route).then(mount => {
+      if (mount && username === activeUser()) prepared.set(route.load, mount);
+    }).catch(() => reportIncident('mount'));
+    if (['boston-tracker', 'personal-finance'].includes(id)) {
+      warmPrivateView(id, username).catch(error => showSyncNote(syncMessage(error.message)));
+    }
+  }
+}
 function start() {
   const date = new Date();
   byId('today').dateTime = date.toISOString();
@@ -354,9 +383,17 @@ function start() {
     if (event.key === storageKey || event.key === null) location.reload();
   });
   window.addEventListener('cfo-sign-out', () => location.reload());
-  renderRoute();
-  if (activeUser() && shellRoute() && !shellRoute().public) refreshFamilyViews(null);
-  registerWorker();
+  requestAnimationFrame(renderRoute);
+  afterPaint(() => {
+    painted = true;
+    release.check();
+    startSession();
+    registerWorker();
+    syncTools().then(module => {
+      operationalSummary = module.operationalSummary;
+      if (activeUser() && !shellRoute()) showOperations();
+    }).catch(error => showSyncNote(syncMessage(error.message)));
+  });
 }
 
 start();

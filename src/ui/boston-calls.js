@@ -1,3 +1,4 @@
+import { progressiveMarkup } from './mobile-nav.js';
 import { pairs, callStates, missed, formatted } from '../core/boston-events.js';
 import { central } from '../core/boston-dates.js';
 import { roles } from '../core/boston-commands.js';
@@ -84,5 +85,5 @@ export function calls(data, stats, ui) {
     <div class="bt-row">${button('Import Verizon Bill', 'import')}${button('+ Log Call/Text', 'message')}
     ${select('Pair', 'pair', ['All', ...pairs], ui.pair)}${select('Show', 'filter', filters, ui.filter)}</div>
     ${list.length ? entry(list[0]) : '<p>No matching communications.</p>'}${panel(stats)}
-    ${list.slice(1).map(entry).join('')}`;
+    ${progressiveMarkup(list.slice(1), entry)}`;
 }

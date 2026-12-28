@@ -1,3 +1,4 @@
+import { progressiveMarkup } from './mobile-nav.js';
 import { stockTabs as tabs } from '../core/stockroom-overview.js';
 import { format, matchingItems, footage, visibleItems, singularUnit } from '../engine/inventory-catalog.js';
 import { escapeHtml as h, icon } from './stockroom-icons.js';
@@ -136,7 +137,9 @@ export function railButtons(root) {
 export function directory(root, catalog, filter) {
   const rail = root.querySelector('.sr-depts');
   rail.innerHTML = departmentButtons(catalog, filter.department);
-  railButtons(root);
+  requestAnimationFrame(() => {
+    if (root.isConnected) railButtons(root);
+  });
   const chipsRow = root.querySelector('.sr-chips');
   chipsRow.innerHTML = chips(catalog, filter);
   const locations = [...new Set(catalog.items.map(item => item.storage_location))].sort();
@@ -208,13 +211,29 @@ function card({ item, primary, category }) {
   </article>`;
 }
 
+function patchProducts(results, previous, label, rows) {
+  if (!previous || previous.label !== label || !rows.length || previous.rows.length !== rows.length) return false;
+  const grid = results.querySelector('.sr-grid');
+  if (!grid || grid.childElementCount !== rows.length || grid.querySelector('template')) return false;
+  if (rows.some((row, i) => row.item.id !== previous.rows[i].item.id)) return false;
+  for (const [index, row] of rows.entries()) {
+    if (JSON.stringify(row) === JSON.stringify(previous.rows[index])) continue;
+    grid.children[index].outerHTML = card(row);
+    showStoredPhotos(grid.children[index]);
+  }
+  return true;
+}
+
 export function renderItems(view) {
   const rows = visibleItems(view.data, view.catalog, view.filter);
   const results = view.root.querySelector('.sr-results');
   const title = view.catalog.categories.find(row => row.id === view.filter.aisle)?.subcategory;
   const label = title || view.filter.department || (view.tab === 'ALL' ? 'All items' : 'All ' + tabs[view.tab]);
+  const previous = view.renderedItems;
+  view.renderedItems = { label, rows };
+  if (patchProducts(results, previous, label, rows)) return;
   results.innerHTML = `<div class="sr-heading"><h2>${h(label)}</h2><span>${rows.length} ${rows.length === 1 ? 'item' : 'items'}</span></div>
-    <div class="sr-grid">${rows.map(card).join('')}</div>`;
+    <div class="sr-grid">${progressiveMarkup(rows, card, showStoredPhotos)}</div>`;
   showStoredPhotos(results);
   if (!rows.length) results.insertAdjacentHTML('beforeend', `<div class="sr-empty">${icon('Box', 38)}
     <h3>No items here yet</h3><button data-clear>Clear filters</button><button class="sr-primary" data-mode="manual">Add item</button></div>`);

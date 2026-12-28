@@ -1,3 +1,4 @@
+import { renderRouteList } from '../ui/mobile-nav.js';
 import { monthlyRoadmap, roadmapDone, setRoadmapTask } from '../core/monthly-ops-roadmap.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import {
@@ -162,11 +163,13 @@ function showTotals(root, tasks, year) {
 function showJobs(root, visible) {
   const list = root.querySelector('.sf-cards');
   const cards = new Map([...list.querySelectorAll('article[data-job]')].map(card => [card.dataset.job, card]));
-  const render = task => {
+  const render = task => () => {
     const card = cards.get(task.row.id);
-    if (!card) return mountCard(list, task);
-    patchCard(card, task);
-    return card;
+    const revision = JSON.stringify(task);
+    const node = card ?? mountCard(document.createDocumentFragment(), task);
+    if (card && card.revision !== revision) patchCard(card, task);
+    node.revision = revision;
+    return node;
   };
   const content = [];
   const categories = [['PRODUCTION', '🌱 Production'], ['LANDSCAPE', '🌸 Landscape'], ['FIELD', 'Field work']];
@@ -177,7 +180,7 @@ function showJobs(root, visible) {
     title.textContent = label + ' · ' + jobs.length + ' jobs';
     content.push(title, ...(type === 'FIELD' ? jobs.map(render) : groupedCards(jobs, render)));
   }
-  list.replaceChildren(...content);
+  renderRouteList(list, content);
 }
 
 function refresh(root, planting) {
@@ -340,7 +343,10 @@ function bindPlan(root, jobs, planting) {
     for (const button of target.parentNode.children) button.setAttribute('aria-pressed', String(button === target));
     plan.hidden = target.dataset.tab === 'jobs';
     jobs.hidden = !plan.hidden;
-    if (plan.hidden) refresh(jobs, planting);
+    if (plan.hidden) {
+      if (!jobs.querySelector('[name=year]').length) populate(jobs, schedule(getSnapshot()));
+      refresh(jobs, planting);
+    }
     else refreshPlan(plan);
   };
   plan.onclick = event => {
@@ -372,7 +378,6 @@ export function mountView(container, ctx) {
     return;
   }
   const jobs = root.querySelector('[data-jobs]');
-  populate(jobs, schedule(snapshot));
   const planting = { plantingType: 'PRODUCTION' };
   bindActions(jobs, planting);
   const update = bindPlan(root, jobs, planting);
@@ -380,16 +385,11 @@ export function mountView(container, ctx) {
     if (getSnapshot()) update();
     else dispose();
   });
-  const observer = new MutationObserver(() => {
-    if (!root.isConnected) dispose();
-  });
   const signal = ctx?.signal;
   function dispose() {
-    observer.disconnect();
     unsubscribe();
     signal?.removeEventListener('abort', dispose);
   }
-  observer.observe(document.body, { childList: true, subtree: true });
   signal?.addEventListener('abort', dispose, { once: true });
   return dispose;
 }

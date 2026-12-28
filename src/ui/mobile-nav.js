@@ -1,7 +1,6 @@
 import { launcherModules } from '../core/module-registry.js';
 import { arrangeHome } from './home-layout.js';
 import { catalogFor, footage, format } from '../engine/inventory-catalog.js';
-import { openStockroomAdapter } from './stockroom-catalog.js';
 
 export function quickTabs() {
   return [
@@ -96,22 +95,32 @@ async function watchHomeStock(home, signal) {
     if (signal.aborted) return;
     try {
       const labels = homeStockLabels(adapter.read());
-      for (const tile of tiles) tile.querySelector('small').textContent = labels[tile.dataset.stockTab];
+      for (const tile of tiles) {
+        const badge = tile.querySelector('small');
+        const value = labels[tile.dataset.stockTab];
+        if (badge.textContent !== value) badge.textContent = value;
+      }
     } catch (error) {
       report(error.message);
       for (const tile of tiles) tile.querySelector('small').textContent = 'Inventory unavailable';
     }
   }
+  const { openStockroomAdapter } = await import('./stockroom-catalog.js');
+  if (signal.aborted) return;
   const adapter = await openStockroomAdapter(signal, refresh, report);
+  function reloadHome() {
+    if (location.hash === '#home') adapter.reload().catch(error => report(error.message));
+  }
+  if (adapter?.reload) window.addEventListener('hashchange', reloadHome, { signal });
   refresh();
 }
 
-function mountLauncher(home, menu, items, username, active, signal) {
+function mountLauncher(home, menu, items, username, signal) {
   const links = new Map(items.map(item => [item.id, workspaceLink(item)]));
   const tiles = new Map(items.map(item => [item.id, homeTile(item)]));
   const reorderMenu = ids => menu.replaceChildren(...ids.map(id => links.get(id)));
-  arrangeHome(home, tiles, username, reorderMenu, active === 'home', signal);
-  if (active === 'home') watchHomeStock(home, signal);
+  arrangeHome(home, tiles, username, reorderMenu, true, signal);
+  if (username) watchHomeStock(home, signal);
 }
 
 function quickLink({ id, label, icon }) {
@@ -167,7 +176,109 @@ function laptopKeys(event) {
   search.focus();
 }
 
+// A new filter or a detached workspace cancels unfinished work. Keep existing cards in
+// place while reconciling the visible prefix, including focused controls and drafts.
+const lists = new WeakMap();
+function runBatches(host, draw) {
+  lists.get(host)?.();
+  let frame;
+  const cancel = () => {
+    cancelAnimationFrame(frame);
+    window.removeEventListener('beforeprint', finish);
+    lists.delete(host);
+  };
+  const finish = () => advance(Infinity);
+  function advance(limit) {
+    if (!host.isConnected || draw(limit)) return cancel();
+    frame = requestAnimationFrame(() => advance(16));
+  }
+  lists.set(host, cancel);
+  window.addEventListener('beforeprint', finish);
+  frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(() => advance(16));
+  });
+}
+
+export function renderRouteList(list, entries, immediate = false) {
+  lists.get(list)?.();
+  if (list.childElementCount !== entries.length) list.replaceChildren();
+  let offset = 0;
+  function draw(limit) {
+    let rows = 0;
+    while (offset < entries.length && rows < limit) {
+      const entry = entries[offset];
+      const lazy = typeof entry === 'function';
+      const node = lazy ? entry() : entry;
+      const current = list.children[offset++];
+      if (lazy) rows++;
+      if (node === current || (!lazy && node.isEqualNode(current ?? null))) continue;
+      if (current) current.replaceWith(node);
+      else list.append(node);
+    }
+    return offset === entries.length;
+  }
+  if (!draw(immediate ? Infinity : 40)) runBatches(list, draw);
+}
+
+// String-based views insert the returned markup in the same turn. Each tail belongs
+// to its own marker, so a filter change can never append to the replacement list.
+let sequence = 0;
+export function progressiveMarkup(rows, render, appended) {
+  let offset = 48;
+  const first = rows.slice(0, offset).map(render).join('');
+  if (rows.length <= offset) return first;
+  const id = 'cfo-list-tail-' + ++sequence;
+  queueMicrotask(() => {
+    const marker = document.getElementById(id);
+    if (!marker) return;
+    runBatches(marker, limit => {
+      const batch = rows.slice(offset, offset + limit);
+      marker.insertAdjacentHTML('beforebegin', batch.map(render).join(''));
+      appended?.(marker.parentElement);
+      offset += batch.length;
+      if (offset >= rows.length) marker.remove();
+      return !marker.isConnected;
+    });
+  });
+  return first + '<template id="' + id + '"></template>';
+}
+
+function listStyles() {
+  const style = document.createElement('style');
+  style.textContent = `@media screen {
+    header, #workspace-menu, #workspace-menu::backdrop { backdrop-filter:none }
+    [data-route=drive-mode] body, [data-route=schedule] body { background-size:100% 525px; background-repeat:no-repeat }
+    :root, #workspace :is(.stockroom,.drive,.bt), #app #workspace :is(.stockroom,.drive,.bt) :is(button,a,input,select,dd,dt) {
+      font-family:"Segoe UI", "Segoe UI Emoji", "Segoe UI Symbol", system-ui, sans-serif;
+    }
+    #app #workspace :is(.stockroom,.drive,.bt) :is(button,small,span,label,dt,select) { font-weight:400 }
+    #app #workspace :is(.stockroom,.drive,.bt) :is(b,strong,dd,.op-zone), header .stock-brand { font-weight:700 }
+    #app #workspace .stockroom :is(.sr-pills button,.sr-step b,.sr-chips button,.sr-details,.sr-totals) { font-size:14px }
+    #app #workspace .stockroom :is(.sr-crumb,.sr-ready) { font-size:12px }
+    #app #workspace .stockroom :is(h2,h3,.sr-bottom a) { font-weight:700 }
+    #home-modules { scroll-behavior:auto }
+    #workspace :where(.farm-card, [data-job], .sr-product, .bt > article:nth-of-type(n+3), .sf-plan-grid label) {
+      content-visibility: auto; contain-intrinsic-size: 112px;
+    }
+    /* Include the card's border and padding in the 112px estimate. */
+    #workspace .farm-card { contain-intrinsic-height:98px }
+  }`;
+  document.head.append(style);
+}
+
+function navigate(event) {
+  if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  const link = event.target.closest('#menu-links a, #view-home a, #mobile-nav a, .bar a, .sr-bottom a, .drive-switch a');
+  if (!link?.matches('a[href^="#"]:not([target],[download])') || !link.hash || link.hash === location.hash) return;
+  event.preventDefault();
+  const oldURL = location.href;
+  history.pushState(null, '', link.hash);
+  window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL, newURL: location.href }));
+}
+
 export function wireNavigation() {
+  listStyles();
+  document.addEventListener('click', navigate);
   window.addEventListener('keydown', laptopKeys);
   const home = document.getElementById('workspaces');
   const menu = document.getElementById('menu-links');
@@ -175,7 +286,7 @@ export function wireNavigation() {
   const tabs = quickTabs().map(quickLink);
   open.before(...tabs);
   wireDrawer(menu);
-  let last;
+  let last, launcher;
   let session;
   return (route, username) => {
     const visible = launcherModules(username);
@@ -183,7 +294,8 @@ export function wireNavigation() {
     const active = route?.id ?? 'home';
     const hash = route?.mode === 'av' ? '#av' : '#' + active;
     const selected = ids.has(location.hash.slice(1)) ? location.hash : hash;
-    const key = [username, active, selected, ...ids].join('|');
+    const identity = [username, ...ids].join('|');
+    const key = [identity, active, selected].join('|');
     if (key === last) return;
     last = key;
     document.documentElement.dataset.route = active;
@@ -194,9 +306,13 @@ export function wireNavigation() {
     }
     const count = tabs.filter(tab => !tab.hidden).length + 1;
     open.parentElement.style.setProperty('--tab-count', count);
-    session?.abort();
-    session = new AbortController();
-    mountLauncher(home, menu, visible, username, active, session.signal);
+    if (launcher !== identity) {
+      launcher = identity;
+      session?.abort();
+      session = new AbortController();
+      mountLauncher(home, menu, visible, username, session.signal);
+    }
+    if (active !== 'home' && home.classList.contains('organizing')) home.querySelector('#organize').click();
     highlight(tabs, hash);
     highlight(menu.children, selected);
     open.classList.toggle('current', Boolean(route && !route.public && !tabs.some(link => link.hash === hash)));

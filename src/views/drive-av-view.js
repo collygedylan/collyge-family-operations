@@ -1,3 +1,4 @@
+import { renderRouteList } from '../ui/mobile-nav.js';
 import { readPlantTags, tagSummaries } from '../core/plant-tag-registry.js';
 import { healthAlerts } from '../engine/gdd-growth-disease-engine.js';
 import * as client from '../core/cfo-data-client.js';
@@ -20,7 +21,7 @@ const css = `
 .drive{display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
 .drive .drive-switch{display:grid;grid-template-columns:1fr 1fr;border-radius:15px}
 .drive .drive-switch a{padding:6px 2px;min-height:34px;color:inherit;font-size:13px;text-decoration:none;border-radius:11px}
-.drive-filters{position:sticky;z-index:2;background:#130f14f5;backdrop-filter:blur(16px);top:calc(var(--header-height) + var(--banner-height,0px) + env(safe-area-inset-top) + 4px);display:grid;gap:4px;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center}
+.drive-filters{position:sticky;z-index:2;background:#130f14f5;top:calc(var(--header-height) + var(--banner-height,0px) + env(safe-area-inset-top) + 4px);display:grid;gap:4px;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center}
 .drive-filters input{min-width:0;width:100%;height:35px;min-height:35px;font-size:16px;margin:0;padding:6px 10px}
 .drive-filters button{justify-content:space-between;padding:5px;min-height:35px;max-width:145px;font-size:12px;gap:3px}
 .drive-filters button span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}.drive-filters button::after{content:"▾";color:var(--rose)}
@@ -33,8 +34,7 @@ const css = `
 function picker(name, label) {
   return `<button type="button" data-filter="${name}" aria-label="${label}" aria-haspopup="dialog"><span></span></button>`;
 }
-function layout(av) {
-  const catalog = listCanonicalFarmRows();
+function layout(av, catalog) {
   const shop = catalog.filter(row => row.plantingType === 'WOODSHOP').length;
   const active = 'aria-current="page"';
   return `<style>${css}</style>
@@ -49,8 +49,7 @@ function layout(av) {
     </div>
     <div data-summary aria-live="polite"></div><div role="alert" data-error></div><div class="op-list"></div>`;
 }
-export function driveRows(snapshot, av) {
-  const rows = listCanonicalFarmRows(snapshot);
+export function driveRows(snapshot, av, rows = listCanonicalFarmRows(snapshot)) {
   if (av) return rows.filter(row => row.readyMatchQty > 0).sort((a, b) => b.readyMatchQty - a.readyMatchQty);
   return rows.sort((a, b) => a.blockCode.localeCompare(b.blockCode));
 }
@@ -70,8 +69,8 @@ function matches(row, filter, username) {
 }
 function filterCards(view) {
   const term = view.search.value.trim().toLowerCase();
-  const cards = view.cards.filter(card => card.search.includes(term) && matches(card.row, view.filters, view.ctx.state.username));
-  renderFarmCards(view.list, cards);
+  const cards = view.cards.filter(card => (!term || searchable(card.row).includes(term)) && matches(card.row, view.filters, view.ctx.state.username));
+  renderFarmCards(view.list, cards, Boolean(view.scan));
   const label = view.av ? 'ready rows' : 'field & shop rows';
   const summary = cards.length + ' of ' + view.cards.length + ' ' + label;
   view.summary.textContent = summary + (cards.length ? ' · Tap a row for Item Detail' : ' · No matches');
@@ -116,20 +115,22 @@ export function rowMetrics(row, av = false) {
     ['Full Goal', row.fullProdGoalQty], ['On-Site', row.onSiteQty], ['Planted', row.plantedQty],
     ['Waiting', row.waitingQty], ['To Goal', goalTile(row)], showPh ? ['pH', row.soilPh] : ['Ready', row.readyMatchQty]
   ];
-  for (const [label, value] of metrics) {
-    const tile = document.createElement('div');
-    tile.innerHTML = '<dt></dt><dd></dd>';
+  strip.innerHTML = '<div><dt></dt><dd></dd></div>'.repeat(metrics.length);
+  for (const [index, [label, value]] of metrics.entries()) {
+    const tile = strip.children[index];
     tile.firstChild.textContent = label;
     tile.lastChild.textContent = value ?? '—';
     if (label === 'To Goal') tile.title = row.toReachGoalShort;
     if (label === 'pH') tile.dataset.alert = String(phAlert(row));
-    strip.append(tile);
   }
   return strip;
 }
+function searchable(row) {
+  return [row.blockCode, row.lotCode, row.itemCode, row.name, row.cropGroup, row.wholesaleContSize,
+    row.wholesaleItemSpec, subtitle(row), row.spec, row.avNote, row.evalOwner.displayName].join(' ').toLowerCase();
+}
 function cardFor(row, av) {
   const card = document.createElement('article');
-  const detail = subtitle(row);
   card.className = 'cfo-op-card farm-card';
   card.row = row;
   card.tabIndex = 0;
@@ -137,13 +138,10 @@ function cardFor(row, av) {
   card.setAttribute('aria-label', 'Item Detail · ' + row.name + ' · ' + row.blockCode);
   card.innerHTML = `<div class="op-head"><span class="op-zone"></span><b></b>
     <button class="op-owner" aria-haspopup="dialog"></button><small></small><span class="op-state"></span></div>`;
-  const words = [row.blockCode, row.lotCode, row.itemCode, row.name, row.cropGroup, row.wholesaleContSize,
-    row.wholesaleItemSpec, detail, row.spec, row.avNote, row.evalOwner.displayName];
-  card.search = words.join(' ').toLowerCase();
   card.querySelector('.op-zone').textContent = row.blockCode;
   const title = card.querySelector('b');
   title.title = title.textContent = [row.wholesaleContSize, row.name].filter(Boolean).join(' ');
-  card.querySelector('small').textContent = detail;
+  card.querySelector('small').textContent = subtitle(row);
   const owner = card.querySelector('.op-owner');
   owner.textContent = 'EVAL: ' + row.evalOwner.displayName.split(' ')[0] + ' ▾';
   owner.title = row.evalOwner.label;
@@ -157,9 +155,10 @@ function statusText(row, alerts, tags) {
   if (tags) return '🏷️ ' + tags;
   return row.completedLock.locked ? '🔒' : '';
 }
-export function renderFarmCards(list, cards) {
+export function renderFarmCards(list, cards, immediate = false) {
   const elements = new Map(cards.map(card => [card.row, card]));
-  list.replaceChildren(...groupedCards([...elements.keys()], row => elements.get(row)));
+  const content = groupedCards([...elements.keys()], row => () => elements.get(row).build());
+  renderRouteList(list, content, immediate || Boolean(cards[0]?.linked));
 }
 export function farmCards(rows, snapshot, view) {
   const canAssign = !view.ctx.state.preview && canAccess(view.ctx.state.username, 'edit_any_row');
@@ -173,25 +172,30 @@ export function farmCards(rows, snapshot, view) {
   const existing = new Map(view.cards.map(card => [farmKey(card.row), card]));
   view.cards = rows.map(row => {
     const previous = existing.get(farmKey(row));
-    const same = previous && JSON.stringify(previous.row) === JSON.stringify(row);
-    const card = same ? previous : cardFor(row, view.av);
-    card.querySelector('.op-state').textContent = statusText(row, alerts?.get(row.itemCode), summaries?.get(row.itemCode)?.count);
-    card.querySelector('.op-owner').disabled = row.completedLock.locked || !canAssign;
-    return card;
+    const status = statusText(row, alerts?.get(row.itemCode), summaries?.get(row.itemCode)?.count);
+    const disabled = row.completedLock.locked || !canAssign;
+    if (previous && previous.status === status && previous.disabledOwner === disabled &&
+        JSON.stringify(previous.row) === JSON.stringify(row)) return previous;
+    let card;
+    const build = () => {
+      if (card) return card;
+      card = cardFor(row, view.av);
+      card.querySelector('.op-state').textContent = status;
+      card.querySelector('.op-owner').disabled = disabled;
+      return card;
+    };
+    const linked = view.ctx.route?.plantId;
+    const entry = { row, status, disabledOwner: disabled, build, linked };
+    return linked ? Object.assign(build(), entry) : entry;
   });
   return view.cards;
 }
-function refresh(view) {
+function refresh(view, catalog) {
   if (view.ctx.signal.aborted) return;
   const snapshot = client.getSnapshot();
-  if (!snapshot) {
-    view.summary.textContent = 'Sign in or open a preview to view farm rows.';
-    view.cards = [];
-    view.list.replaceChildren();
-    return;
-  }
+  if (!snapshot) return view.list.replaceChildren();
   try {
-    const rows = driveRows(snapshot, view.av);
+    const rows = driveRows(snapshot, view.av, catalog);
     view.error.textContent = '';
     farmCards(rows, snapshot, view);
     filterCards(view);
@@ -202,16 +206,13 @@ function refresh(view) {
 }
 function openScan(view, snapshot) {
   const tag = readPlantTags(snapshot).find(t => t.tagId === view.scan);
-  if (!tag) {
-    view.error.textContent = 'Plant tag not found. Sync and check the printed ID.';
-    return;
-  }
-  const card = view.cards.find(c => c.row.itemCode === tag.itemCode && c.row.blockCode === tag.blockCode);
+  if (!tag) throw Error('Plant tag not found. Sync and check the printed ID.');
+  const card = view.cards.find(c => c.row.itemCode === tag.itemCode && c.row.blockCode === tag.blockCode)?.build();
   if (!card) throw Error('Tag cultivar unavailable. Sync and retry.');
-  view.scan = '';
   view.filters.plantingType = card.row.plantingType;
   syncPlanting(view.root, view.filters);
   filterCards(view);
+  view.scan = '';
   card.style.outline = '2px solid #ffab76';
   card.scrollIntoView({ block: 'center' });
   openDetail(view.root, { ...view.ctx, row: card.row, tagId: tag.tagId });
@@ -259,33 +260,31 @@ function observe(view) {
     cancelAnimationFrame(frame);
     refresh(view);
   } };
-  const unsubscribe = client.subscribe(update);
+  signal.addEventListener('abort', client.subscribe(update), { once: true });
   document.addEventListener('cfo:row-patched', update, { signal });
   document.addEventListener('visibilitychange', update, { signal });
-  signal.addEventListener('abort', () => {
-    cancelAnimationFrame(frame);
-    unsubscribe();
-  }, { once: true });
+  signal.addEventListener('abort', () => cancelAnimationFrame(frame), { once: true });
 }
 export function mountView(container, ctx) {
   const av = ctx.route.mode === 'av';
   const root = document.createElement('section');
   root.className = 'drive';
-  root.innerHTML = layout(av);
+  const catalog = listCanonicalFarmRows(client.getSnapshot());
+  root.innerHTML = layout(av, catalog);
   container.replaceChildren(root);
   const view = { root, ctx, av, scan: ctx.route.tagId, search: root.querySelector('input'), list: root.querySelector('.op-list'),
     summary: root.querySelector('[data-summary]'), error: root.querySelector('[data-error]'), cards: [], filters: { plantingType: 'PRODUCTION' } };
   bindFarmCards(view);
   bindFilters(view);
   observe(view);
-  refresh(view);
+  refresh(view, catalog);
 }
 const number = n => n.toLocaleString('en-US');
 export const plantingCss = `
 .plant-controls{display:grid;gap:5px;min-width:0}.plant-types{display:flex;padding:3px;border-radius:14px;gap:3px;background:#191820}
 .plant-types button{flex:auto;min-width:0;min-height:32px;padding:4px;border-radius:10px;font-size:12px;color:#e8dae1;background:transparent;border:1px solid transparent}.plant-types button[aria-pressed=true]{background:linear-gradient(120deg,#b31935,#8c1226);border-color:#f05f73;color:#fff}.plant-types button:hover{border-color:#e66277}
 .plant-selects{display:grid;gap:9px;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}.plant-selects label{display:grid;gap:5px;color:#dacbd2;font-size:12px;font-weight:650;min-width:0}.plant-selects select{min-width:0;width:100%;min-height:34px;height:34px;margin:0;font-size:13px;padding:4px 7px;text-overflow:ellipsis}
-.farm-card.cfo-op-card{cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:6px 8px;min-width:0;align-content:start;border-radius:13px;background:linear-gradient(115deg,#2a1922,#191820 75%);border:1px solid #ffffff21}
+.farm-card.cfo-op-card{cursor:pointer;backdrop-filter:none;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:6px 8px;min-width:0;align-content:start;border-radius:13px;background:#211820;border:1px solid #ffffff21}
 .farm-card:is(:hover,:focus-visible){border-color:#e9516d}
 .farm-card:has(.op-thumb){grid-template-columns:34px minmax(0,1fr);column-gap:6px}.farm-card .cfo-six-metrics{grid-column:1/-1}
 @media(max-width:440px){.farm-card:has(.op-thumb) .op-head b{font-size:12px}.farm-card:has(.op-thumb) button.op-owner{font-size:10px}}
@@ -300,13 +299,13 @@ export const plantingCss = `
 .farm-card button.op-owner{padding:0 4px;min-height:23px;font-size:11px;line-height:1;background:#ffffff08;color:#ffd2db;border:1px solid #fa8fa547;border-radius:7px;opacity:1;white-space:nowrap}
 .farm-card .op-owner::after{content:none}
 .farm-card .cfo-six-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.3fr) minmax(0,1fr);gap:4px;margin:0;padding:0;text-align:center;font-variant-numeric:tabular-nums}
-.farm-card .cfo-six-metrics>div{min-width:0;padding:2px 0;background:linear-gradient(#ffffff10,#ffffff06);border:1px solid #ffffff16;border-radius:7px}
+.farm-card .cfo-six-metrics>div{min-width:0;padding:2px 0;background:#2b2229;border-radius:4px}
 .farm-card .cfo-six-metrics :is(dt,dd){margin:0;white-space:nowrap;text-transform:none;letter-spacing:0}
 .farm-card .cfo-six-metrics dt{font:500 10px/12px system-ui;color:#d9ccd6}
 .farm-card .cfo-six-metrics dd{font:700 13px/16px system-ui;color:#fff5f7}
 .farm-card .cfo-six-metrics :is(div:nth-child(5),[data-alert=true]) dd{color:#ffca8d}
 :is(.drive .op-list,.agro [data-list]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));align-items:start;gap:6px}
-h3.plant-heading{display:flex;gap:6px;justify-content:space-between;align-items:center;grid-column:1/-1;margin:0;border-left:3px solid #eb485f;padding:3px 7px;background:#761a302e;color:#ffd9df;font:650 13px/17px system-ui;white-space:nowrap}
+h3.plant-heading{display:flex;gap:6px;justify-content:space-between;align-items:center;grid-column:1/-1;margin:0;border-left:3px solid #eb485f;padding:3px 7px;background:#761a302e;color:#ffd9df;font:700 13px/17px 'Segoe UI',system-ui;white-space:nowrap}
 .plant-heading b{overflow:hidden;text-overflow:ellipsis}.plant-heading span{font-weight:500;color:#dfcdd7;font-variant-numeric:tabular-nums}
 @media(max-width:600px){
  @supports (anchor-name:--farm-title){

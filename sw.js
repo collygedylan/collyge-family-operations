@@ -1,7 +1,12 @@
-const CACHE_VERSION = 'cfo-v12.28.26.01';
+const CACHE_VERSION = 'cfo-v12.28.26.02';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
+  './src/engine/bill-auto-matcher.js', './src/engine/cashflow-ledger-engine.js', './src/engine/finance-tax-engine.js',
+  './src/services/bank-csv-importer.js', './src/services/household-banking-client.js', './src/services/receipt-photo-service.js',
+  './src/ui/qr-svg-generator.js', './src/views/container-par-card.js', './src/views/finance-tax-view.js',
+  './src/views/household-banking-view.js', './src/views/household-bills-panel.js', './src/views/inventory-containers-view.js',
+  './src/views/labor-view.js', './src/views/manual-reader-view.js', './src/views/storefront-view.js', './src/views/woodshop-view.js',
   './src/core/access-matrix.js', './src/services/sheets-auth-client.js', './src/services/private-vault-sync.js',
   './src/core/personal-finance.js', './src/views/personal-finance-view.js', './src/ui/account.css', './src/ui/workspace-access.js',
   './src/core/tile-order.js', './src/core/stockroom-overview.js', './src/ui/home-layout.js', './src/ui/launcher.css',
@@ -97,25 +102,34 @@ function shellKey(request) {
   const path = url.href.slice(scope.length);
   if (!path || path === 'index.html') return scope + 'index.html';
   if (path === 'manifest.webmanifest' || path === 'version.json') return url.href;
-  if (/^assets\/[\w-]+\.(svg|jpg)$/.test(path)) return url.href;
-  if (/^src\/.+\.(css|js)$/.test(path)) return url.href;
+  if (/^(assets|src)\/[\w./-]+\.(css|js|html|webp|jpe?g|png|svg)$/i.test(path)) return url.href;
 }
 
 self.addEventListener('fetch', event => {
   const request = event.request;
   const target = new URL(request.url);
-  const options = { cache: 'no-store', referrerPolicy: 'no-referrer' };
-  if (request.method === 'POST' && target.origin === 'https://script.google.com' && /^\/macros\/s\/[\w-]+\/exec$/.test(target.pathname)) {
-    event.respondWith(fetch(request, options));
-    return;
-  }
+  if (target.hostname === 'script.google.com') return;
   const key = shellKey(request);
   if (!key) return;
+  const options = { cache: 'no-store', referrerPolicy: 'no-referrer' };
+  // Explicit timestamp probes and the release manifest must observe deployments.
+  if (key !== scope + 'version.json' && !target.searchParams.has('t')) {
+    event.respondWith(cacheFirst(request, key, options));
+    return;
+  }
   const network = fetch(request, options)
     .then(response => ({ response }), error => ({ error }));
   event.waitUntil(network.then(({ response }) => storeResponse(key, response)));
   event.respondWith(networkFirst(network, key));
 });
+
+async function cacheFirst(request, key, options) {
+  const cached = await fallback(key);
+  if (cached) return cached;
+  const response = await fetch(request, options);
+  await storeResponse(key, response);
+  return response;
+}
 
 async function storeResponse(key, response) {
   if (response?.status !== 200 || response.redirected) return;
