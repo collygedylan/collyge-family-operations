@@ -126,21 +126,25 @@ async function verifyReload(send, run, index) {
   const url = await run(() => location.origin + location.pathname + location.search + '&restore=1#home');
   await send('Page.navigate', { url });
   for (let i = 0; i < 100; i++) {
-    const loaded = await run(target => location.href === target && document.readyState === 'complete' &&
-      performance.getEntriesByType('navigation')[0]?.loadEventEnd > 0 && Boolean(document.querySelector('#workspaces a')), url);
-    if (!loaded) {
+    const latency = await run(target => {
+      if (location.href !== target || document.readyState !== 'complete' ||
+          !performance.getEntriesByType('navigation')[0]?.loadEventEnd) return null;
+      const { started, finished } = window.cachedBoot ?? {};
+      if (finished) throw Error('Server reply arrived before cached Home was verified');
+      // Home can paint before the first background request starts. Observe
+      // both in one browser task while the delayed response is outstanding.
+      if (!started || !document.querySelector('#workspaces a')) return null;
+      if (document.querySelector('#signin').open) throw Error('Cached session returned to sign-in');
+      return performance.now();
+    }, url);
+    if (latency === null) {
       await wait(40);
       continue;
     }
-    const latency = await run(() => {
-      const { started, finished } = window.cachedBoot ?? {};
-      if (!started || finished || document.querySelector('#signin').open) throw Error('Expected cached session before server reply');
-      return performance.now();
-    });
     assert(latency <= 1200, 'Cached Home was blocked for ' + latency + 'ms');
     return run(settled, index);
   }
-  throw Error('Home did not reopen');
+  throw Error('Cached Home and its background request did not start');
 }
 
 export async function checkHome(device, send, run) {
