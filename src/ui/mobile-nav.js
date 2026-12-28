@@ -52,6 +52,7 @@ export function describeHomeTiles() {
   const hints = {
     '#profit-mulch': 'Pricing & mulch',
     '#map-zones/27.PH-POOL': '27.PH-POOL',
+    '#boston-tracker': 'Private log',
     '#table-management': 'Manage tables'
   };
   for (const tile of document.querySelectorAll('#workspaces a')) {
@@ -120,16 +121,39 @@ function homeArrow(event, home) {
   if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
   if (!home.clientWidth || event.target.isContentEditable || event.target.closest?.('input,textarea,select,[role=textbox]')) return;
   if (document.querySelector('dialog[open], [aria-modal=true]:not([hidden])')) return;
-  if (event.key === 'ArrowLeft') return 0;
+  if (event.key === 'ArrowLeft') return -1;
   if (event.key === 'ArrowRight') return 1;
 }
 
-function attachPager(home) {
+function buildPages(home, visibleModules, ids) {
+  const track = home.querySelector('#home-modules');
+  const pager = home.querySelector('#home-pages');
+  track.replaceChildren();
+  pager.replaceChildren();
+  const total = Math.ceil(visibleModules.length / 6);
+  for (let i = 0; i < total; i++) {
+    const page = document.createElement('div');
+    page.className = 'home-page';
+    page.setAttribute('role', 'group');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-controls', track.id);
+    button.textContent = 'Page ' + (i + 1);
+    page.setAttribute('aria-label', button.textContent + ' of ' + total);
+    const tiles = visibleModules.slice(i * 6, i * 6 + 6);
+    page.append(...tiles.map(tile => homeTile(tile, ids)));
+    track.append(page);
+    pager.append(button);
+  }
+}
+
+function attachPager(home, signal) {
   const track = home.querySelector('#home-modules');
   const buttons = [...home.querySelectorAll('#home-pages button')];
   const pages = [...track.children];
   const key = 'collyge.home.page';
-  let current = sessionStorage.getItem(key) === '1' ? 1 : 0;
+  const clamp = value => Math.max(0, Math.min(pages.length - 1, value));
+  let current = clamp(parseInt(sessionStorage.getItem(key), 10) || 0);
   const mark = index => {
     current = index;
     sessionStorage.setItem(key, String(index));
@@ -139,42 +163,42 @@ function attachPager(home) {
       pages[i].inert = i !== index;
     }
   };
-  const distance = () => track.scrollWidth - track.clientWidth;
+  const distance = () => (track.scrollWidth - track.clientWidth) / Math.max(1, pages.length - 1);
   const move = (index, behavior = 'auto') => {
     track.scrollTo({ left: index * distance(), behavior });
   };
   for (const [index, button] of buttons.entries()) button.onclick = () => move(index);
   window.addEventListener('keydown', event => {
-    const index = homeArrow(event, home);
-    if (index === undefined) return;
+    const delta = homeArrow(event, home);
+    if (!delta) return;
+    const index = clamp(current + delta);
     event.preventDefault();
     buttons[index].focus({ preventScroll: true });
     move(index);
-  });
+  }, { signal });
   track.addEventListener('scroll', () => {
     if (!track.clientWidth) return;
-    const index = Number(track.scrollLeft > distance() / 2);
+    const index = clamp(Math.round(track.scrollLeft / distance()));
     if (current !== index) mark(index);
-  }, { passive: true });
+  }, { passive: true, signal });
   const resize = new ResizeObserver(() => {
     if (track.clientWidth) move(current, 'instant');
   });
   resize.observe(track);
   mark(current);
-  return pages;
+  signal.addEventListener('abort', () => resize.disconnect(), { once: true });
 }
 
 function wireHome(home) {
-  const pages = attachPager(home);
   let session;
   return (active, ids) => {
     session?.abort();
-    for (const [i, page] of pages.entries()) {
-      const tiles = coreTiles.slice(i * 6, i * 6 + 6);
-      page.replaceChildren(...tiles.map(tile => homeTile(tile, ids)));
-    }
-    if (active !== 'home') return;
     session = new AbortController();
+    const modules = coreTiles.slice();
+    if (ids.has('boston-tracker')) modules.push(['boston-tracker', 'Boston Tracker', 'calendar']);
+    buildPages(home, modules, ids);
+    if (active !== 'home') return;
+    attachPager(home, session.signal);
     watchHomeStock(home, session.signal);
   };
 }

@@ -1,7 +1,12 @@
-const CACHE_VERSION = 'cfo-v12.27.26.06';
+const CACHE_VERSION = 'cfo-v12.27.26.07';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
+  './src/core/boston-access.js', './src/core/boston-csv.js', './src/core/boston-dates.js', './src/core/boston-commands.js', './src/core/boston-events.js',
+  './src/core/boston-stats.js', './src/core/boston-storage.js', './src/core/boston-verizon.js',
+  './src/ui/boston-calendar.js', './src/ui/boston-calls.js', './src/ui/boston-fields.js',
+  './src/ui/boston-ledger.js', './src/ui/boston-report.js', './src/ui/boston.css',
+  './src/views/boston-tracker-view.js',
   './src/core/uuid.js', './src/core/inventory-store.js', './src/core/inventory-seed.js',
   './src/core/inventory-audit.js', './src/core/inventory-taxonomy.js',
   './src/engine/intake-commands.js', './src/engine/intake-matching.js',

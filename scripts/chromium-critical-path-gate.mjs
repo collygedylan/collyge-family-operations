@@ -9,7 +9,9 @@ import { catalogChecks, projectChecks, restoredItem, studioChecks } from './stoc
 import { captureFlow, verifyCapture } from './intake-browser-checks.mjs';
 import { verifyInventoryServer } from './intake-api-browser.mjs';
 import { checkHome, signedInHome } from './home-browser-checks.mjs';
+import { checkTracker, denyTracker } from './boston-browser-checks.mjs';
 
+const trackerSecret = crypto.randomUUID();
 const started = performance.now();
 const root = path.resolve(import.meta.dirname, '..');
 const base = '/collyge-family-operations/';
@@ -183,6 +185,7 @@ async function verify(device, route) {
 }
 
 async function exercise(device, hash) {
+  if (hash === 'boston-tracker') await checkTracker(run, openRoute, trackerSecret);
   if (hash === 'comms') {
     for (const tab of ['ptt', 'chat', 'calls']) {
       const visible = await run(id => {
@@ -268,6 +271,7 @@ async function audit(device, width, height) {
   }
   for (const user of ['jeff_collyge', 'karen_collyge', 'boston_collyge']) {
     await run(deny, user);
+    await denyTracker(run, openRoute);
     await run(openRoute, 'household-banking', true);
     await verify(device, 'home');
   }

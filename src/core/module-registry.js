@@ -1,8 +1,12 @@
 import { connectBrain } from '../views/farm-brain-assistant.js';
-import { accounts, canAccess, isHouseholdFinanceAuthorized, isManager } from './family-auth.js';
+import { accounts, canAccess, canAccessBostonTracker, isHouseholdFinanceAuthorized, isManager } from './family-auth.js';
 import { point, resolveZone } from './zone-code-registry.js';
 
 const storefront = () => import('../views/storefront-view.js');
+const tracker = Object.freeze({
+  id: 'boston-tracker', title: 'Boston Tracker', icon: 'calendar',
+  load: () => import('../views/boston-tracker-view.js')
+});
 const banking = Object.freeze({
   id: 'household-banking', title: 'Household Banking & Bills', icon: 'shield',
   load: () => import('../views/household-banking-view.js')
@@ -54,6 +58,7 @@ const manager = Object.freeze({
 });
 
 function allowed(id, username) {
+  if (id === tracker.id) return canAccessBostonTracker(username);
   if (id === 'household-banking') return isHouseholdFinanceAuthorized(username);
   if (id === 'table-management') return isManager(username);
   if (!username) return true;
@@ -68,6 +73,7 @@ export function visibleWorkspaces(username) {
   const visible = workspaces.filter(item => allowed(item.id, username));
   if (allowed(manager.id, username)) visible.push(manager);
   if (allowed(banking.id, username)) visible.push(banking);
+  if (allowed(tracker.id, username)) visible.push(tracker);
   return visible;
 }
 
@@ -108,6 +114,7 @@ function routeFor(hash) {
       load: () => import('../views/manual-reader-view.js') };
   }
   if (id === manager.id) return manager;
+  if (id === tracker.id) return tracker;
   if (id === banking.id) return banking;
   return workspaces.find(item => item.id === id) ?? null;
 }
@@ -123,7 +130,7 @@ export async function loadView(route) {
   try {
     const module = await route.load();
     if (typeof module.mountView !== 'function') throw new Error('Missing mountView');
-    if (route.public || route.id === banking.id) return module.mountView;
+    if (route.public || route.id === banking.id || route.id === tracker.id) return module.mountView;
     const render = typeof document === 'undefined' ? module.mountView : (el, ctx) => {
       connectBrain(ctx.state);
       return module.mountView(el, ctx);

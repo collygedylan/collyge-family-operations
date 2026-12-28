@@ -1,3 +1,4 @@
+import { canAccessBostonTracker, isPrivateFamilyAccount } from './boston-access.js';
 import { state } from './state.js';
 import { DEFAULT_SHEETS_WEBAPP_URL } from './env-config.js';
 
@@ -50,8 +51,17 @@ export function forgetLogin() {
   localStorage.removeItem(storageKey);
 }
 
+export { canAccessBostonTracker };
+
+export function requireBostonUser(viewer) {
+  if (!canAccessBostonTracker(state) || viewer !== state.username || householdLogin()?.username !== viewer) {
+    throw Error('Sign in to your authorized family account.');
+  }
+  return viewer;
+}
+
 export function isHouseholdFinanceAuthorized(username) {
-  return username === 'dylan_collyge' || username === 'clarissa_collyge';
+  return isPrivateFamilyAccount(username);
 }
 
 export function clearVaultPin() {

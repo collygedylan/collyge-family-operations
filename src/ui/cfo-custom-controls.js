@@ -87,7 +87,7 @@ export function openConfirmModal(message, { title = 'Confirm change', confirm = 
 function selectMenu(event) {
   const select = event.target;
   if (!(select instanceof HTMLSelectElement) || select.disabled || select.multiple || select.size > 1) return;
-  if (select.closest('.stockroom')) return;
+  if (select.closest('.stockroom, .bt')) return;
   if (event.type === 'keydown' && ![' ', 'Enter', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
   if (event.type === 'mousedown' && event.button !== 0) return;
   event.preventDefault();

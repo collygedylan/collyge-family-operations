@@ -365,7 +365,7 @@ for (const [route, view] of [[manual, 'manual-reader'], [storefront, 'storefront
 for (const [alias, id] of [['shop', 'storefront'], ['av', 'drive-mode']]) assert.equal(await loadView(resolveRoute('#' + alias)), await loadView(resolveRoute('#' + id)));
 assert(!resolveRoute('#manual/../private') && !resolveRoute('#home') && !resolveRoute('#home?tag=wrong') && !resolveRoute('#household-banking', 'bpston_collyge'), 'Unexpected route');
 assert.match(agro.countdown(agro.plantGuide(tree.plantId)[0], '2025-03-31', '2025-04-01'), /2030-12-01/);
-assert((await Promise.all(['household-banking', 'table-management', 'docks', 'av'].map(id => loadView(resolveRoute('#' + id, accounts[0].username))))).every(Boolean));
+assert((await Promise.all(['household-banking', 'table-management', 'boston-tracker', 'docks', 'av'].map(id => loadView(resolveRoute('#' + id, accounts[0].username))))).every(Boolean));
 checkMarkup(visibleWorkspaces(accounts[0].username));
 verifyHomeLinks();
 const checking = [1, 2, 3].map(n => ({ account_id: 'test' + n, last4: String(n).padStart(4, '0'), starting_balance: n }));

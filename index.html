@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="./src/ui/theme-red-black.css">
   <link rel="stylesheet" href="./src/ui/workspace-components.css">
   <link rel="stylesheet" href="./src/ui/stockroom.css">
+  <link rel="stylesheet" href="./src/ui/boston.css">
   <script type="module" src="./src/ui/app-shell.js"></script>
 </head>
 <body>
@@ -130,14 +131,8 @@
       <p id="sync-note" role="status">Sync Sheets to load your family’s numbers.</p>
       <h2 class="section-title">Workspaces <span></span></h2>
       <nav id="workspaces" aria-label="Workspaces" aria-roledescription="carousel">
-        <div id="home-modules">
-          <div class="home-page" role="group" aria-label="Page 1 of 2"></div>
-          <div class="home-page" role="group" aria-label="Page 2 of 2"></div>
-        </div>
-        <div id="home-pages" role="group" aria-label="Workspace pages">
-          <button type="button" aria-controls="home-modules" aria-current="page">Page 1</button>
-          <button type="button" aria-controls="home-modules">Page 2</button>
-        </div>
+        <div id="home-modules"></div>
+        <div id="home-pages" role="group" aria-label="Workspace pages"></div>
       </nav>
     </section>
     <section id="workspace" hidden tabindex="-1"></section>
