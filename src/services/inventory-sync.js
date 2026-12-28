@@ -1,5 +1,5 @@
 import { hydrateInventory, inventoryBase } from '../core/inventory-store.js';
-import { isInventorySeed } from '../core/inventory-seed.js';
+import { isInventorySeed, migratePhoto } from '../core/inventory-seed.js';
 
 const prefix = 'stockroom_';
 const tableNames = {
@@ -62,16 +62,18 @@ export function inventoryChanges(before, after) {
 }
 
 // Compare against materialized rows, not the already hydrated view. Never
-// publish preview data or replace an existing cloud record with a default.
+// publish preview data. Repair only the photo fields of existing cloud rows.
 export function inventorySeedRows(remote, cached) {
   const stored = storedInventory(remote);
   const previous = new Map(storedInventory(cached).items.map(row => [row.id, row]));
   const catalog = hydrateInventory({ ...stored });
-  const ids = new Set(stored.items.map(row => row.id));
+  const saved = new Map(stored.items.map(row => [row.id, row]));
   const rows = [];
   for (const row of catalog.items) {
-    if (!isInventorySeed(row.id) || ids.has(row.id)) continue;
-    const item = previous.get(row.id) ?? row;
+    if (!isInventorySeed(row.id)) continue;
+    const current = saved.get(row.id);
+    const item = migratePhoto(current ?? previous.get(row.id) ?? row);
+    if (current === item) continue;
     rows.push({ key: tableKey('items') + row.id, value: serialized(item) });
   }
   return rows;

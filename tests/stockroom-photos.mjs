@@ -29,13 +29,10 @@ async function checkFiles() {
   const batch = createHash('sha256');
   let total = 0;
   assert.equal(items.length, 90);
-  assert.equal(new Set(Object.values(expected).filter(Boolean)).size, 79);
-  const pending = items.filter(item => !item.stock_photo_url);
-  assert.deepEqual(pending.map(item => Number(item.id.slice(-3))), [301, 302, 306, 308, 310, 316, 317, 318, 319, 321, 324]);
-  assert(pending.every(item => item.photo_status === 'NONE' && item.raw_photo_url === null));
-  for (const item of items.filter(row => row.stock_photo_url)) {
+  assert.equal(new Set(Object.values(expected).filter(Boolean)).size, 90);
+  for (const item of items) {
     assert.equal(item.photo_status, 'READY');
-    assert.match(item.stock_photo_url, /^\.\/assets\/inventory-stock\/[\w-]+\.webp$/);
+    assert.match(item.stock_photo_url, /^\.\/assets\/inventory-stock\/[\w-]+\.webp\?v=08$/);
     const image = await readFile(new URL(item.stock_photo_url, root));
     const { digest, bytes } = await verifyRaster(image, item.name);
     const hash = Number(item.id.slice(-3)) >= 301 ? batch : order;
@@ -44,11 +41,11 @@ async function checkFiles() {
   }
   assert(total < 1800000);
   // Bind the visually reviewed contact sheet to the actual audit IDs, including variant order.
-  assert.equal(order.digest('hex'), 'f364827aa85076cadbc94260ddd97f0bbc4d8ed5fb86cb33e8ca910101ecd0c0');
-  assert.equal(batch.digest('hex'), '2af7bb30866851be77c11c2713425e961b3ab1b5cd92212edbe3376472538488');
+  assert.equal(order.digest('hex'), '733c49219ed56a7bbb94a4a42ad8b7fbb267b0907dcc255513c18b3c3218808f');
+  assert.equal(batch.digest('hex'), 'd935e3bab7c28ee43ee4ae384294cf4b99a0314829728927125edebd3716b397');
   await assert.rejects(verifyRaster(Buffer.alloc(70001), 'oversize'), /Oversize/);
   await assert.rejects(verifyRaster(Buffer.from('not a photo'), 'invalid'));
-  console.log('Verified all 79 photos and audit IDs,', total, 'bytes');
+  console.log('Verified all 90 photos and audit IDs,', total, 'bytes');
 }
 
 function woodShop() {
@@ -118,7 +115,10 @@ async function session(page, url) {
     session_token: randomBytes(32).toString('base64url'), expires_at: Date.now() + 300000 });
   const tables = blueprint();
   await page.route('https://script.google.com/**', route => {
-    const { action, username } = route.request().postDataJSON();
+    const { action, username, rows } = route.request().postDataJSON();
+    if (action === 'batch_upsert') {
+      return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true, written: rows.length } });
+    }
     const payload = action === 'bootstrap' ? { username, tables, permissions: login.permissions } :
       { serverTime: new Date().toISOString(), onlineUsers: [], incomingSignals: [], messages: [],
         backendFingerprint: 'CFO-GAS-COMMS-V6', sheetsOk: true, driveOk: true };
@@ -143,10 +143,7 @@ function inspectCards(expected) {
     const frame = card.querySelector('.sr-photo');
     const image = frame.querySelector('img');
     const id = card.dataset.id;
-    if (expected[id] === null) {
-      if (image || !frame.querySelector('svg')) throw Error('Missing fallback ' + id);
-      continue;
-    }
+    if (!image?.complete || image.naturalWidth <= 64) throw Error('Unloaded catalog photo ' + id);
     if (frame.querySelector('svg') || !image || image.getAttribute('src') !== expected[id]) throw Error('Wrong image ' + id);
     if (image.getAttribute('width') !== '80' || image.getAttribute('height') !== '80') throw Error('Intrinsic size ' + id);
     if (getComputedStyle(frame).backgroundColor !== 'rgb(248, 250, 252)') throw Error('Studio frame ' + id);
@@ -220,8 +217,8 @@ async function checkDevice(browser, url, name, width, height) {
   page.setDefaultTimeout(15000);
   await session(page, url);
   await page.evaluate(studioChecks, name.toLowerCase());
-  assert.equal(await page.evaluate(inspectCards, expected), 79);
-  assert.equal(responses.size, 79);
+  assert.equal(await page.evaluate(inspectCards, expected), 90);
+  assert.equal(responses.size, 90);
   for (const status of responses.values()) assert.equal(status, 200);
   const before = requests;
   await page.context().setOffline(true);
@@ -231,18 +228,18 @@ async function checkDevice(browser, url, name, width, height) {
   await page.waitForSelector('.sr-grid .sr-product:nth-child(90)');
   assert.equal(ready.frame.complete, 8, 'Above-fold photos missed the first animation frame');
   await page.evaluate(studioChecks, name.toLowerCase());
-  assert.equal(await page.evaluate(inspectCards, expected), 79);
+  assert.equal(await page.evaluate(inspectCards, expected), 90);
   const times = await page.evaluate(warmReads);
   assert.equal(requests, before);
   assert(times[Math.ceil(times.length * 0.95) - 1] < 16, 'Warm cache p95 exceeded 16 ms');
   await page.locator('.sr-photo img').first().evaluate(img => img.dispatchEvent(new Event('error')));
-  assert.equal(await page.locator('.sr-photo svg').count(), 12);
+  assert.equal(await page.locator('.sr-photo svg').count(), 1);
   await page.context().setOffline(false);
   await page.evaluate(catalogChecks, name.toLowerCase());
   await page.evaluate(projectChecks, name.toLowerCase());
   assert.deepEqual(errors, []);
   console.log(name, 'warm eager decode and next frame (ms)', ready);
-  console.log(name, '79 online and offline, SW read p95 / max ms', times[Math.ceil(times.length * 0.95) - 1].toFixed(1), times.at(-1).toFixed(1));
+  console.log(name, '90 online and offline, SW read p95 / max ms', times[Math.ceil(times.length * 0.95) - 1].toFixed(1), times.at(-1).toFixed(1));
   await page.context().close();
 }
 

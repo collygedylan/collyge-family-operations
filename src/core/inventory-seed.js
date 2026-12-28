@@ -20,11 +20,10 @@ function resolveAisle(categories, aisle) {
 const audit = [...holidayAudit, ...toolAudit, ...woodShopAudit];
 
 // Resolve by permanent audit ID so renamed and relocated stock keeps its original thumbnail.
-const withPhoto = new Set([303, 304, 305, 307, 309, 311, 312, 313, 314, 315, 320, 322, 323, 325, 326, 327]);
-const bundled = [...audit, ...shopBatchTwo.filter(row => withPhoto.has(Number(row.id.slice(-4))))];
-const studio = new Map(bundled.map(({ id, name }) => {
+const catalog = [...audit, ...shopBatchTwo];
+const studio = new Map(catalog.map(({ id, name }) => {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '');
-  return [id, './assets/inventory-stock/' + slug + '.webp'];
+  return [id, './assets/inventory-stock/' + slug + '.webp?v=08'];
 }));
 
 /** @param {UUID} id */
@@ -37,10 +36,10 @@ export function migratePhoto(item) {
   const path = studioPhoto(item.id);
   if (!path || ['CLEANING', 'QUEUED'].includes(item.photo_status)) return item;
   const current = item.stock_photo_url?.trim();
-  if (current === path && item.photo_status === 'READY') return item;
+  if (current === path && (item.photo_status === 'READY' || (item.photo_status === 'USE_RAW' && item.raw_photo_url))) return item;
   if (current !== path && current && !obsolete(current)) return item;
   const preferRaw = item.raw_photo_url && !obsolete(item.raw_photo_url) &&
-    (item.photo_status === 'USE_RAW' || current !== path);
+    (item.photo_status === 'USE_RAW' || (!current && item.photo_status !== 'READY'));
   return { ...item, stock_photo_url: path, photo_status: preferRaw ? 'USE_RAW' : 'READY' };
 }
 
@@ -59,8 +58,9 @@ function obsolete(url) {
 function resolveRows(categories, rows) {
   return rows.map(({ aisle, crossList, ...fields }) => {
     const path = studioPhoto(fields.id);
+    if (!path) throw Error('Missing catalog photo for ' + fields.name);
     return {
-      ...fields, stock_photo_url: path ?? null, photo_status: path ? 'READY' : 'NONE',
+      ...fields, stock_photo_url: path, photo_status: 'READY',
       primary_category_id: resolveAisle(categories, aisle),
       cross_listed_category_ids: crossList ? [resolveAisle(categories, crossList)] : []
     };
@@ -80,12 +80,9 @@ function productKeys(row) {
   return [row.id, 'name:' + name, ...codes.map(code => 'code:' + code)];
 }
 
-const catalog = [...audit, ...shopBatchTwo];
-const permanentIds = new Set(catalog.map(row => row.id));
-
 /** @param {UUID} id */
 export function isInventorySeed(id) {
-  return permanentIds.has(id);
+  return studio.has(id);
 }
 
 /** Permanent IDs take precedence over editable product codes. A rekeyed

@@ -60,8 +60,8 @@ export async function verifyInventoryServer(send, run) {
 
 async function verifyBackfill(send, run, db, directory) {
   const seeds = inventorySnapshot().items.filter(row => row.stock_photo_url);
-  assert.equal(seeds.length, 79);
-  const image = await readFile(seeds[0].stock_photo_url);
+  assert.equal(seeds.length, 90);
+  const image = await readFile(new URL('../' + seeds[0].stock_photo_url, import.meta.url));
   let calls = 0;
   const ai = { stock: async () => {
     calls++;
@@ -74,17 +74,17 @@ async function verifyBackfill(send, run, db, directory) {
     await load(send, run, 'http://127.0.0.1:' + service.address().port + '/#stockroom', 'ai');
     const before = await readInventory(db);
     const missing = before.items.filter(item => !item.stock_photo_url).map(item => item.id);
-    assert.equal(missing.length, 13);
+    assert.equal(missing.length, 2);
     assert.equal(before.items.filter(item => missing.includes(item.id) && item.raw_photo_url).length, 2);
     await run(checkPhotoBatch);
     const { items } = await readInventory(db);
     assert.equal(items.filter(row => row.stock_photo_url).length, 93);
     const generated = items.filter(row => missing.includes(row.id));
-    assert.equal(generated.length, 13);
-    assert.equal(calls, 13);
+    assert.equal(generated.length, 2);
+    assert.equal(calls, 2);
     const urls = new Map(seeds.map(item => [item.id, item.stock_photo_url]));
     const bundled = items.filter(item => urls.has(item.id));
-    assert.equal(bundled.length, 79);
+    assert.equal(bundled.length, 90);
     assert(bundled.every(item => item.photo_status === 'READY' && urls.get(item.id) === item.stock_photo_url));
     await run(checkThumbnails, [...bundled, ...generated].map(({ id, photo_status, raw_photo_url, stock_photo_url }) =>
       ({ id, photo_status, raw_photo_url, stock_photo_url })));
@@ -97,14 +97,14 @@ async function checkPhotoBatch() {
   const get = selector => document.querySelector(selector);
   get('.sr-split [data-options]').click();
   const action = get('[data-backfill]');
-  if (!action.textContent.includes('(13)')) throw Error('Wrong missing photo count');
+  if (!action.textContent.includes('(2)')) throw Error('Wrong missing photo count');
   action.click();
   get('dialog[open].cfo-glass-dialog .primary').click();
   let progressed = false;
   for (let i = 0; i < 400; i++) {
     const status = get('.sr-note').textContent;
-    if (status.startsWith('Generating studio photo') && !action.textContent.includes('(13)')) progressed = true;
-    if (status.includes('13 of 13') && action.textContent.includes('(0)')) break;
+    if (status.startsWith('Generating studio photo') && !action.textContent.includes('(2)')) progressed = true;
+    if (status.includes('2 of 2') && action.textContent.includes('(0)')) break;
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   if (!progressed || !action.disabled || !action.textContent.includes('(0)')) throw Error('Backfill progress or completion failed');

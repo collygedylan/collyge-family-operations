@@ -10,6 +10,9 @@ async function prepareLegacyStock() {
   const tables = structuredClone(blueprint());
   const items = inventorySnapshot().items.slice(0, 63);
   items[0].id = crypto.randomUUID();
+  items[1].stock_photo_url = null;
+  items[1].photo_status = 'NONE';
+  items[2].stock_photo_url += '0';
   items[1].qty_on_hand = 78;
   items[1].storage_location = 'Legacy rack';
   const prefix = 'stockroom_inventory_items_';
@@ -31,9 +34,12 @@ async function verifySyncedCards() {
   const saved = JSON.parse(rows.find(row => row.key === prefix + catalog[1].id).value);
   if (saved.qty_on_hand !== 78 || saved.storage_location !== 'Legacy rack') throw Error('Lost legacy edits');
   if (reads[0] !== 63 || reads.at(-1) !== 90 || rows.length !== 90) throw Error('Unexpected sync reads ' + reads);
-  if (writes.length !== 1 || writes[0].length !== 27 || !added.every(item => writes[0].includes(prefix + item.id))) {
-    throw Error('Expected one missing-only batch of 27');
+  const repaired = [...added, catalog[1], catalog[2]];
+  if (writes.length !== 1 || writes[0].length !== repaired.length || !repaired.every(item => writes[0].includes(prefix + item.id))) {
+    throw Error('Expected 27 new SKUs and two photo repairs');
   }
+  const photos = new Map(rows.map(row => [row.key, JSON.parse(row.value).stock_photo_url]));
+  if (!repaired.every(item => photos.get(prefix + item.id) === item.stock_photo_url)) throw Error('Wrong Sheets photo');
   for (let i = 0; i < 100; i++) {
     const cards = document.querySelectorAll('.sr-grid .sr-product');
     const ids = new Set([...cards].map(node => node.dataset.id));
@@ -47,6 +53,29 @@ async function verifySyncedCards() {
   throw Error('Missing upgraded Dashboard count, Stock Room total or Batch 2 cards');
 }
 
+async function verifyLocationPhotos(location, count) {
+  const field = document.querySelector('.sr-filters [name=location]');
+  field.value = location;
+  field.dispatchEvent(new Event('change', { bubbles: true }));
+  const grid = document.querySelector('.sr-grid');
+  for (let i = 0; i < 90 && grid.querySelector('template'); i++) {
+    await new Promise(resolve => requestAnimationFrame(resolve));
+  }
+  const cards = [...grid.querySelectorAll('.sr-product')];
+  const photos = cards.map(card => card.querySelector('.sr-photo img'));
+  if (cards.length !== count || grid.querySelector('.sr-photo svg') || photos.some(img => !img)) {
+    throw Error('Missing product photo in ' + (location || 'Stock Room') + ' ' + cards.length);
+  }
+  if (location && cards.some(card => card.querySelector('.sr-location').textContent.trim() !== location)) {
+    throw Error('Location filter failed');
+  }
+  for (const img of photos) img.loading = 'eager';
+  await Promise.all(photos.map(img => img.decode()));
+  const sources = new Set(photos.map(img => img.currentSrc));
+  if (sources.size !== count || photos.some(img => !img.complete || img.naturalWidth <= 64 ||
+      !img.currentSrc.endsWith('.webp?v=08'))) throw Error('Invalid loaded WebP in ' + location);
+}
+
 export async function verifyStockUpgrade(device, send, run, openRoute) {
   const url = await run(prepareLegacyStock);
   await send('Page.navigate', { url });
@@ -56,8 +85,10 @@ export async function verifyStockUpgrade(device, send, run, openRoute) {
     if (!ready) continue;
     await run(openRoute, 'stockroom');
     assert(await run(verifySyncedCards));
+    await run(verifyLocationPhotos, '', 90);
+    await run(verifyLocationPhotos, 'Wood Shop', 80);
     await run(openRoute, 'home');
-    console.log(device + ' | persisted 63 -> 90 cards, Dashboard and Sheets sync verified');
+    console.log(device + ' | persisted 63 -> 90 cards, photos, Wood Shop, Dashboard and Sheets sync verified');
     return;
   }
   throw Error('Legacy Stock Room did not sync on boot');
@@ -84,15 +115,15 @@ export async function studioChecks(device) {
   for (let n = 0; n < 60 && root.querySelector('.sr-grid template'); n++) await new Promise(resolve => requestAnimationFrame(resolve));
   const images = photos();
   if (root.querySelectorAll('.sr-grid .sr-product').length !== 90 ||
-      root.querySelectorAll('.sr-photo:not(:has(img)) svg').length !== 11) throw Error('Missing category fallbacks');
-  if (images.length !== 79 || new Set(images.map(img => img.src)).size !== 79 || get('.sr-photo:has(img) svg')) {
-    throw Error('Expected 79 distinct studio photos');
+      get('.sr-photo svg')) throw Error('Unexpected product fallback');
+  if (images.length !== 90 || new Set(images.map(img => img.src)).size !== 90) {
+    throw Error('Expected 90 distinct studio photos');
   }
   for (const [i, img] of images.entries()) {
     const style = getComputedStyle(img);
     if (style.objectFit !== 'contain' || style.padding !== '5px') throw Error('Bad studio pad');
     if (img.loading !== (i < 8 ? 'eager' : 'lazy') || img.decoding !== 'async') throw Error('Bad photo priority');
-    if (!img.src.endsWith('.webp')) throw Error('Expected WebP');
+    if (!img.src.endsWith('.webp?v=08')) throw Error('Expected WebP');
     img.scrollIntoView({ block: 'center' });
     await new Promise(resolve => requestAnimationFrame(resolve));
     await img.decode();
@@ -106,7 +137,7 @@ export async function studioChecks(device) {
   get('[data-options]').click();
   const button = get('[data-backfill]');
   if (!button.offsetWidth || !button.textContent.includes('Generate Missing Photos (')) throw Error('Missing photo action');
-  if (button.disabled || !button.textContent.includes('(11)')) throw Error('Unexpected missing photos');
+  if (!button.disabled || !button.textContent.includes('(0)')) throw Error('Unexpected missing photos');
   get('[data-options]').click();
 }
 
@@ -162,7 +193,7 @@ export function catalogChecks(device) {
   verify(getComputedStyle(get('.sr-photo')).backgroundColor === 'rgb(36, 30, 32)', 'fallback pad');
   click('[data-options]');
   const action = get('[data-backfill]');
-  verify(!action.disabled && action.textContent.includes('(12)'), 'one more manual photo missing');
+  verify(!action.disabled && action.textContent.includes('(1)'), 'one more manual photo missing');
   action.click();
   const message = 'Add OPENAI_API_KEY or GEMINI_API_KEY to .env and start the local server to auto-generate studio stock photos, or tap any item card to upload a photo.';
   verify(get('.sr-note').textContent === message, 'missing setup guidance');

@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'cfo-v12.28.26.07';
+const CACHE_VERSION = 'cfo-v12.28.26.08';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
@@ -107,10 +107,15 @@ async function activate() {
 function shellKey(request) {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
+  const revision = url.searchParams.get('v');
   url.search = '';
   url.hash = '';
   if (!url.href.startsWith(scope)) return;
   const path = url.href.slice(scope.length);
+  if (revision && /^assets\/inventory-stock\/[\w-]+\.webp$/.test(path)) {
+    url.searchParams.set('v', revision);
+    return url.href;
+  }
   if (!path || path === 'index.html') return scope + 'index.html';
   if (path === 'manifest.webmanifest' || path === 'version.json') return url.href;
   if (/^(assets|src)\/[\w./-]+\.(css|js|html|webp|jpe?g|png|svg)$/i.test(path)) return stockAsset(url);

@@ -14,7 +14,7 @@ const sharp = require(require.resolve('sharp', { paths }));
 const { chromium } = require(require.resolve('playwright-core', { paths }));
 const root = new URL('../', import.meta.url);
 const folder = new URL('assets/inventory-stock/', root);
-const items = inventorySnapshot().items.filter(row => row.stock_photo_url);
+const items = inventorySnapshot().items;
 
 // Original retail photos keyed to permanent audit numbers. No runtime retailer requests.
 const sources = {
@@ -78,24 +78,35 @@ const sources = {
   215: 'https://assets.dewalt.ca/NAG/PRODUCT/IMAGES/HIRES/WHITEBG/DWHT83140_1_1280.webp',
   216: 'https://mobileimages.lowes.com/productimages/aee1c54a-aa68-4432-94db-9df711d8cef6/01622298.jpg',
   217: 'https://www.crescenttool.com/sites/crescenttool/files/pim_images/799587.jpg',
-  218: 'https://mobileimages.lowes.com/productimages/383bbd01-f40b-40ab-9877-7c7f7edecc17/69989761.jpeg',
+  218: 'https://mobileimages.lowes.com/productimages/c009bfbf-b894-43f4-9283-bfa12dce5d89/66383171.jpeg?size=pdhism',
   219: 'https://storage.googleapis.com/ezimage-cache/noscale/aHR0cHM6Ly9zdG9yYWdlLmdvb2dsZWFwaXMuY29tL2NvbnRlbnQuZXphZHR2LmNvbS8yMDI0LzAzLzMxLzIwMjQwMzMxXzY2MGEyYzMzZGU3ODguanBn.webp',
   220: 'https://mobileimages.lowes.com/productimages/d83fa72a-b84d-4939-aec9-8c5b6851a745/98138131.jpeg',
+  301: 'https://sprinklersupplystore.com/cdn/shop/products/PhotoRoom_20220310_135224_1512x1512.png?v=1646938405',
+  302: 'https://cdn11.bigcommerce.com/s-tjrce8etun/images/stencil/original/products/1137/2692/PR1S12__77850.1778438584.jpg?c=1',
   303: 'https://mobileimages.lowes.com/productimages/5a26e761-0255-48c3-8aca-6429b5fae046/66459421.jpeg',
   304: 'https://mobileimages.lowes.com/productimages/92ebc3a4-62e0-4ffe-b9a6-1e1386b49147/66301945.jpeg',
   305: 'https://mobileimages.lowes.com/productimages/cdb59a20-047a-4d13-a3e9-8e07f1b246a5/00530096.jpg',
+  306: 'https://store.rainbird.com/media/catalog/product/1/8/1802vans-main-1200.jpg',
   307: 'https://bkproducts.com/media/catalog/product/1/0/103-024_p_01.jpg',
-  309: 'https://store.rainbird.com/media/catalog/product/y/6/y6x8ldmta1qckmr1hjz9.jpg',
+  308: 'https://cdn.rona.ca/images/00685626_L.jpg',
+  309: 'https://www.bigfrogsupply.com/cdn/shop/products/irrigation-1-2-m-npt-x-1-2-barb-adapter-1_1024x1024.jpg?v=1748367532',
+  310: 'https://homehardware.sirv.com/products/3262/3262962/%21ipex-schedule-40-34-slip-x-slip-pvc-tee-home-hardware-a.jpg',
   311: 'https://www.hardwareworld.com/files/pi/lX/G/10KH.jpg',
   312: 'https://mobileimages.lowes.com/productimages/b791a66e-1729-4301-b33d-70154f2e8cf2/73733343.jpeg',
-  313: 'https://mobileimages.lowes.com/productimages/c9c97597-e234-4551-8d3e-3fffd0b721fb/40975182.jpg',
-  314: 'https://mobileimages.lowes.com/productimages/5b1b96e8-3bfe-4b0f-b3e9-d6153b418968/41004148.jpg',
+  313: 'https://storage.googleapis.com/products.ezadtv.com/ecom-image-v2/0005f0e5c52fd93966c02d69.jpeg',
+  314: 'https://mobileimages.lowes.com/productimages/0947b7e4-dc35-4589-ad9d-c1327bd3467f/65808852.jpg',
   315: 'https://mobileimages.lowes.com/productimages/f0fcd6cc-3110-4af5-8814-5a91da2c60df/11983744.jpg',
+  316: 'https://www.idealtruevalue.com/Shared/images/product/DIB/424749.jpg',
+  317: 'https://www.idealtruevalue.com/Shared/images/product/DIB/424801.jpg',
+  318: 'https://www.idealtruevalue.com/Shared/images/product/DIB/424687.jpg',
+  319: 'https://cdn11.bigcommerce.com/s-8brse8hrm/images/stencil/1280x1280/products/2181/105586/90871004__68655.1673453698.jpg?c=1',
   320: 'https://mobileimages.lowes.com/productimages/906cbd23-490a-4293-afc5-14b6a925e48c/100362768.jpeg',
+  321: 'https://mobileimages.lowes.com/productimages/3da3ac6a-0b1b-4b01-832d-29e09391af00/78239823.jpeg',
   322: 'https://mobileimages.lowes.com/productimages/46879cd0-56e3-43a8-8469-b601fef5d397/66880723.jpeg',
-  323: 'https://mobileimages.lowes.com/productimages/ba8b80b3-90f7-4500-87f7-8ec2434dea3f/07945847.jpg',
+  323: 'https://i.ebayimg.com/images/g/iYEAAOSwoEFnXWHJ/s-l1600.jpg',
+  324: 'https://cdn.workpromax.com/cdn/10837/2026/03/31/main-WORKPRO-Plant-Tying-Machine-Lightweight-Tape-Gun-for-Tying-Vines-and-Support-Plants-Includes-Gloves-20-Rolls-of-Tape-10000-Staples-Ideal-for-Tomatoes--6681623-178.jpg',
   325: 'https://mobileimages.lowes.com/productimages/98134a95-dd5b-4e0f-a0a1-17bba7f552df/79206796.jpeg',
-  326: 'https://i5.walmartimages.com/seo/Hyper-Tough-Cord-Reel-50ft-4-Power-Outlets-Heavy-Duty-14-AWG-SJTW-Cable-Black-and-Red-Color-Material-PP-PVC-Copper_5afbbdec-ddec-41d0-ad54-7b67bb4caf08.625895946236d0db317e5057d3569f35.png',
+  326: 'https://i5.walmartimages.com/asr/ef6986f2-7f4b-441d-a837-1a96c69c616c.35ded43d93a98dcdc1c932168d0bab27.jpeg?odnBg=FFFFFF&odnHeight=768&odnWidth=768',
   327: 'https://mobileimages.lowes.com/productimages/d819f603-a5c9-46c1-9171-5df85d3208a1/14636401.jpg'
 };
 
@@ -109,8 +120,7 @@ const crops = {
   127: [0, 0.43, 0.338, 0.5],
   202: [0, 0.21, 1, 0.79],
   204: [0.02, 0.05, 0.96, 0.91],
-  208: [0.02, 0.21, 0.96, 0.78],
-  320: [0.4455, 0, 0.5545, 0.522]
+  208: [0.02, 0.21, 0.96, 0.78]
 };
 
 const accessories = {
@@ -119,11 +129,25 @@ const accessories = {
   124: 'https://mobileimages.lowes.com/productimages/ff7444f6-cf63-43ae-898a-8c65f97f8838/85206446.jpeg'
 };
 
-async function original(api, url) {
-  const reply = await api.get(url, { timeout: 7800 });
+async function browserImage(context, url, deadline) {
+  const page = await context.newPage();
   try {
-    assert.equal(reply.status(), 200, url);
-    const bytes = await reply.body();
+    const response = await page.goto(url, { waitUntil: 'commit', timeout: Math.max(1, deadline - performance.now()) });
+    assert.equal(response.status(), 200, url);
+    return await response.body();
+  } finally {
+    await page.close();
+  }
+}
+
+async function original(context, url, deadline) {
+  const remaining = deadline - performance.now();
+  assert(remaining > 0, 'Image lookup timed out');
+  const reply = await context.request.get(url, { timeout: remaining });
+  try {
+    assert([200, 403].includes(reply.status()), url);
+    const bytes = reply.status() === 403 ? await browserImage(context, url, deadline) : await reply.body();
+    assert(performance.now() <= deadline, 'Image download timed out');
     const { width, height, format } = await sharp(bytes).metadata();
     assert(['jpeg', 'png', 'webp', 'avif'].includes(format), url);
     assert(Math.min(width, height) >= 320, url);
@@ -154,22 +178,23 @@ async function shopPhoto(bytes, crop) {
   const pixels = await sharp(flat).trim({ threshold: 13, background: '#fff' })
     .resize(448, 448, { fit: 'contain', background: '#fff' })
     .extend({ top: 16, bottom: 16, right: 16, left: 16, background: '#fff' }).png().toBuffer();
-  for (const quality of [96, 92, 87, 79, 70]) {
+  for (const quality of [88, 83, 79, 74, 70]) {
     const image = await sharp(pixels).webp({ quality, effort: 5 }).toBuffer();
-    if (image.length < 45000 || quality === 70) return image;
+    if (image.length < 29500 || quality === 70) return image;
   }
 }
 
 async function studio(api, key) {
-  const source = await original(api, sources[key]);
-  if (key >= 301) return shopPhoto(source, crops[key]);
+  const deadline = performance.now() + 7900;
+  const source = await original(api, sources[key], deadline);
+  if (key >= 301 || key === 218) return shopPhoto(source, crops[key]);
   const tool = await subject(source, crops[key], accessories[key] ? 350 : 452);
   const { width, height } = await sharp(tool).metadata();
   const layers = [{ input: tool, left: Math.floor((480 - width) / 2), top: Math.floor((480 - height) / 2) }];
   if (accessories[key]) {
     const hose = key === 210;
     const crop = hose ? [0, 0.66, 0.45, 0.17] : null;
-    const extra = await subject(await original(api, accessories[key]), crop, hose ? 220 : 155);
+    const extra = await subject(await original(api, accessories[key], deadline), crop, hose ? 220 : 155);
     layers[0].top = 22;
     layers.push({ input: extra, left: hose ? 130 : 286, top: hose ? 375 : 355 });
   }
@@ -188,6 +213,7 @@ async function studio(api, key) {
 }
 
 export async function verifyRaster(image, name) {
+  assert(image.length > 1024, 'Empty or tiny photo ' + name);
   assert(image.length <= 70000, 'Oversize ' + name);
   const { width, height, format } = await sharp(image).metadata();
   assert.equal(format, 'webp');
@@ -214,11 +240,12 @@ export async function verifyRaster(image, name) {
     if (step > 2 && step < 50) detail++;
   }
   const { entropy } = await sharp(image).stats();
-  // White PVC on a neutral studio background has few distinct colors. Require
+  // PVC and gray polypropylene have few distinct colors. Require
   // tonal range and texture as well as the exact reviewed image digest in the catalog test.
   const textured = shades.size > 1400 && detail > foreground * 0.15;
   const pvc = /PVC/i.test(name) && entropy > 3 && shades.size >= 100 && detail > 3000;
-  assert(entropy > 0.25 && foreground > 4500 && (textured || pvc),
+  const poly = /UPP[ECT]-20/.test(name) && entropy > 3 && shades.size > 300 && detail > 25000;
+  assert(entropy > 0.25 && foreground > 4500 && (textured || pvc || poly),
     'Low photographic detail ' + name + ' ' + [entropy, foreground, shades.size, detail]);
   return { bytes: image.length, digest: createHash('sha256').update(image).digest('hex') };
 }
@@ -227,7 +254,10 @@ async function prepare(api, item) {
   const key = Number(item.id.slice(-4));
   const file = new URL(item.stock_photo_url, root);
   const reuse = process.argv.includes('--check') || (process.argv.includes('--missing') && existsSync(file));
-  const image = reuse ? await readFile(file) : await studio(api, key);
+  let image = reuse ? await readFile(file) : await studio(api, key);
+  if (!reuse && [1, 3, 113, 307, 315, 327].includes(key)) {
+    image = await sharp(image).webp({ quality: 85, effort: 6, smartSubsample: true }).toBuffer();
+  }
   const stats = await verifyRaster(image, item.name);
   return { ...stats, file, image, title: item.name };
 }
@@ -270,11 +300,11 @@ async function run(browser) {
     groups.get(group).push(item);
   }
   for (const group of groups.values()) {
-    rows.push(...await Promise.all(group.map(item => prepare(context.request, item))));
+    rows.push(...await Promise.all(group.map(item => prepare(context, item))));
   }
   const total = rows.reduce((n, row) => n + row.bytes, 0);
-  assert.equal(new Set(rows.map(row => row.digest)).size, 79);
-  assert.equal(new Set(rows.map(row => row.file.href)).size, 79);
+  assert.equal(new Set(rows.map(row => row.digest)).size, 90);
+  assert.equal(new Set(rows.map(row => row.file.href)).size, 90);
   assert(total < 1800000);
   await inspect(await context.newPage(), rows);
   if (!process.argv.includes('--check')) {
@@ -282,7 +312,7 @@ async function run(browser) {
       if (!process.argv.includes('--missing') || !existsSync(row.file)) await writeFile(row.file, row.image);
     }
   }
-  assert.equal((await readdir(folder)).filter(file => file.endsWith('.webp')).length, 79);
+  assert.equal((await readdir(folder)).filter(file => file.endsWith('.webp')).length, 90);
   console.log(rows.length, 'unique decoded WebPs, bytes total', total, 'max', Math.max(...rows.map(row => row.bytes)));
 }
 

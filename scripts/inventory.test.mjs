@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
@@ -56,8 +57,8 @@ test('per-unit specs preserve lighted lengths, sets, bulbs and ornament counts',
   assert.deepEqual(ornaments.map(row => row.qty_on_hand * row.specs_json.pieces_per_box).sort((a, b) => a - b), [4, 16, 16, 48]);
   assert.equal(items.filter(row => row.storage_location === 'Wood Shop Storage').length, 5);
   assert.equal(items.filter(row => row.upc).length, 9);
-  assert.equal(items.filter(row => row.photo_status === 'READY' && row.stock_photo_url.endsWith('.webp')).length, 79);
-  assert.equal(items.filter(row => row.photo_status === 'NONE' && row.stock_photo_url === null).length, 11);
+  assert.equal(items.filter(row => row.photo_status === 'READY' && row.stock_photo_url.endsWith('.webp?v=08')).length, 90);
+  assert.equal(items.filter(row => row.photo_status === 'NONE' && row.stock_photo_url === null).length, 0);
   assert.equal(items.find(row => row.upc === '077985015657').model_number, '1802VAN');
 });
 
@@ -83,7 +84,7 @@ test('a rerun preserves edits, custom categories, and pre-existing category UUID
   assert.equal(rows.length, 90);
   const restored = rows.find(row => row.model_number === '436-015');
   assert.equal(restored.photo_status, 'READY');
-  assert(restored.stock_photo_url.endsWith('436-015.webp'));
+  assert(restored.stock_photo_url.endsWith('436-015.webp?v=08'));
   assert.equal(rows.find(row => row.model_number === '438-101').stock_photo_url, '/custom.webp');
 });
 
@@ -194,4 +195,23 @@ test('rollback and temporary coverage do not publish, bulk updates cover multipl
   await db.exec("UPDATE inventory_items SET qty_on_hand = 2 WHERE item_number IN ('8639016', '6037888')");
   assert.deepEqual(events.slice(start).map(row => row.project_id).sort(), ids.sort());
   assert.equal((await activeProjectBanners(db)).filter(row => ids.includes(row.project_id)).length, 2);
+});
+
+test('every catalog ID resolves to a different reviewed WebP with a complete RIFF payload', async () => {
+  const { inventorySnapshot } = await import('../src/core/inventory-store.js');
+  const { items } = inventorySnapshot();
+  assert.equal(items.length, 90);
+  const digests = new Set();
+  for (const item of items) {
+    assert.equal(item.photo_status, 'READY');
+    assert.match(item.stock_photo_url, /^\.\/assets\/inventory-stock\/[a-z0-9-]+\.webp\?v=08$/);
+    const bytes = await readFile(new URL('../' + item.stock_photo_url, import.meta.url));
+    assert(bytes.length > 1024, item.name);
+    assert.equal(bytes.toString('ascii', 0, 4), 'RIFF');
+    assert.equal(bytes.readUInt32LE(4) + 8, bytes.length);
+    assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
+    assert.match(bytes.toString('ascii', 12, 16), /^VP8[ XL]$/);
+    digests.add(createHash('sha256').update(bytes).digest('hex'));
+  }
+  assert.equal(digests.size, 90);
 });

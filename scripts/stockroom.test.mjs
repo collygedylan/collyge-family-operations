@@ -203,3 +203,27 @@ test('cached 63 Settings items boot as 90 and sync only the absent 27 once with 
   assert.equal(count(remote), 90);
   assert.equal(count(JSON.parse(localStorage.getItem(key)).tables), 90);
 });
+
+test('reconcile blank and obsolete stock photos without overwriting edits or private photos', () => {
+  const { items } = inventorySnapshot();
+  const stored = structuredClone(items);
+  const stale = [null, '', 'data:image/svg+xml,tool', './assets/inventory-stock/wrong.webp', items[4].stock_photo_url + '0'];
+  for (const [i, url] of stale.entries()) {
+    Object.assign(stored[i], { qty_on_hand: 44, storage_location: 'Office', stock_photo_url: url, photo_status: 'NONE' });
+  }
+  stored[5].stock_photo_url = 'local-photo:' + stored[5].id;
+  stored[6].photo_status = 'USE_RAW';
+  stored[6].raw_photo_url = 'local-photo:' + stored[6].id;
+  const remote = { inventory_items: stored };
+  const rows = inventorySeedRows(remote, {});
+  assert.equal(rows.length, stale.length);
+  const saved = { ...remote, App_Settings: rows };
+  assert.deepEqual(inventorySeedRows(saved, {}), []);
+  const upgraded = sheetsInventory(saved);
+  for (const [i, row] of upgraded.items.slice(0, stale.length).entries()) {
+    assert.equal(row.stock_photo_url, items[i].stock_photo_url);
+    assert.equal(row.qty_on_hand, 44);
+    assert.equal(row.storage_location, 'Office');
+  }
+  assert.equal(upgraded.items[5].stock_photo_url, stored[5].stock_photo_url);
+});

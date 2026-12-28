@@ -65,7 +65,7 @@ function newAisle(data, input) {
 function safePhoto(value) {
   const url = value?.trim();
   if (!url) return null;
-  if (/^\.\/assets\/inventory-stock\/[a-z0-9-]+\.webp$/.test(url) || /^data:image\/(jpeg|png|webp);base64,/i.test(url)) return url;
+  if (/^\.\/assets\/inventory-stock\/[a-z0-9-]+\.webp(?:\?v=\d+)?$/.test(url) || /^data:image\/(jpeg|png|webp);base64,/i.test(url)) return url;
   if (/^https:\/\//i.test(url) || /^\/(?![\\/])/.test(url) || /^local-photo:[a-f0-9-]{36}$/.test(url)) return url;
   throw Error('Use an HTTPS or site-relative photo URL.');
 }
