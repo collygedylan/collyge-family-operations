@@ -19,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
@@ -28,7 +29,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
       - name: Check release version and install Android SDK
         run: |
           version=$(node -p "require('./version.json').version")
@@ -37,12 +37,17 @@ jobs:
             test "$GITHUB_REF_NAME" = "v$version"
           else
             test "$GITHUB_REF" = refs/heads/main
+            if git show-ref --quiet --verify "refs/tags/v$version"; then
+              git checkout --detach "refs/tags/v$version"
+              test "$(node -p "require('./version.json').version")" = "$version"
+            fi
           fi
+          echo "RELEASE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           echo "TAG=v$version" >> "$GITHUB_ENV"
           echo "APK=CollygeFamilyOps-$version.apk" >> "$GITHUB_ENV"
           sdk=$(awk '/compileSdkVersion =/ {print $3}' android/variables.gradle)
           [[ "$sdk" =~ ^[0-9]+$ ]]
-          sdkmanager "platforms;android-$sdk" "build-tools;$sdk.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-$sdk" "build-tools;$sdk.0.0"
           echo "TOOLS=$ANDROID_HOME/build-tools/$sdk.0.0" >> "$GITHUB_ENV"
       - name: Build native web assets and sync plugins
         run: npm ci && npm run build && npx cap sync android
@@ -74,9 +79,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$RELEASE_SHA"
             gh release upload "$TAG" "$APK" --clobber
             gh release edit "$TAG" --latest
           else
-            gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --latest --title "Collyge Family Ops $TAG" --generate-notes
+            gh release create "$TAG" "$APK" --target "$RELEASE_SHA" --latest --title "Collyge Family Ops $TAG" --generate-notes
           fi
