@@ -1,4 +1,5 @@
 import { stockCatalog } from '../core/stockroom-overview.js';
+import { reorderItem } from '../services/hub-portals.js';
 import { openStockroomAdapter, stockroomTab } from '../ui/stockroom-catalog.js';
 import { directory, layout, navigation, photoFallback, railButtons, renderItems } from '../ui/stockroom-catalog.js';
 import { openForm, itemModal } from '../ui/stockroom-forms.js';
@@ -183,6 +184,10 @@ async function click(view, target) {
   closeMenu(root);
   note(view, '');
   if ('backfill' in key) return generateMissing(view);
+  if (key.reorder) {
+    const id = button.closest('.sr-product').dataset.id;
+    return reorderItem(key.reorder, view.data.items.find(item => item.id === id));
+  }
   if ('close' in key) return root.querySelector('dialog').close();
   if (key.start) return adapter.dispatch('startProject', { id: key.start });
   if (key.complete) return adapter.dispatch('completeProject', { id: key.complete });

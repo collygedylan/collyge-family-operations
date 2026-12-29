@@ -1,6 +1,7 @@
 import { resolveRoute } from '../core/module-registry.js';
 
 const browsing = [
+  '.hub-finance button', '.hub-finance input',
   'input[type=search]', 'input[placeholder*="search" i]', 'input[placeholder*="filter" i]',
   'nav button', '.mg-tabs button', '.cfo-tab-bar button', '[role=tab]', '[aria-controls]',
   '[data-page]', '[data-tab]', '[data-filter]', '[data-dept]', '[data-aisle]', '[data-scroll]',
@@ -28,6 +29,7 @@ export function watchAccess(root, username, signal) {
   signal.addEventListener('abort', () => observer.disconnect(), { once: true });
   const block = event => {
     if (!root.hasAttribute('data-readonly')) return;
+    if (event.type === 'submit' && event.target.matches('.hub-finance form[data-pin],.hub-finance form[data-source]')) return;
     const control = event.target.closest('button,input,textarea,select');
     if (event.type !== 'submit' && (!control || control.matches(browsing))) return;
     event.preventDefault();

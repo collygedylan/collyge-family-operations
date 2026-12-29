@@ -12,7 +12,8 @@ const SCHEMA = { Family_Users: 'username display_name role', Zones: 'id name des
   Irrigation_Zones: 'id zone_id name schedule notes photo_url', Schedule_Tasks: 'id title zone_id assigned_to due_on status notes photo_url',
   Containers_Supplies: 'id name quantity unit location photo_url', Woodshop_SKUs: 'id name description price published cost notes photo_url',
   Labor_Logs: 'id username task_id date hours notes photo_url', Finance_Ledger: 'id date category amount description photo_url', App_Settings: 'key value',
-  Store_Orders: 'id sku_id customer quantity total status notes photo_url' };
+  Store_Orders: 'id sku_id customer quantity total status notes photo_url',
+  pinned_docs: 'id title url hidden' };
 const SEEDS = { Family_Users: MEMBERS.map(user => [user, user.split('_')[0].replace(/^./, c => c.toUpperCase()) + ' Collyge', 'family']),
   App_Settings: [['app_name', 'Collyge Family Operations'], ['time_zone', 'America/Chicago']] };
 function require_(valid, code) {
@@ -214,6 +215,10 @@ function command_(body) {
   if (action === 'sync_drive_seed_photo') return seedPhoto_(username, body);
   if (action === 'upload_photo') return upload_(body);
   const db = database_();
+  if (tab === 'pinned_docs' || action === 'bootstrap') {
+    const pins = db.getSheetByName('pinned_docs');
+    if (!pins || !pins.getLastRow()) prepareSheet_(db, 'pinned_docs');
+  }
   if (action === 'bootstrap') return farmSnapshot_(db, username, permissions);
   if (action === 'seed_if_empty' && !tab) return { written: Object.keys(SEEDS).reduce((n, key) => n + seed_(db.getSheetByName(key), key), 0) };
   require_(['upsert_row', 'batch_upsert', 'seed_if_empty'].includes(action), 'invalid_action');

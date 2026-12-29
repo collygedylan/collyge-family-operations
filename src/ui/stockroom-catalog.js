@@ -1,4 +1,5 @@
 import { locationPills } from './stockroom-locations.js';
+import { portals, stores } from '../services/hub-portals.js';
 import { studioPhoto } from '../core/inventory-seed.js';
 import { progressiveMarkup } from './mobile-nav.js';
 import { stockTabs as tabs } from '../core/stockroom-overview.js';
@@ -203,6 +204,9 @@ function subtitle(item) {
   return h(parts.join(' • '));
 }
 
+const reorderButtons = stores.map(store =>
+  `<button type="button" data-reorder="${store}" data-view>${h(portals[store].title)}</button>`).join('');
+
 function card({ item, primary, category, target, location }, index) {
   const local = location ? `<strong>${format(target.count)} in ${h(location)} · ${format(item.qty_on_hand)} total</strong>` : '';
   const split = Object.keys(item.location_balances).length > 1;
@@ -226,6 +230,7 @@ function card({ item, primary, category, target, location }, index) {
         </button>
         <button aria-label="Increase ${h(item.name)} in ${h(target.name)}" data-delta="1">+</button>
       </div></div>
+    <div class="sr-reorder" role="group" aria-label="Reorder ${h(item.name)}">${reorderButtons}</div>
   </article>`;
 }
 

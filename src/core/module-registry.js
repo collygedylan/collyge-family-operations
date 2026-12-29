@@ -15,6 +15,10 @@ const banking = Object.freeze({
   id: 'household-banking', title: 'Household Banking & Bills', icon: 'shield',
   load: () => import('../views/household-banking-view.js')
 });
+const privateFinance = Object.freeze({
+  id: 'private-finance', title: 'Finance', icon: 'banknote',
+  load: () => import('../views/private-finance-view.js')
+});
 
 export const workspaces = Object.freeze([
   { id: 'drive-mode', title: 'Drive Mode & AV', icon: 'sprout', refreshOnOpen: true,
@@ -59,7 +63,9 @@ export const workspaces = Object.freeze([
   { id: 'wall', title: 'The Collyge Wall', icon: 'people',
     load: () => import('../views/wall-view.js') },
   { id: 'flash', title: 'Collyge Flash', icon: 'sprout',
-    load: () => import('../views/flash-view.js') }
+    load: () => import('../views/flash-view.js') },
+  { id: 'hub', title: 'Hub', icon: 'house', refreshOnOpen: true,
+    load: () => import('../views/hub-view.js') }
 ]);
 
 const manager = Object.freeze({
@@ -69,6 +75,7 @@ const manager = Object.freeze({
 
 function allowed(id, username) {
   if (moduleAccess(username, id) === 'HIDDEN') return false;
+  if (id === privateFinance.id) return isManager(username) && isHouseholdFinanceAuthorized(username);
   if (id === personal.id) return isHouseholdFinanceAuthorized(username);
   if (id === tracker.id) return canAccessBostonTracker(username);
   if (id === 'household-banking') return isHouseholdFinanceAuthorized(username);
@@ -82,6 +89,7 @@ export function visibleWorkspaces(username) {
   if (allowed(manager.id, username)) visible.push(manager);
   if (allowed(personal.id, username)) visible.push(personal);
   if (allowed(banking.id, username)) visible.push(banking);
+  if (allowed(privateFinance.id, username)) visible.push(privateFinance);
   if (allowed(tracker.id, username)) visible.push(tracker);
   return visible;
 }
@@ -166,6 +174,7 @@ function routeFor(hash) {
   if (id === tracker.id) return tracker;
   if (id === personal.id) return personal;
   if (id === banking.id) return banking;
+  if (id === privateFinance.id) return privateFinance;
   return workspaces.find(item => item.id === id) ?? null;
 }
 
@@ -180,7 +189,7 @@ export async function loadView(route) {
   try {
     const module = await route.load();
     if (typeof module.mountView !== 'function') throw new Error('Missing mountView');
-    if (route.public || route.id === banking.id || route.id === tracker.id || route.id === personal.id) return module.mountView;
+    if (route.public || [banking.id, tracker.id, personal.id, privateFinance.id].includes(route.id)) return module.mountView;
     const render = typeof document === 'undefined' ? module.mountView : (el, ctx) => {
       connectBrain(ctx.state);
       return module.mountView(el, ctx);

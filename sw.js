@@ -1,7 +1,11 @@
-const CACHE_VERSION = 'cfo-v12.28.26.12';
+const CACHE_VERSION = 'cfo-v12.28.26.13';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
+  './src/ui/hub.css', './src/ui/hub-docs.js', './src/ui/finance-dashboard.js',
+  './src/services/hub-portals.js', './src/services/hub-docs.js', './src/services/finance-source.js',
+  './src/core/finance-pin.js', './src/core/finance-report.js', './src/core/finance-session.js',
+  './src/views/hub-view.js', './src/views/private-finance-view.js',
   './src/ui/family.css', './src/ui/family-feed.js', './src/services/family-sync.js',
   './src/core/family-board.js', './src/services/family-photo.js',
   './src/views/kitchen-view.js', './src/views/wall-view.js', './src/views/flash-view.js',

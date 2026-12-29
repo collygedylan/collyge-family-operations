@@ -45,6 +45,11 @@ function installMock() {
     if (body.action === 'auth_passkey_login_verify') return send(identity(body.username, false));
     if (body.action === 'auth_passkey_register_verify') return send({ written: 1 });
     if (!body.session_token && !body.action.startsWith('public_')) throw Error('Missing session');
+    if (body.tab === 'pinned_docs') {
+      const login = JSON.parse(localStorage.getItem('cfo.session.v2'));
+      if (login.session_token !== body.session_token) throw Error('Wrong document session');
+      body.username = login.username;
+    }
     return send(await fixtureReply(body, users, tables));
   };
 }
@@ -78,6 +83,10 @@ async function fixtureReply(body, users, tables) {
     tables.set(username, data);
   }
   const farm = tables.get(username);
+  if (tab === 'pinned_docs' && action === 'upsert_row') {
+    farm[tab] = (farm[tab] || []).filter(row => row.id !== body.row.id).concat(body.row);
+    return { written: 1 };
+  }
   if (action === 'bootstrap') {
     if (window.cachedBoot && !window.cachedBoot.started) {
       window.cachedBoot = { started: performance.now() };
@@ -200,7 +209,7 @@ export async function verifyAdmin(run, openRoute, second = false) {
 }
 
 export function verifyFamily() {
-  const privateLink = '[href="#personal-finance"],[href="#boston-tracker"],[aria-label=Vault],[href="#household-banking"]';
+  const privateLink = '[href="#personal-finance"],[href="#private-finance"],[href="#boston-tracker"],[aria-label=Vault],[href="#household-banking"]';
   if (document.querySelector(privateLink)) throw Error('Private shortcut leaked');
   if (document.querySelector('#home-modules a[href="#table-management"]')) throw Error('Admin tile leaked');
 }

@@ -120,7 +120,8 @@ export function expireLogin() {
 }
 
 export function moduleKey(id) {
-  if (id === 'household-banking') return 'personal_finance';
+  if (id === 'household-banking' || id === 'private-finance') return 'personal_finance';
+  if (id === 'hub') return 'table_management';
   return id.replaceAll('-', '_');
 }
 

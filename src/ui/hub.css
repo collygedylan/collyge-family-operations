@@ -1,0 +1,38 @@
+.hub { margin: 0 auto; max-width: 62rem; overflow-wrap: anywhere; padding-bottom: 2rem; }
+.hub h2 { margin: 1.2rem 0 .7rem; font-size: 1.15rem; }
+.hub :is(.hub-panel h2, .hub-grid h2) { margin-top: 0; }
+.hub p, .hub small { color: #d3c8ca; line-height: 1.45; }
+.hub p:empty { display: none; }
+.hub-grid { display: grid; gap: .65rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+#app .hub-grid > :is(button, a, article), #app .hub-panel {
+  display: flex; flex-direction: column; align-items: stretch; justify-content: center;
+  gap: .5rem; padding: 1.1rem; border: 1px solid #49373d; border-radius: 1rem; background: #1c1619;
+  color: #faf6f6; text-align: left; text-decoration: none; min-width: 0;
+}
+#app .hub:not(.hub-finance) .hub-grid > * { min-height: 6.4rem; border-top: 3px solid #db576b; }
+#app .hub-grid > :is(button,a):is(:hover,:focus-visible) { background: #332229; border-color: #fc8396; }
+#app .hub-grid > * > span { font-size: .85rem; color: #e2c9d0; font-weight: 500; }
+.hub-grid strong { font-size: 1.08rem; line-height: 1.25; }
+.hub-panel { margin: 1rem 0; }
+.hub-panel p { margin: .1rem 0 .45rem; }
+.hub-panel form, .hub-actions { display: flex; gap: .65rem; align-items: end; flex-wrap: wrap; }
+.hub label { display: grid; gap: .35rem; flex: 1 1 13rem; font-weight: 600; font-size: .9rem; min-width: 0; }
+.hub :is(input,select) { width: 100%; min-width: 0; font-size: 1rem; border-radius: .6rem; padding: .7rem; }
+#app .hub button { min-height: 44px; padding: .7rem .9rem; border-radius: .7rem; }
+.hub-actions { margin-block: .8rem; }
+.hub iframe { width: 100%; height: 65dvh; border: 0; border-radius: .6rem; }
+#app .hub .hub-pin { max-width: 25rem; margin: 1.5rem auto; }
+.hub-pin form { display: grid; }
+.hub-pin input { letter-spacing: .5rem; font-size: 1.4rem; }
+.hub-finance .hub-grid strong { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+#app .hub-finance article { justify-content: start; }
+.hub-finance ul { list-style: none; padding: 0; margin: 0; }
+.hub-finance li { display: flex; justify-content: space-between; gap: .65rem; padding-block: .75rem; border-top: 1px solid #49373d; }
+.hub-finance li b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hub-finance small { display: block; }
+.hub-finance .hub-source { color: #ffabb8; font-weight: 700; }
+@media (max-width: 36rem) {
+  .hub:not(.hub-finance) .hub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #app .hub:not(.hub-finance) .hub-grid > * { padding: .8rem; }
+  .hub-panel form button { width: 100%; }
+}

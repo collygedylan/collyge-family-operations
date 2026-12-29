@@ -130,6 +130,27 @@ function server(driveDenied = false) {
 
 test('family circles, recipes, private photos and hourly expiry', () => verifyFamilyBackend(server()));
 
+test('existing workbook gains one pinned_docs tab and authenticated pins round trip', () => {
+  const { context, props, post, activate } = server();
+  const db = context.SpreadsheetApp.create();
+  props.set('CFO_SPREADSHEET_ID', db.getId());
+  for (const tab of vm.runInContext('Object.keys(SCHEMA)', context)) {
+    if (tab !== 'pinned_docs') context.prepareSheet_(db, tab);
+  }
+  const before = db.getSheets().length;
+  const session_token = activate(owner);
+  const read = () => post('bootstrap', { session_token }).tables.pinned_docs;
+  assert.equal(read().length, 0);
+  const tab = 'pinned_docs';
+  const row = { id: 'fixture-doc', title: 'Fixture', url: 'https://docs.google.com/document/d/fixture-doc/edit', hidden: false };
+  assert.equal(post('upsert_row', { tab, row }).ok, false);
+  assert.equal(post('upsert_row', { tab, row, session_token }).written, 1);
+  assert.equal(read()[0].url, row.url);
+  assert.equal(post('upsert_row', { tab, row: { ...row, hidden: true }, session_token }).written, 1);
+  assert.equal(read()[0].hidden, true);
+  assert.equal(db.getSheets().length, before + 1);
+});
+
 test('private bootstrap, salts, reset restrictions, revocation and 30-day expiry', () => {
   const { post, login, user, activate, context, props } = server();
   const users = [owner, other, family, 'karen_collyge', 'boston_collyge'].map(user);

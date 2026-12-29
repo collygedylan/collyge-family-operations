@@ -12,6 +12,7 @@ import { checkHome, signedInHome } from './home-browser-checks.mjs';
 import { checkOverview, signedInOrder } from './launcher-browser-checks.mjs';
 import { checkTracker, denyTracker } from './boston-browser-checks.mjs';
 import { checkFamilyView } from './family-browser-checks.mjs';
+import { checkHub, checkPrivateFinance } from './hub-browser-checks.mjs';
 
 import { mockAccounts, loginScreen, switchAccount, verifyAdmin, verifyFamily, verifyReadOnly } from './auth-browser-checks.mjs';
 const started = performance.now();
@@ -92,7 +93,7 @@ async function connect() {
   });
   socket.onmessage = receive;
   for (const domain of ['Page', 'Runtime', 'Log', 'Network']) await send(domain + '.enable');
-  await send('Network.setBlockedURLs', { urls: ['*://script.google.com/*', '*://script.googleusercontent.com/*'] });
+  await send('Network.setBlockedURLs', { urls: ['*://script.google.com/*', '*://script.googleusercontent.com/*', '*://docs.google.com/*'] });
 }
 
 async function run(fn, ...args) {
@@ -170,6 +171,8 @@ async function verify(device, route) {
 }
 
 async function exercise(device, hash) {
+  if (hash === 'hub') await run(checkHub);
+  if (hash === 'private-finance') await run(checkPrivateFinance);
   if (['kitchen', 'wall', 'flash'].includes(hash)) await run(checkFamilyView, hash);
   if (hash === 'home') await signedInOrder(run);
   if (hash === 'stockroom') await run(checkOverview);
@@ -263,6 +266,7 @@ async function audit(device, width, height) {
     await run(verifyFamily);
     if (user === 'jef_collyge') await verifyReadOnly(run, openRoute);
     await run(openRoute, 'personal-finance', true);
+    await run(openRoute, 'private-finance', true);
     await run(openRoute, 'table-management', true);
     await denyTracker(run, openRoute);
     await run(openRoute, 'household-banking', true);

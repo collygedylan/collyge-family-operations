@@ -73,6 +73,17 @@ async function verifyLocationPhotos(location, count) {
   }
   const cards = [...grid.querySelectorAll('.sr-product')];
   const photos = cards.map(card => card.querySelector('.sr-photo img'));
+  const buttons = card => [...card.querySelectorAll('[data-reorder]')].map(button => button.dataset.reorder);
+  if (cards.some(card => buttons(card).join() !== 'lowes,amazon,walmart')) throw Error('Reorder links missing');
+  const original = window.open;
+  const launched = [];
+  try {
+    window.open = url => launched.push(new URL(url).hostname);
+    for (const button of cards[0].querySelectorAll('[data-reorder]')) button.click();
+    if (launched.join() !== 'www.lowes.com,www.amazon.com,www.walmart.com') throw Error('Reorder dispatch failed');
+  } finally {
+    window.open = original;
+  }
   if (cards.length !== count || grid.querySelector('.sr-photo svg') || photos.some(img => !img)) {
     throw Error('Missing product photo in ' + (location || 'Stock Room') + ' ' + cards.length);
   }

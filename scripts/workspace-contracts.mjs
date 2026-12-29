@@ -19,4 +19,5 @@ export const contracts = [['drive-mode', 'drive-av', 'Drive Mode & AV'],
   ['comms', 'family-comms', '📻 PTT, Chat & Call'],
   ['kitchen', 'kitchen', 'Kitchen & Meals'],
   ['wall', 'wall', 'The Collyge Wall'],
-  ['flash', 'flash', 'Collyge Flash']];
+  ['flash', 'flash', 'Collyge Flash'],
+  ['hub', 'hub', 'Hub']];

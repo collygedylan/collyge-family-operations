@@ -48,6 +48,8 @@ export function describeHomeTiles() {
     '#woodshop': 'Builds & manuals',
     '#farm-brain': 'Ask about the farm',
     '#comms': 'Voice & messages',
+    '#hub': 'Apps, Docs & Sheets',
+    '#private-finance': 'Private balances',
     '#av': 'Crop & stand',
     '#materials-bom': 'Project materials',
     '#holiday-decor': 'Decorating plan'

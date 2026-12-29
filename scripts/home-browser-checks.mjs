@@ -43,7 +43,7 @@ function geometry(device) {
   check(buttons.length === 5 && track.children.length === 5, 'page count');
   const names = [];
   for (const page of track.children) {
-    const size = page === track.lastElementChild ? 3 : 6;
+    const size = page === track.lastElementChild ? 4 : 6;
     check(page.children.length === size && Math.abs(rect(page).width - bounds.width) < 1, 'page width or size');
     const boxes = [...page.children].map(rect);
     check(new Set(boxes.map(box => box.left)).size === 2, 'column count');
@@ -157,7 +157,7 @@ export async function checkHome(device, send, run) {
     'Wood Shop', 'Materials BOM', 'Holidays', 'Pool Hangout', 'Cash & Labor', 'Stock Room',
     'Drive Mode & AV', 'Action Que', 'Container Par', 'Workshop & QR Manuals', 'Family Labor', 'Docks & Orders',
     'Ops Equipment', 'Solar & Irrigation BOM', 'Holiday Planner', 'Farm AI', 'Family Comms',
-    'Kitchen & Meals', 'The Collyge Wall', 'Collyge Flash', 'Crop & Stand AV']);
+    'Kitchen & Meals', 'The Collyge Wall', 'Collyge Flash', 'Hub', 'Crop & Stand AV']);
   await swipe(device, send, layout);
   await run(settled, 1);
   await testLinks(run);
@@ -172,5 +172,5 @@ export async function checkHome(device, send, run) {
   }
   await verifyReload(send, run, 1);
   await checkOrganizer(device, send, run, settled, verifyReload);
-  console.log(device + ' home | 27 cards, drawer, organizing, swipe, arrows, reload and live links passed');
+  console.log(device + ' home | 28 cards, drawer, organizing, swipe, arrows, reload and live links passed');
 }
