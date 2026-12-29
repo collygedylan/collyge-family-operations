@@ -13,6 +13,7 @@ import { checkOverview, signedInOrder } from './launcher-browser-checks.mjs';
 import { checkTracker, denyTracker } from './boston-browser-checks.mjs';
 import { checkFamilyView } from './family-browser-checks.mjs';
 import { checkHub, checkPrivateFinance } from './hub-browser-checks.mjs';
+import { checkInviteLanding } from './install-browser-checks.mjs';
 
 import { mockAccounts, loginScreen, switchAccount, verifyAdmin, verifyFamily, verifyReadOnly } from './auth-browser-checks.mjs';
 const started = performance.now();
@@ -238,6 +239,7 @@ async function audit(device, width, height) {
     await checkStockroom(device);
     console.log('Phone HTTP | native capture and inventory commands passed');
   }
+  await checkInviteLanding(device, send, run, 'http://127.0.0.1:' + server.address().port + base);
   await openDevice(device, '127.0.0.1');
   await checkStockroom(device);
   await checkHome(device, send, run);

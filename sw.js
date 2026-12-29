@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'cfo-v12.28.26.15';
+const CACHE_VERSION = 'cfo-v12.28.26.16';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
@@ -62,7 +62,8 @@ const files = [
   './index.html', './manifest.webmanifest', './version.json',
   './src/ui/device-screen-detector.js',
   './src/ui/theme-red-black.css', './src/ui/workspace-components.css', './src/ui/app-shell.js',
-  './src/ui/mobile-nav.js', './src/ui/pwa-install-modal.js', './src/ui/fast-keypad.js', './src/ui/login-modal.js',
+  './src/ui/mobile-nav.js', './src/ui/pwa-install-modal.js', './src/ui/install-invite.js',
+  './src/ui/fast-keypad.js', './src/ui/login-modal.js',
   './src/core/runtime-watchdog.js', './src/core/version-check.js', './src/core/module-registry.js', './src/core/state.js', './src/core/env-config.js',
   './src/core/family-auth.js', './src/core/cfo-data-client.js', './src/core/seed-blueprint-data.js',
   './src/core/zone-code-registry.js', './src/core/seed-schedule-and-shop.js',

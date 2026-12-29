@@ -41,6 +41,19 @@ jobs:
           mkdir _site
           cp -R assets src index.html manifest.webmanifest sw.js version.json .nojekyll _site/
           node scripts/build-ota.mjs --publish
+      - name: Verify and mirror the latest signed Android release on Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mirror="$RUNNER_TEMP/family-release"
+          mkdir -p "$mirror"
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$mirror/release.json"
+          tag=$(jq -r .tag_name "$mirror/release.json")
+          gh release download "$tag" --pattern "*.apk" --dir "$mirror"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$mirror"/*.apk > "$mirror/cert.txt"
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 07de123fb37b53f6f1b96cc85fe62e934b61c95b366ea84848ff8a6e74712c23' "$mirror/cert.txt"
+          node scripts/publish-install.mjs "$mirror"
       - uses: actions/upload-pages-artifact@v4
         with:
           path: '_site'

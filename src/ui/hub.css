@@ -31,6 +31,34 @@
 .hub-finance li b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hub-finance small { display: block; }
 .hub-finance .hub-source { color: #ffabb8; font-weight: 700; }
+#installer {
+  width:min(94vw, 27rem); max-height:90dvh; overflow:auto; overscroll-behavior:contain;
+  padding:1.25rem; text-align:center; color:#fff5f5;
+}
+#installer h2 { padding:0 2.5rem; line-height:2.75rem; letter-spacing:-.025em; }
+#installer .dismiss { top:1.25rem; right:1rem; }
+#installer [data-install-options] { margin:.8rem 0 1rem; padding-bottom:.95rem; border-bottom:1px solid #ffffff26; }
+#installer [data-prompt] {
+  display:flex; flex-direction:column; gap:3px; margin:0; padding:.8rem .4rem; font-size:1.04rem;
+  color:white; background:#bb1d2b; border:1px solid #ff767b77; border-radius:14px;
+}
+#installer [data-prompt] small { font-size:.74rem; font-weight:500; }
+#installer p { margin:.4rem 0 0; color:#e1d5d8; font-size:.84rem; line-height:1.45; }
+#installer p:empty { display:none; }
+#installer #install-hint { white-space:pre-line; margin:.75rem 0 .2rem; }
+#installer a { display:inline-block; padding:.75rem 0; color:#ffb4b8; font-size:.82rem; text-underline-offset:3px; }
+#installer #ios-steps p {
+  display:flex; text-align:left; padding:.72rem .9rem; background:#ffffff0c;
+  border-radius:12px; font-weight:600; font-size:.96rem;
+}
+#installer .invite-card h3 { font-size:1.1rem; }
+#installer .invite-qr svg { display:block; width:min(180px,100%); height:auto; margin:.85rem auto; border-radius:9px; }
+#installer [data-send] { background:#fff2f2; color:#310c12; width:100%; font-size:.96rem; }
+#installer [data-send] svg { width:1.2rem; height:1.2rem; }
+#installer .invite-link { display:flex; gap:.45rem; margin-top:.6rem; }
+#installer .invite-link input { min-width:0; flex:1; margin:0; font-size:1rem; color:#ddd4d4; text-overflow:ellipsis; }
+#installer .invite-link button { flex:none; border-radius:10px; }
+#installer :focus-visible { outline:2px solid #ff999f; outline-offset:2px; }
 @media (max-width: 36rem) {
   .hub:not(.hub-finance) .hub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #app .hub:not(.hub-finance) .hub-grid > * { padding: .8rem; }

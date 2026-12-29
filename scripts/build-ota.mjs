@@ -6,11 +6,15 @@ const archive = 'ota-bundle.zip';
 const zipPath = 'dist/' + archive;
 const read = file => readFileSync('dist/' + file);
 
+export function includeInOta(name) {
+  return name !== archive && !/\.apk$/i.test(name);
+}
+
 function buildBundle() {
   const entries = Object.create(null);
   const files = readdirSync('dist', { recursive: true, withFileTypes: true });
   for (const file of files) {
-    if (!file.isFile() || file.name === archive) continue;
+    if (!file.isFile() || !includeInOta(file.name)) continue;
     const path = (file.parentPath + '/' + file.name).replaceAll('\\', '/').slice('dist/'.length);
     if (path.startsWith('/') || path.split('/').some(part => part.startsWith('.'))) throw Error('Unexpected OTA asset');
     const level = /\.(webp|jpg|png)$/.test(path) ? 0 : 6;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { strFromU8, unzipSync } from 'fflate';
-import { pagesManifest } from './build-ota.mjs';
+import { includeInOta, pagesManifest } from './build-ota.mjs';
 import { createUpdater, updateKind, apkRelease } from '../src/services/otaUpdater.ts';
 
 const active = '12.28.26.15';
@@ -23,7 +23,14 @@ test('Chicago stamps handle year boundaries, stale releases, native changes and 
   }
 });
 
-test('ZIP has the complete native site at root, a matching digest and no nested archive', () => {
+test('OTA excludes Android packages regardless of path or case', () => {
+  assert.equal(includeInOta('CollygeFamilyOps-latest.apk'), false);
+  assert.equal(includeInOta('downloads/release.APK'), false);
+  assert.equal(includeInOta('ota-bundle.zip'), false);
+  assert.equal(includeInOta('index.html'), true);
+});
+
+test('ZIP has the complete native site at root, a matching digest and no nested archive or APK', () => {
   const bytes = readFileSync('dist/ota-bundle.zip');
   const manifest = pagesManifest();
   assert.equal(manifest.otaSha256, createHash('sha256').update(bytes).digest('hex'));
@@ -31,9 +38,9 @@ test('ZIP has the complete native site at root, a matching digest and no nested 
   const paths = Object.keys(files);
   assert(files['index.html'] && files['src/ui/ota-header.js']);
   assert.equal(paths.filter(name => name.endsWith('.webp')).length, 111);
-  assert(!paths.some(name => /(^dist\/|\.zip$|\.jks$|\.env|\.keystore$|\.\.\/)/.test(name)));
+  assert(!paths.some(name => /(^dist\/|\.zip$|\.apk$|\.jks$|\.env|\.keystore$|\.\.\/)/i.test(name)));
   const expected = readdirSync('dist', { recursive: true, withFileTypes: true })
-    .filter(item => item.isFile() && item.name !== 'ota-bundle.zip')
+    .filter(item => item.isFile() && includeInOta(item.name))
     .map(item => (item.parentPath + '/' + item.name).replaceAll('\\', '/').slice(5));
   assert.deepEqual(paths.sort(), expected.sort());
   const version = JSON.parse(strFromU8(files['version.json']));

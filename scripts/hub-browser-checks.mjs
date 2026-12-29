@@ -1,5 +1,9 @@
 export async function checkHub() {
   const root = document.querySelector('.hub');
+  root.querySelector('[data-invite]').click();
+  const sheet = document.querySelector('#installer[open]');
+  if (!sheet?.querySelector('[data-send]')) throw Error('Missing family invite');
+  sheet.querySelector('.dismiss').click();
   const cards = root.querySelectorAll('[data-portal]');
   if (cards.length !== 5 || !root.querySelector('[href="#private-finance"]')) throw Error('Hub tiles');
   const original = window.open;

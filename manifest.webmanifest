@@ -1,6 +1,8 @@
 {
   "name": "Collyge Family Operations",
   "short_name": "Collyge",
+  "description": "Share family plans, manage farm tasks and keep track of supplies with Collyge Family Operations.",
+  "prefer_related_applications": false,
   "id": "./",
   "start_url": "./",
   "scope": "./",
