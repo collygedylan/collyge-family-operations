@@ -1,6 +1,7 @@
 import { build } from 'vite';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
+import { apkRelease } from '../src/services/otaUpdater.ts';
 
 function replaceOnce(source, pattern, replacement) {
   const result = source.replace(pattern, replacement);
@@ -9,9 +10,10 @@ function replaceOnce(source, pattern, replacement) {
   return result;
 }
 
-// Pages serves plain JS. Substitute only the final window call in the native bundle.
+// Keep the PWA allowlist unchanged. The shell also permits this exact release URL.
 const portalPath = 'src/services/hub-portals.js';
-const portal = readFileSync(portalPath, 'utf8');
+const portal = replaceOnce(readFileSync(portalPath, 'utf8'), 'if (!hosts.has(target.origin) ||',
+  "if ((!hosts.has(target.origin) && target.href !== " + JSON.stringify(apkRelease) + ") ||");
 const nativePortal = replaceOnce(portal,
   "window.open(target.href, '_blank', 'noopener,noreferrer');",
   'return openValidatedPortal(target.href);'
@@ -32,9 +34,9 @@ await build({
   build: {
     outDir: 'dist',
     lib: {
-      entry: portalPath,
+      entry: { 'src/services/hub-portals': portalPath, 'src/ui/ota-header': 'src/ui/ota-header.ts' },
       formats: ['es'],
-      fileName: () => portalPath
+      fileName: (_, name) => name + '.js'
     }
   }
 });
@@ -51,6 +53,11 @@ for (const file of ['manifest.webmanifest', 'version.json']) cpSync(file, 'dist/
 
 const index = readFileSync('index.html', 'utf8');
 writeFileSync('dist/index.html', replaceOnce(index, 'viewport-fit=cover', 'viewport-fit=contain'));
-const shell = readFileSync('src/ui/app-shell.js', 'utf8');
-const entry = replaceOnce(shell, /async function registerWorker\(\) \{[^]*?\n\}\s*/, '');
-writeFileSync('dist/src/ui/app-shell.js', replaceOnce(entry, 'registerWorker();', ''));
+let shell = readFileSync('src/ui/app-shell.js', 'utf8');
+shell = replaceOnce(shell, /async function registerWorker\(\) \{[^]*?\n\}\s*/, '');
+shell = replaceOnce(shell, 'createVersionCheck, ', '');
+shell = replaceOnce(shell, /sheet\.showModal\(\);\s+release.reload\(\);/, 'release.reload();');
+shell = replaceOnce(shell, /startSession\(\);\s+release.check\(\);\s+registerWorker\(\);/,
+  'release.check();\n    startSession();');
+const hook = "import { createNativeRelease as createVersionCheck } from './ota-header.js';\n";
+writeFileSync('dist/src/ui/app-shell.js', hook + shell);

@@ -1,4 +1,4 @@
-export const runningVersion = '12.28.26.14';
+export const runningVersion = '12.28.26.15';
 
 async function serverVersion() {
   const response = await fetch('./version.json?t=' + Date.now(), {
@@ -14,7 +14,7 @@ async function serverVersion() {
   return version;
 }
 
-function releaseNumber(version) {
+export function releaseNumber(version) {
   const [month, day, year, build] = version.split('.').map(Number);
   const date = new Date(Date.UTC(2000 + year, month - 1, day));
   if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) throw Error('Invalid release date.');

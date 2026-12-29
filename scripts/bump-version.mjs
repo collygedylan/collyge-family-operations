@@ -26,11 +26,11 @@ function stampedSource(file, name, prefix, previous, version) {
 
 function bump() {
   const now = new Date();
-  const previous = JSON.parse(read('version.json')).version;
+  const { version: previous, nativeBuild } = JSON.parse(read('version.json'));
   const version = nextVersion(previous, now);
   const worker = stampedSource('sw.js', 'CACHE_VERSION', 'cfo-v', previous, version);
   const client = stampedSource('src/core/version-check.js', 'runningVersion', '', previous, version);
-  const release = { version, builtAt: now.toISOString(), channel: 'production' };
+  const release = { version, nativeBuild, builtAt: now.toISOString(), channel: 'production' };
   write('sw.js', worker);
   write('src/core/version-check.js', client);
   write('version.json', JSON.stringify(release, null, 2) + '\n');

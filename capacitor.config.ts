@@ -6,6 +6,16 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   backgroundColor: '#09090b',
   plugins: {
+    CapacitorUpdater: {
+      autoUpdate: false,
+      updateUrl: '',
+      channelUrl: '',
+      statsUrl: '',
+      nativeUpdatePrompt: false,
+      autoDeleteFailed: true,
+      resetWhenUpdate: true,
+      appReadyTimeout: 15000
+    },
     SystemBars: {
       insetsHandling: 'native',
       initialViewportFitValueHint: 'contain',

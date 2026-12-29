@@ -40,6 +40,7 @@ jobs:
         run: |
           mkdir _site
           cp -R assets src index.html manifest.webmanifest sw.js version.json .nojekyll _site/
+          node scripts/build-ota.mjs --publish
       - uses: actions/upload-pages-artifact@v4
         with:
           path: '_site'
