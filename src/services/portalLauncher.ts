@@ -1,4 +1,13 @@
-import { openAppPortal as launch } from './hub-portals.js';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 
-// Pages loads the same implementation as native builds without a TypeScript loader.
-export const openAppPortal: (url: string, title: string) => Promise<void> = launch;
+// Both builds use the same URL validation, store helpers and portal catalog.
+export { openAppPortal } from './hub-portals.js';
+
+export async function openValidatedPortal(url: string): Promise<void> {
+  if (Capacitor.isNativePlatform()) {
+    await Browser.open({ url, toolbarColor: '#064e3b', presentationStyle: 'popover' });
+    return;
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+}

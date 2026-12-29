@@ -3,21 +3,31 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "engines": { "node": ">=24.2" },
+  "engines": {
+    "node": ">=24.2"
+  },
   "scripts": {
+    "build": "node android/build-web.mjs",
     "lock": "node scripts/fast-regression-lock.mjs",
     "smoke": "node scripts/all-module-smoke-gate.mjs",
     "inventory:seed": "node scripts/seed-inventory.ts",
     "inventory:serve": "node server/index.mjs",
     "inventory:check": "tsc --noEmit --strict --allowJs --checkJs --allowImportingTsExtensions --module nodenext --target es2023 src/services/portalLauncher.ts src/core/inventory-store.js src/engine/intake-matching.js src/core/inventory-seed.js src/core/inventory-audit.js src/core/inventory-taxonomy.js scripts/seed-inventory.ts",
-    "inventory:test": "npm run inventory:check && node --test scripts/*.test.mjs",
+    "inventory:test": "tsc -p tsconfig.json && npm run inventory:check && npm run build && node --test scripts/*.test.mjs",
     "test": "npm run lock && npm run smoke && npm run inventory:test"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.7.2",
     "@electric-sql/pglite": "0.6.4",
     "@types/node": "24.19.5",
     "@types/pg": "8.23.1",
     "pg": "8.23.1",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vite": "8.4.6"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.7.2",
+    "@capacitor/browser": "8.0.6",
+    "@capacitor/core": "8.7.2"
   }
 }

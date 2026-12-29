@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Collyge Family Ops</string>
+    <string name="title_activity_main">Collyge Family Ops</string>
+    <string name="package_name">com.collyge.familyops</string>
+    <string name="custom_url_scheme">com.collyge.familyops</string>
+</resources>

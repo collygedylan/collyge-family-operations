@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "noEmit": true,
+    "allowJs": true,
+    "strict": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["capacitor.config.ts", "src/services/portalLauncher.ts"],
+  "exclude": ["android", "dist", "node_modules"]
+}

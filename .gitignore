@@ -14,3 +14,7 @@ pglite-data/
 apps-script/cfo-sheets-db/.clasp.json
 .overnight-prompts/
 node_modules/
+dist/
+*.jks
+*.keystore
+*.apk
