@@ -53,7 +53,13 @@ export const workspaces = Object.freeze([
   { id: 'farm-brain', title: '🧠 COL-BRAIN · Farm AI', icon: 'sprout',
     load: () => import('../views/farm-brain-assistant.js') },
   { id: 'comms', title: '📻 PTT, Chat & Call', icon: 'people',
-    load: () => import('../views/family-comms-view.js') }
+    load: () => import('../views/family-comms-view.js') },
+  { id: 'kitchen', title: 'Kitchen & Meals', icon: 'basket',
+    load: () => import('../views/kitchen-view.js') },
+  { id: 'wall', title: 'The Collyge Wall', icon: 'people',
+    load: () => import('../views/wall-view.js') },
+  { id: 'flash', title: 'Collyge Flash', icon: 'sprout',
+    load: () => import('../views/flash-view.js') }
 ]);
 
 const manager = Object.freeze({
@@ -101,7 +107,7 @@ const firstPages = [
 ];
 
 export function launcherModules(username) {
-  const icons = { 'farm-photos': 'camera', 'profit-mulch': 'banknote', 'table-management': 'table' };
+  const icons = { flash: 'camera', 'farm-photos': 'camera', 'profit-mulch': 'banknote', 'table-management': 'table' };
   const entries = new Map();
   for (const route of visibleWorkspaces(username)) {
     const { id, icon } = route;

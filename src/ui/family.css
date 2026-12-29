@@ -1,0 +1,31 @@
+.family-board { max-width: 58rem; margin: auto; overflow-wrap: anywhere; }
+.family-board :is(nav, .fb-actions, .fb-status) { display: flex; align-items: center; gap: .45rem; overflow-x: auto; padding: .4rem 0; }
+.family-board nav > * { flex: none; white-space: nowrap; border-radius: 2rem; padding: .6rem .85rem; }
+.family-board nav a { text-decoration: none; font-weight: 700; color: inherit; }
+.family-board :is(nav a[aria-current=true], button[aria-pressed=true], .fb-primary) { background: #a71932; color: white; }
+.family-board .fb-status { justify-content: space-between; }
+.family-board small { color: #c9c2c4; }
+.family-board :is(article, .fb-compose, .fb-item) { background: #1b191d; border: 1px solid #45373b; border-radius: 1rem; padding: 1rem; margin-bottom: .65rem; }
+.family-board :is(h3, p) { margin: .25rem 0 .6rem; }
+.family-board p { white-space: pre-wrap; }
+.family-board summary { padding: .8rem 0; cursor: pointer; border-top: 1px solid #45373b; }
+.family-board form, .family-board label { display: grid; gap: .5rem; margin-block: .45rem; }
+.family-board :is(form, input, button, select, textarea, article, label) { min-width: 0; max-width: 100%; }
+.family-board :is(input:not([type=checkbox]), textarea, select) { width: 100%; font-size: 1rem; }
+.family-board :is(button, nav a) { min-height: 44px; }
+.family-board article img { width: 100%; max-height: 65dvh; border-radius: .75rem; object-fit: contain; }
+.family-board .fb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .65rem; align-items: start; }
+.family-board .fb-item { display: flex; align-items: center; }
+.fb-item :checked + span { text-decoration: line-through; opacity: .6; }
+.family-board .fb-thread { padding-left: 1rem; border-left: 2px solid #913042; }
+.family-board form[data-post] { grid-template-columns: 1fr auto; }
+.family-board .fb-rings { display: flex; gap: .8rem; overflow-x: auto; padding-block: .5rem; }
+.family-board .fb-rings button { display: grid; flex: 0 0 7.5rem; gap: .4rem; justify-items: center; background: transparent; border: none; }
+.fb-rings img { width: 5rem; height: 5rem; border-radius: 50%; border: 3px solid #ff566c; padding: 3px; object-fit: cover; }
+.family-board .fb-viewer[open] { background: #080709; color: white; width: 100vw; max-width: none; height: 100dvh; max-height: none; border: none; padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom)); }
+.fb-viewer [data-view] { display: grid; gap: .5rem; width: 100%; background: transparent; border: none; justify-items: center; }
+.fb-viewer img { height: 65dvh; width: 100%; object-fit: contain; }
+@media (min-width: 42rem) {
+  .family-board .fb-compose { grid-template-columns: 1fr 1fr; }
+  .family-board .fb-compose :is(textarea, label:first-of-type) { grid-column: 1 / -1; }
+}

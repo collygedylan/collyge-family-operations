@@ -41,7 +41,7 @@ test('launcher retains every authorized route and strips stale private IDs', () 
     assert.equal(restored.includes('boston-tracker'), allowed);
     assert.equal(restored.length, ids.length);
     assert.equal(restored[Number(allowed)], 'stockroom');
-    assert.equal(Math.ceil(ids.length / pageSize), allowed ? 5 : 4);
+    assert.equal(Math.ceil(ids.length / pageSize), allowed ? 6 : 5);
   }
 });
 

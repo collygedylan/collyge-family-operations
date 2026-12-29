@@ -8,7 +8,8 @@ const PRIVATE_MODULES = ['boston_tracker', 'personal_finance', 'user_role_access
 const FARM_MODULES = [
   'drive_mode', 'av', 'que', 'smart_field', 'map_zones', 'schedule', 'inventory', 'stockroom',
   'woodshop', 'labor', 'finance', 'storefront', 'agronomy', 'ops_equipment', 'materials_bom',
-  'holiday_decor', 'farm_photos', 'profit_mulch', 'farm_brain', 'comms', 'table_management'
+  'holiday_decor', 'farm_photos', 'profit_mulch', 'farm_brain', 'comms', 'table_management',
+  'kitchen', 'wall', 'flash'
 ];
 const AUTH_TTL = 30 * 86400000;
 
@@ -216,6 +217,7 @@ function farmAccess_(body) {
 function farmSnapshot_(db, username, permissions) {
   const result = snapshot_(db, username);
   if (!permissions) return result;
+  result.permissions = permissions;
   for (const [tab, rows] of Object.entries(result.tables)) {
     result.tables[tab] = rows.filter(row => permissions[farmModule_(tab, row)] !== 'HIDDEN');
   }

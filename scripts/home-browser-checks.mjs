@@ -40,13 +40,14 @@ function geometry(device) {
   const bottom = device === 'phone' ? rect(footer).top : innerHeight;
   check(rect(pager).top >= bounds.bottom && rect(pager).bottom <= bottom + 1, 'pager placement');
   check(home.scrollHeight <= home.clientHeight + 1 && track.scrollHeight <= track.clientHeight + 1, 'vertical scroll');
-  check(buttons.length === 4 && track.children.length === 4, 'page count');
+  check(buttons.length === 5 && track.children.length === 5, 'page count');
   const names = [];
   for (const page of track.children) {
-    check(page.children.length === 6 && Math.abs(rect(page).width - bounds.width) < 1, 'page width or size');
+    const size = page === track.lastElementChild ? 3 : 6;
+    check(page.children.length === size && Math.abs(rect(page).width - bounds.width) < 1, 'page width or size');
     const boxes = [...page.children].map(rect);
     check(new Set(boxes.map(box => box.left)).size === 2, 'column count');
-    check(new Set(boxes.map(box => box.top)).size === 3, 'row count');
+    check(new Set(boxes.map(box => box.top)).size === Math.ceil(size / 2), 'row count');
     for (const [index, tile] of [...page.children].entries()) {
       const box = boxes[index];
       check(box.width > 0 && box.height > 0 && box.top >= bounds.top && box.bottom <= bounds.bottom + 1, 'card bounds');
@@ -155,7 +156,8 @@ export async function checkHome(device, send, run) {
   assert.deepEqual(layout.names, ['Map & Zones', 'Agronomy', 'Monthly Plan', 'GDD Guard', 'Profit & Tags', 'Farm Photos',
     'Wood Shop', 'Materials BOM', 'Holidays', 'Pool Hangout', 'Cash & Labor', 'Stock Room',
     'Drive Mode & AV', 'Action Que', 'Container Par', 'Workshop & QR Manuals', 'Family Labor', 'Docks & Orders',
-    'Ops Equipment', 'Solar & Irrigation BOM', 'Holiday Planner', 'Farm AI', 'Family Comms', 'Crop & Stand AV']);
+    'Ops Equipment', 'Solar & Irrigation BOM', 'Holiday Planner', 'Farm AI', 'Family Comms',
+    'Kitchen & Meals', 'The Collyge Wall', 'Collyge Flash', 'Crop & Stand AV']);
   await swipe(device, send, layout);
   await run(settled, 1);
   await testLinks(run);
@@ -170,5 +172,5 @@ export async function checkHome(device, send, run) {
   }
   await verifyReload(send, run, 1);
   await checkOrganizer(device, send, run, settled, verifyReload);
-  console.log(device + ' home | 4 pages of 6 cards, drawer, organizing, swipe, arrows, reload and live links passed');
+  console.log(device + ' home | 27 cards, drawer, organizing, swipe, arrows, reload and live links passed');
 }

@@ -8,7 +8,7 @@ async function checkLauncher(authorized) {
   for (const region of ['#workspaces', '#menu-links']) {
     if (Boolean(document.querySelector(region + ' ' + href)) !== authorized) throw Error('Private link visibility ' + region);
   }
-  const expected = authorized ? '6,6,6,6,4' : '6,6,6,6';
+  const expected = authorized ? '6,6,6,6,6,1' : '6,6,6,6,3';
   if ([...track.children].map(page => page.childElementCount).join() !== expected) throw Error('Unexpected grid');
   if (pages.childElementCount !== track.childElementCount) throw Error('Pager mismatch');
   const marker = 'Fixture only contact';

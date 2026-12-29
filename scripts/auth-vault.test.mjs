@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { verifyFamilyBackend } from './family-backend-checks.mjs';
 import assert from 'node:assert/strict';
 import { createHash, createHmac, randomUUID, generateKeyPairSync, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -40,7 +41,7 @@ function sheet() {
       setBackground() { return this; }, setFontColor() { return this; }, setFontWeight() {}
     };
   }
-  return { getRange, getLastRow: () => values.length, setFrozenRows() {} };
+  return { getRange, getLastRow: () => values.length, setFrozenRows() {}, deleteRow: n => values.splice(n - 1, 1) };
 }
 
 function cloud() {
@@ -49,7 +50,8 @@ function cloud() {
     const id = randomUUID();
     const children = new Map();
     const entry = {
-      getId: () => id, isTrashed: () => false, getOwner: () => true, getEditors: () => [], getViewers: () => [],
+      getId: () => id, isTrashed: () => Boolean(entry.trashed), getOwner: () => true, getEditors: () => [], getViewers: () => [],
+      getUrl: () => 'https://drive.google.com/open?id=' + id, setTrashed: value => { entry.trashed = value; },
       setSharing(access, permission) {
         assert.equal(permission, 'none');
         this.access = access;
@@ -97,7 +99,7 @@ function server(driveDenied = false) {
     CacheService: { getScriptCache: () => ({ get: k => cache.get(k), put: (k, v) => cache.set(k, v), remove: k => cache.delete(k) }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) }
   });
-  for (const name of ['Code', 'Auth', 'HouseholdAndComms', 'Passkeys', 'Vault']) {
+  for (const name of ['Code', 'Auth', 'HouseholdAndComms', 'Passkeys', 'Vault', 'Family']) {
     const source = readFileSync(new URL('../apps-script/cfo-sheets-db/' + name + '.gs', import.meta.url), 'utf8');
     assert(source.trimEnd().split('\n').length < 400);
     vm.runInContext(source, context);
@@ -125,6 +127,8 @@ function server(driveDenied = false) {
   }
   return { post, login, user, activate, props, context, seed, password };
 }
+
+test('family circles, recipes, private photos and hourly expiry', () => verifyFamilyBackend(server()));
 
 test('private bootstrap, salts, reset restrictions, revocation and 30-day expiry', () => {
   const { post, login, user, activate, context, props } = server();

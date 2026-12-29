@@ -204,6 +204,7 @@ function upload_(body) {
   return { fileId: file.getId(), photo_url: file.getUrl() };
 }
 function command_(body) {
+  if (body.action.startsWith('family_')) return familyCommand_(body);
   if (privateAction_(body.action)) return privateCommand_(body);
   const { username, permissions } = farmAccess_(body);
   const { action, tab, row, rows } = body;

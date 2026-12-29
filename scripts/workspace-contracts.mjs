@@ -16,4 +16,7 @@ export const contracts = [['drive-mode', 'drive-av', 'Drive Mode & AV'],
   ['farm-photos', 'farm-photos', '📸 Farm Photos'],
   ['profit-mulch', 'plant-profit-mulch', '💰 Plant Profit, Timers & Mulch'],
   ['farm-brain', 'farm-brain-assistant', '🧠 COL-BRAIN · Farm AI'],
-  ['comms', 'family-comms', '📻 PTT, Chat & Call']];
+  ['comms', 'family-comms', '📻 PTT, Chat & Call'],
+  ['kitchen', 'kitchen', 'Kitchen & Meals'],
+  ['wall', 'wall', 'The Collyge Wall'],
+  ['flash', 'flash', 'Collyge Flash']];

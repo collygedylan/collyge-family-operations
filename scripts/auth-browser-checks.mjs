@@ -5,7 +5,7 @@ function installMock() {
   const native = window.fetch.bind(window);
   if (location.search.includes('restore=1') && localStorage.getItem('cfo.session.v2')) window.cachedBoot = {};
   const moduleNames = ('drive_mode av que smart_field map_zones schedule inventory stockroom woodshop labor finance storefront ' +
-    'agronomy ops_equipment materials_bom holiday_decor farm_photos profit_mulch farm_brain comms table_management').split(' ');
+    'agronomy ops_equipment materials_bom holiday_decor farm_photos profit_mulch farm_brain comms table_management kitchen wall flash').split(' ');
   const privateKeys = ['user_role_access', 'personal_finance', 'boston_tracker'];
   const tables = new Map();
   const users = ['dylan', 'clarissa', 'jef', 'karen', 'boston'].map((name, i) => ({
@@ -51,6 +51,7 @@ function installMock() {
 
 async function fixtureReply(body, users, tables) {
   const { action, username, tab, rows } = body;
+  if (action === 'family_read') return { tables: {}, circles: ['All Family'] };
   if (action === 'watchdog_health') return { backendFingerprint: 'CFO-GAS-COMMS-V6', sheetsOk: true, driveOk: true };
   if (action === 'comms_poll') return { serverTime: new Date().toISOString(), onlineUsers: [username], incomingSignals: [], messages: [] };
   if (action === 'user_role_access_read') return { users, rules: [] };
