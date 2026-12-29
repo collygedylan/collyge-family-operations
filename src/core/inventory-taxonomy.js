@@ -84,3 +84,14 @@ export const lowesTaxonomy = [
   ...department('TOOLS', 28, 'Power Tool Accessories', 'Wrench', ['Driver Bit Sets']),
   ...department('TOOLS', 29, 'Electrical & Extension Cords', 'Cable', ['Extension Cord Reels'])
 ];
+
+export const stockroomTaxonomy = [
+  ...lowesTaxonomy,
+  ...department('SUPPLIES', 30, 'Hardware & Fasteners', 'Nut', ['Cabinet Hardware']),
+  ...department('SUPPLIES', 31, 'Automotive & Fluids', 'Wrench', ['Coolant & Antifreeze', 'Fuel Cans & Containers']),
+  ...department('EQUIPMENT', 32, 'Outdoor Power & Trim', 'Trees', [
+    'String Trimmers', 'Chainsaws', 'Pole Saws & Pruners', 'Edgers', 'Leaf Blowers'
+  ]),
+  ...department('EQUIPMENT', 33, 'Washers & Sprayers', 'SprayCan', ['Pressure Washers', 'Sprayers']),
+  ...department('EQUIPMENT', 34, 'Mowers & Vehicles', 'Trees', ['Zero-Turn Mowers', 'ATVs & Utility Vehicles'])
+];

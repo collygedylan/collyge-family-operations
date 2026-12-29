@@ -59,7 +59,7 @@ export async function verifyInventoryServer(send, run) {
 }
 
 async function verifyBackfill(send, run, db, directory) {
-  const seeds = inventorySnapshot().items.filter(row => row.stock_photo_url);
+  const seeds = inventorySnapshot().items.slice(0, 90).filter(row => row.stock_photo_url);
   assert.equal(seeds.length, 90);
   const image = await readFile(new URL('../' + seeds[0].stock_photo_url, import.meta.url));
   let calls = 0;
@@ -136,10 +136,11 @@ async function checkThumbnails(items) {
 
 async function checkReadyOnHome() {
   document.querySelector('.sr-bottom a').click();
+  let label;
   for (let i = 0; i < 100; i++) {
-    const label = document.querySelector('#workspaces [data-stock-tab=SUPPLIES] small')?.textContent;
-    if (label === 'Supplies 35 · 1 ready project') return;
+    label = document.querySelector('#workspaces [data-stock-tab=SUPPLIES] small')?.textContent;
+    if (label === 'Supplies 44 · 1 ready project') return;
     await new Promise(resolve => setTimeout(resolve, 30));
   }
-  throw Error('Ready project or supply count missing on Home after receipt');
+  throw Error('Unexpected Home supply count after receipt: ' + label);
 }

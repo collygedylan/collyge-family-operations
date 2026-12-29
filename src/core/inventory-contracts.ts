@@ -1,6 +1,6 @@
 export type UUID = `${string}-${string}-${string}-${string}-${string}`;
-export type TopTab = 'TOOLS' | 'SUPPLIES' | 'HOLIDAY_DECOR';
-export type UnitLabel = 'units' | 'boxes' | 'rolls' | 'stakes' | 'cords' | 'kits' | 'tubes' | 'cans' | 'boards' | 'packs';
+export type TopTab = 'TOOLS' | 'EQUIPMENT' | 'SUPPLIES' | 'HOLIDAY_DECOR';
+export type UnitLabel = 'units' | 'boxes' | 'rolls' | 'stakes' | 'cords' | 'kits' | 'tubes' | 'cans' | 'boards' | 'packs' | 'knobs' | 'jugs';
 export type PhotoStatus = 'NONE' | 'QUEUED' | 'CLEANING' | 'READY' | 'USE_RAW';
 export type ProjectStatus = 'WAITING_ON_SUPPLIES' | 'READY_TO_START' | 'IN_PROGRESS' | 'COMPLETED';
 export type SourceType = 'RAPID_AUDIT' | 'SINGLE_PHOTO' | 'RECEIPT_SCAN' | 'MANUAL_STEPPER';
@@ -16,6 +16,7 @@ export interface InventoryCategory {
 }
 
 export interface InventorySpecs {
+  shop_batch_three?: boolean;
   location_balances?: Record<string, number>;
   bulb_count?: number;
   wire_color?: string;

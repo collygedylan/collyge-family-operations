@@ -23,7 +23,7 @@ export function stockroomTab(hash) {
   return Object.hasOwn(tabs, tab) ? tab : 'ALL';
 }
 
-const symbols = { ALL: 'Grid', TOOLS: 'Tools', SUPPLIES: 'Box', HOLIDAY_DECOR: 'TreePine', PROJECTS: 'Clipboard' };
+const symbols = { ALL: 'Grid', TOOLS: 'Tools', SUPPLIES: 'Box', EQUIPMENT: 'Trees', HOLIDAY_DECOR: 'TreePine', PROJECTS: 'Clipboard' };
 export const modes = {
   rapid: 'Rapid Shop Walkaround', single: 'Single Item Photo', receipt: 'Scan Store Receipt', manual: 'Manual Entry'
 };
@@ -71,7 +71,8 @@ export function layout() {
 function tabButtons(active, ready, bottom) {
   return Object.entries(tabs).map(([key, label]) => {
     const project = key === 'PROJECTS';
-    const name = bottom && key === 'HOLIDAY_DECOR' ? 'Holiday' : label;
+    const compact = { HOLIDAY_DECOR: 'Holiday', ALL: 'All', EQUIPMENT: 'Equip.' };
+    const name = bottom ? compact[key] ?? label : label;
     const count = project && !bottom ? `<span class="sr-ready" data-on="${ready > 0}">• ${ready} Ready</span>` : '';
     return `<button data-page="${key}" aria-pressed="${active === key}">${icon(symbols[key])}${name}${count}</button>`;
   }).join('');
@@ -205,7 +206,7 @@ function subtitle(item) {
 function card({ item, primary, category, target, location }, index) {
   const local = location ? `<strong>${format(target.count)} in ${h(location)} · ${format(item.qty_on_hand)} total</strong>` : '';
   const split = Object.keys(item.location_balances).length > 1;
-  const caption = !location && split ? '± ' + h(target.name) : 'Increase by';
+  const caption = !location && split ? '± ' + h(target.name) : '± N';
   const id = h(item.id);
   const cross = primary.id !== category.id ? `<span class="sr-cross">Cross-Listed in ${tabs[primary.top_tab]}</span>` : '';
   return `<article class="sr-product" data-id="${id}">
@@ -220,7 +221,7 @@ function card({ item, primary, category, target, location }, index) {
       <div class="sr-step">
         <button aria-label="Decrease ${h(item.name)} in ${h(target.name)}" data-delta="-1" ${target.count ? '' : 'disabled'}>−</button>
         <button type="button" data-increase="${id}" aria-haspopup="dialog"
-          aria-label="Increase by an amount for ${h(item.name)}, ${format(item.qty_on_hand)} ${h(item.unit_label)} on hand">
+          aria-label="Adjust quantity or move stock for ${h(item.name)}, ${format(item.qty_on_hand)} ${h(item.unit_label)} on hand">
           <b>${format(location ? target.count : item.qty_on_hand)}</b><span>${caption}</span>
         </button>
         <button aria-label="Increase ${h(item.name)} in ${h(target.name)}" data-delta="1">+</button>

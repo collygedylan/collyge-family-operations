@@ -1,5 +1,7 @@
 import type { InventoryCategory, InventoryItem, UUID } from './inventory-contracts.ts';
 
+export declare const stockroomTaxonomy: InventoryCategory[];
+export declare function reconcileBatch(item: InventoryItem): InventoryItem;
 export declare const lowesTaxonomy: InventoryCategory[];
 export declare function auditedInventory(categories: InventoryCategory[]): Omit<InventoryItem,
   'total_length_ft' | 'updated_at' | 'raw_photo_url'>[];

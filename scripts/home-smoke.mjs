@@ -9,9 +9,9 @@ export function verifyHomeLinks() {
   const initial = inventorySnapshot();
   const labels = homeStockLabels(initial);
   assert.deepEqual(labels, {
-    ALL: '90 SKUs',
+    ALL: '111 SKUs',
     TOOLS: '43 SKUs · 52 units',
-    SUPPLIES: 'Supplies 32 · 0 ready projects',
+    SUPPLIES: 'Supplies 41 · 0 ready projects',
     HOLIDAY_DECOR: '16 SKUs · 606.8 ft lights'
   });
   for (const tab of [...Object.keys(labels), 'PROJECTS']) {
@@ -29,5 +29,5 @@ export function verifyHomeLinks() {
   const ready = inventoryCommand(project.data, 'requirement', {
     project_id: project.result.id, inventory_item_id: id, required_qty: 1, is_consumable: false
   });
-  assert.equal(homeStockLabels(ready.data).SUPPLIES, 'Supplies 32 · 1 ready project');
+  assert.equal(homeStockLabels(ready.data).SUPPLIES, 'Supplies 41 · 1 ready project');
 }

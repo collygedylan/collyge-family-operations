@@ -166,10 +166,10 @@ export async function checkOverview() {
   const labels = selector => [...root.querySelector(selector).children].map(node => node.textContent.trim());
   const top = labels('.sr-pills');
   const bottom = labels('.sr-bottom');
-  if (top.slice(0, 4).join() !== 'Stock Room,Tools,Supplies,Holiday Decor' || !/^Projects\s*• \d+ Ready$/.test(top[4])) {
+  if (top.slice(0, 5).join() !== 'Stock Room,Tools,Supplies,Equipment,Holiday Decor' || !/^Projects\s*• \d+ Ready$/.test(top[5])) {
     throw Error('Top tabs ' + top.join());
   }
-  if (bottom.join() !== 'Dashboard,Stock Room,Tools,Supplies,Holiday,Projects') throw Error('Bottom tabs ' + bottom.join());
+  if (bottom.join() !== 'Dashboard,All,Tools,Supplies,Equip.,Holiday,Projects') throw Error('Bottom tabs ' + bottom.join());
   for (const tab of root.querySelectorAll('.sr-pills,.sr-pills button,.sr-bottom,.sr-bottom>*')) {
     if (tab.scrollWidth > tab.clientWidth + 1 || tab.scrollHeight > tab.clientHeight + 1) throw Error('Tab overflow ' + tab.textContent);
   }
@@ -178,7 +178,7 @@ export async function checkOverview() {
       await new Promise(resolve => requestAnimationFrame(resolve));
     }
     const items = [...root.querySelectorAll('.sr-product')];
-    if (items.length !== 90 || new Set(items.map(row => row.dataset.id)).size !== 90) throw Error('Expected 90 distinct SKUs');
+    if (items.length !== 111 || new Set(items.map(row => row.dataset.id)).size !== 111) throw Error('Expected 111 distinct SKUs');
   }
   await verifyCatalog();
   if (!root.querySelector('.sr-pills [data-page=ALL][aria-pressed=true]')) throw Error('Wrong default overview');

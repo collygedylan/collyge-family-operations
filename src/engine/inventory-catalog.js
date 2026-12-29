@@ -6,11 +6,11 @@ import { findRow } from './project-readiness.js';
 
 /** @typedef {{department:string, aisle:string, stock:string, query:string, location:string, retainedId?:string, retainedQuery?:string}} Filter */
 export const tabs = {
-  TOOLS: 'Tools', SUPPLIES: 'Supplies', HOLIDAY_DECOR: 'Holiday Decor', PROJECTS: 'Projects'
+  TOOLS: 'Tools', SUPPLIES: 'Supplies', EQUIPMENT: 'Equipment', HOLIDAY_DECOR: 'Holiday Decor', PROJECTS: 'Projects'
 };
 
 /** @type {UnitLabel[]} */
-export const units = ['units', 'boxes', 'rolls', 'stakes', 'cords', 'kits', 'tubes', 'cans', 'boards', 'packs'];
+export const units = ['units', 'boxes', 'rolls', 'stakes', 'cords', 'kits', 'tubes', 'cans', 'boards', 'packs', 'knobs', 'jugs'];
 
 /** @param {number} value */
 export const format = value => value.toLocaleString('en-US', { maximumFractionDigits: 15 });

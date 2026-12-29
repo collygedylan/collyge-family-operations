@@ -8,7 +8,7 @@ export function locationPills(root, items, selected) {
     for (const name of Object.keys(item.location_balances)) counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   if (selected && !counts.has(selected)) counts.set(selected, 0);
-  const options = [['', items.length], ...counts];
+  const options = [['', items.length], ...buildings.map(name => [name, counts.get(name)])];
   root.querySelector('.sr-buildings').innerHTML = options.map(([name, count]) =>
     `<button data-building="${h(name)}" aria-pressed="${name === selected}">${h(name || 'All')} <span>${count}</span></button>`
   ).join('');
@@ -43,8 +43,9 @@ function panelContent(state) {
     const fields = names.map((name, i) => countField(name, 'count' + i, stockTarget(item, name).count));
     return '<div class="sr-pair">' + fields.join('') + '</div>';
   }
+  const label = mode === 'increase' ? 'Increase by' : 'Decrease by';
   return `<div class="sr-pair">${selectPlace('Building', 'to', names, target.name)}
-    ${countField(mode === 'increase' ? 'Increase by' : 'Decrease by', 'delta')}</div>`;
+    <label>${label}<input name="delta" type="text" inputmode="decimal" required autocomplete="off"></label></div>`;
 }
 
 function command(state, values) {
@@ -56,8 +57,9 @@ function command(state, values) {
     const location_balances = Object.fromEntries(names.map((name, i) => [name, Number(values['count' + i])]));
     return { ...ref, operation: mode, location_balances };
   }
-  const amount = Number(values.delta);
-  if (!(amount > 0)) throw Error('Enter a positive quantity.');
+  const text = values.delta.trim();
+  const amount = Number(text);
+  if (!/^\+?(?:\d+\.?\d*|\.\d+)$/.test(text) || !(amount > 0)) throw Error('Enter a positive quantity.');
   return { ...ref, operation: 'adjust', to: values.to, delta: mode === 'increase' ? amount : -amount };
 }
 
@@ -82,8 +84,7 @@ function preview(form, state) {
   const field = form.elements.namedItem('amount') || form.elements.namedItem('delta');
   const count = stockTarget(state.item, values.from || values.to).count;
   if (field) {
-    field.max = String(state.mode === 'increase' ? Number.MAX_SAFE_INTEGER - state.item.qty_on_hand : count);
-    field.setCustomValidity(field.value && field.valueAsNumber <= 0 ? 'Enter a positive quantity.' : '');
+    field.setCustomValidity('');
   }
   if (field && !field.value) {
     output.textContent = format(count) + ' in ' + (values.from || values.to);
@@ -93,6 +94,7 @@ function preview(form, state) {
     const result = locationChange(state.item, command(state, values));
     output.textContent = 'New total · ' + amountLabel(result.quantity, state.item.unit_label) + ' · ' + result.location;
   } catch (error) {
+    field?.setCustomValidity(error.message);
     output.textContent = error.message;
   }
 }

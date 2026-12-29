@@ -3,7 +3,7 @@
 import { adjustStock, locationChange, savedStock, stockFields, stockTarget } from './inventory-locations.js';
 import { newId } from './uuid.js';
 
-import { lowesTaxonomy, migratePhoto, missingInventory } from './inventory-seed.js';
+import { stockroomTaxonomy, migratePhoto, missingInventory, reconcileBatch } from './inventory-seed.js';
 import { units } from '../engine/inventory-catalog.js';
 import { applyPhoto, queuePhoto, receiptCommand, recordCapture } from '../engine/intake-commands.js';
 import {
@@ -15,7 +15,7 @@ const seededAt = new Date().toISOString();
 /** @param {InventorySnapshot} data */
 function mergeCatalog(data) {
   const known = new Set(data.categories.map(row => row.id));
-  const missing = lowesTaxonomy.filter(seed => !known.has(seed.id) && !data.categories.some(category =>
+  const missing = stockroomTaxonomy.filter(seed => !known.has(seed.id) && !data.categories.some(category =>
     category.top_tab === seed.top_tab && category.department === seed.department &&
     category.subcategory === seed.subcategory));
   data.categories = [...data.categories, ...structuredClone(missing)].sort((a, b) => a.sort_order - b.sort_order);
@@ -42,6 +42,12 @@ export function inventorySnapshot() {
 export function hydrateInventory(data) {
   data.transactions ??= [];
   mergeCatalog(data);
+  data.items = data.items.map(reconcileBatch);
+  return normalizeStock(data);
+}
+
+/** @param {InventorySnapshot} data */
+function normalizeStock(data) {
   data.items = data.items.map(item => {
     const fields = stockFields(item);
     const total_length_ft = Number((fields.qty_on_hand * (item.length_ft_each ?? 0)).toPrecision(15));
@@ -70,7 +76,7 @@ function newAisle(data, input) {
 function safePhoto(value) {
   const url = value?.trim();
   if (!url) return null;
-  if (/^\.\/assets\/inventory-stock\/[a-z0-9-]+\.webp(?:\?v=\d+)?$/.test(url) || /^data:image\/(jpeg|png|webp);base64,/i.test(url)) return url;
+  if (/^\.\/(?:assets|src)\/inventory-stock\/[a-z0-9-]+\.webp(?:\?v=\d+)?$/.test(url) || /^data:image\/(jpeg|png|webp);base64,/i.test(url)) return url;
   if (/^https:\/\//i.test(url) || /^\/(?![\\/])/.test(url) || /^local-photo:[a-f0-9-]{36}$/.test(url)) return url;
   throw Error('Use an HTTPS or site-relative photo URL.');
 }
@@ -111,6 +117,7 @@ function saveItem(data, input, now) {
     length_ft_each: input.length_ft_each ? quantity(input.length_ft_each, true) : null,
     specs_json: input.specs_json ?? {}, updated_at: now
   };
+  if (item?.specs_json.shop_batch_three) row.specs_json = { ...row.specs_json, shop_batch_three: true };
   if (item) Object.assign(item, row);
   else data.items.push(row);
   if (input.intake) recordCapture(data, row, input, now);
@@ -177,7 +184,7 @@ export function inventoryCommand(snapshot, action, input, now = new Date().toISO
   const data = structuredClone(snapshot);
   const result = commands[action](data, input, now);
   const events = evaluateProjectReadiness(data, now);
-  hydrateInventory(data);
+  normalizeStock(data);
   preserveStorageShape(snapshot, data);
   return { data, result, events };
 }

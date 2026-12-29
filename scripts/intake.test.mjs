@@ -66,7 +66,8 @@ test('backfill preserves 90 bundled photos, retries failure and processes only m
   const path = 'backfill-stock-photos';
   const catalog = (await post('snapshot')).items;
   assert.equal(catalog.length, 90);
-  const expected = inventorySnapshot().items;
+  // The local SQL fixture covers the original catalog. Batch 3 ships via Sheets and browser storage.
+  const expected = inventorySnapshot().items.slice(0, 90);
   const bundled = new Map(expected.filter(row => row.stock_photo_url).map(row => [row.id, row.stock_photo_url]));
   assert.equal(new Set(bundled.values()).size, 90);
   assert.deepEqual(new Set(catalog.map(row => row.id)), new Set(expected.map(row => row.id)));

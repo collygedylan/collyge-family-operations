@@ -274,7 +274,7 @@ async function checkClient() {
   assert(server.tables.Zones.length === 8 && server.tables.Schedule_Tasks.length && countPlants(client.getSnapshot().Crop_Blocks).production === 6108, 'Seed sync');
   await client.signIn(login);
   await assert.rejects(householdRequest('household_status', { username: 'dylan_collyge' }), { message: 'unauthorized' });
-  assert.equal(server.tables.App_Settings.filter(row => row.key.startsWith('stockroom_inventory_items_')).length, 90);
+  assert.equal(server.tables.App_Settings.filter(row => row.key.startsWith('stockroom_inventory_items_')).length, 111);
   server.rejectBatch = true;
   const duration = await checkQueue(server);
   for (const verify of [checkMapZones, checkSchedule, checkInventory, checkWoodshop, checkTax]) await verify(server.tables);

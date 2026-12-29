@@ -200,11 +200,13 @@ test('rollback and temporary coverage do not publish, bulk updates cover multipl
 test('every catalog ID resolves to a different reviewed WebP with a complete RIFF payload', async () => {
   const { inventorySnapshot } = await import('../src/core/inventory-store.js');
   const { items } = inventorySnapshot();
-  assert.equal(items.length, 90);
+  assert.equal(items.length, 111);
+  const missing = items.filter(row => row.photo_status !== 'READY' || !row.stock_photo_url);
+  assert.deepEqual(missing.map(row => row.name), [], 'Missing reviewed product photos');
   const digests = new Set();
   for (const item of items) {
     assert.equal(item.photo_status, 'READY');
-    assert.match(item.stock_photo_url, /^\.\/assets\/inventory-stock\/[a-z0-9-]+\.webp\?v=08$/);
+    assert.match(item.stock_photo_url, /^\.\/(?:assets|src)\/inventory-stock\/[a-z0-9-]+\.webp\?v=08$/);
     const bytes = await readFile(new URL('../' + item.stock_photo_url, import.meta.url));
     assert(bytes.length > 1024, item.name);
     assert.equal(bytes.toString('ascii', 0, 4), 'RIFF');
@@ -213,5 +215,5 @@ test('every catalog ID resolves to a different reviewed WebP with a complete RIF
     assert.match(bytes.toString('ascii', 12, 16), /^VP8[ XL]$/);
     digests.add(createHash('sha256').update(bytes).digest('hex'));
   }
-  assert.equal(digests.size, 90);
+  assert.equal(digests.size, 111);
 });

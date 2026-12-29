@@ -1,6 +1,6 @@
 import { hydrateInventory, inventoryBase } from '../core/inventory-store.js';
 import { stockFields } from '../core/inventory-locations.js';
-import { isInventorySeed, migratePhoto } from '../core/inventory-seed.js';
+import { isInventorySeed, migratePhoto, reconcileBatch } from '../core/inventory-seed.js';
 
 const prefix = 'stockroom_';
 const tableNames = {
@@ -95,9 +95,10 @@ export function inventorySeedRows(remote, cached) {
     const keepSplit = prior?.location_balances && !current?.location_balances &&
       Object.keys(prior.location_balances).length > 1 &&
       !(Date.parse(current?.updated_at) > Date.parse(prior.updated_at));
-    const item = migratePhoto(keepSplit ? prior : current ?? prior ?? row);
+    const item = migratePhoto(reconcileBatch(keepSplit ? prior : current ?? prior ?? row));
     const fields = stockFields(item);
-    if (current === item && item.location_balances && item.location === fields.location &&
+    if (current === item && JSON.stringify(item.location_balances) === JSON.stringify(fields.location_balances) &&
+        item.location === fields.location &&
         item.quantity === fields.quantity && item.qty_on_hand === fields.quantity &&
         item.storage_location === fields.location) continue;
     rows.push({ key: tableKey('items') + row.id, value: serialized({ ...item, ...fields }) });

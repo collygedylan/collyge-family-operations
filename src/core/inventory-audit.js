@@ -13,7 +13,7 @@ function auditId(key) {
 
 /** @param {number} key @param {string} aisle @param {string} name
  * @param {Partial<Omit<AuditedItem, 'id' | 'aisle' | 'name'>>} fields @returns {AuditedItem} */
-function item(key, aisle, name, fields) {
+export function item(key, aisle, name, fields) {
   return {
     id: auditId(key), aisle, name, brand: null, item_number: null, model_number: null, upc: null,
     qty_on_hand: 1, unit_label: 'units', length_ft_each: null, specs_json: {}, storage_location: 'Wood Shop',

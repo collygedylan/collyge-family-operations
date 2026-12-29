@@ -132,14 +132,14 @@ function legacyInventory() {
 }
 
 function assertUpgrade(data) {
-  assert.equal(data.items.length, 90);
-  assert.equal(new Set(data.items.map(item => item.id)).size, 90);
+  assert.equal(data.items.length, 111);
+  assert.equal(new Set(data.items.map(item => item.id)).size, 111);
   assert.equal(data.items.filter(row => row.model_number === 'TRS-5CF-K').length, 2);
   const saved = data.items.find(row => row.name === 'Saved product');
   assert.equal(saved.qty_on_hand, 78);
   assert.equal(saved.storage_location, 'Custom rack');
   assert(data.items.some(row => row.model_number === 'DSVT3R770'));
-  assert.equal(data.categories.length, 98);
+  assert.equal(data.categories.length, 110);
 }
 
 test('partial legacy catalogs merge all missing seeds without reverting saved rows or colliding spades', () => {
@@ -150,10 +150,10 @@ test('partial legacy catalogs merge all missing seeds without reverting saved ro
   const remote = { inventory_items: Object.freeze(prior.items), inventory_categories: Object.freeze(prior.categories) };
   assertUpgrade(sheetsInventory(remote));
   const cached = { inventory_items: structuredClone(upgraded.items) };
-  legacyRow(cached.inventory_items.at(-1)).qty_on_hand = 86;
+  legacyRow(cached.inventory_items.find(row => row.model_number === 'DSVT3R770')).qty_on_hand = 86;
   const patch = inventorySeedRows(remote, cached);
-  assert.equal(patch.length, 90);
-  assert.equal(patch.filter(record => !prior.items.some(item => record.key.endsWith(item.id))).length, 27);
+  assert.equal(patch.length, 111);
+  assert.equal(patch.filter(record => !prior.items.some(item => record.key.endsWith(item.id))).length, 48);
   const saved = sheetsInventory({ ...remote, App_Settings: patch });
   assertUpgrade(saved);
   assert.equal(saved.items.find(row => row.model_number === 'DSVT3R770').qty_on_hand, 86);
@@ -184,7 +184,7 @@ function legacyDevice(t, tables) {
   return key;
 }
 
-test('cached 63 Settings items boot as 90 and sync migration and absent 27 once with write permission', async t => {
+test('cached 63 Settings items boot as 111 and sync migration and absent 48 once with write permission', async t => {
   const remote = structuredClone(blueprint());
   const { items } = legacyInventory();
   const prefix = 'stockroom_inventory_items_';
@@ -208,10 +208,10 @@ test('cached 63 Settings items boot as 90 and sync migration and absent 27 once 
   permission = 'FULL_EDIT';
   assertUpgrade(sheetsInventory(await syncNow()));
   assertUpgrade(sheetsInventory(await syncNow()));
-  assert.deepEqual(writes, [90]);
+  assert.deepEqual(writes, [111]);
   const count = tables => tables.App_Settings.filter(row => row.key.startsWith(prefix)).length;
-  assert.equal(count(remote), 90);
-  assert.equal(count(JSON.parse(localStorage.getItem(key)).tables), 90);
+  assert.equal(count(remote), 111);
+  assert.equal(count(JSON.parse(localStorage.getItem(key)).tables), 111);
 });
 
 test('reconcile blank and obsolete stock photos without overwriting edits or private photos', () => {

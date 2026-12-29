@@ -35,14 +35,17 @@ async function verifySyncedCards() {
   await syncNow();
   const catalog = inventorySnapshot().items;
   const added = catalog.slice(63);
+  if (added.slice(0, 27).at(-1)?.model_number !== 'DSVT3R770' || added.length !== 48) {
+    throw Error('Incomplete Batch 2 or Batch 3 audit');
+  }
   const prefix = 'stockroom_inventory_items_';
   const rows = getSnapshot().App_Settings.filter(row => row.key.startsWith(prefix));
   const saved = JSON.parse(rows.find(row => row.key === prefix + catalog[1].id).value);
   if (saved.qty_on_hand !== 78 || saved.storage_location !== 'Legacy rack') throw Error('Lost legacy edits');
-  if (reads[0] !== 63 || reads.at(-1) !== 90 || rows.length !== 90) throw Error('Unexpected sync reads ' + reads);
+  if (reads[0] !== 63 || reads.at(-1) !== 111 || rows.length !== 111) throw Error('Unexpected sync reads ' + reads);
   const repaired = [...added, catalog[1], catalog[2]];
-  if (writes.length !== 1 || writes[0].length !== 90 || new Set(writes[0]).size !== 90 || !repaired.every(item => writes[0].includes(prefix + item.id))) {
-    throw Error('Expected 63 migrations including two photo repairs and 27 new SKUs');
+  if (writes.length !== 1 || writes[0].length !== 111 || new Set(writes[0]).size !== 111 || !repaired.every(item => writes[0].includes(prefix + item.id))) {
+    throw Error('Expected 63 migrations including two photo repairs and 27 Batch 2 + 21 Batch 3 SKUs');
   }
   const photos = new Map(rows.map(row => [row.key, JSON.parse(row.value).stock_photo_url]));
   if (!repaired.every(item => photos.get(prefix + item.id) === item.stock_photo_url)) throw Error('Wrong Sheets photo');
@@ -52,17 +55,18 @@ async function verifySyncedCards() {
     const total = document.querySelector('.sr-totals')?.textContent;
     const home = document.querySelector('[data-stock-tab=ALL] small')?.textContent;
     const spade = catalog.find(row => row.model_number === 'TRS-5CF-K 35251');
-    if (home === '90 SKUs' && total?.includes('90 Items') && cards.length === 90 && ids.size === 90 &&
+    if (home === '111 SKUs' && total?.includes('111 Items') && cards.length === 111 && ids.size === 111 &&
         ids.has(spade.id) && added.every(item => ids.has(item.id))) return true;
     await new Promise(resolve => requestAnimationFrame(resolve));
   }
-  throw Error('Missing upgraded Dashboard count, Stock Room total or Batch 2 cards');
+  throw Error('Missing upgraded Dashboard count, Stock Room total or Batch 2 or Batch 3 cards');
 }
 
 async function verifyLocationPhotos(location, count) {
-  const field = document.querySelector('.sr-filters [name=location]');
-  field.value = location;
-  field.dispatchEvent(new Event('change', { bubbles: true }));
+  const chip = document.querySelector('.sr-buildings [data-building="' + location + '"]');
+  if (chip?.querySelector('span').textContent !== String(count)) throw Error('Wrong building count for ' + location);
+  chip.click();
+  if (document.querySelector('.sr-filters [name=location]').value !== location) throw Error('Unsynced location filter');
   const grid = document.querySelector('.sr-grid');
   for (let i = 0; i < 90 && grid.querySelector('template'); i++) {
     await new Promise(resolve => requestAnimationFrame(resolve));
@@ -89,6 +93,7 @@ async function checkBulkIncrease() {
   const find = () => data.App_Settings.find(row => row.value.includes('1984-10'));
   const prior = find();
   const item = JSON.parse(prior.value);
+  if (item.quantity !== 71) throw Error('Missing one-time spike adjustment');
   const selector = '[data-id="' + item.id + '"]';
   const search = get('[type=search]');
   search.value = '1984-10';
@@ -102,7 +107,7 @@ async function checkBulkIncrease() {
     input.dispatchEvent(new Event('input'));
     if (input.checkValidity()) throw Error('Accepted invalid delta');
   }
-  input.value = '8';
+  input.value = '+8';
   input.dispatchEvent(new Event('input'));
   const total = item.qty_on_hand + 8;
   if (!get('dialog output').textContent.includes(total + ' stakes')) throw Error('Missing bulk preview');
@@ -140,12 +145,13 @@ export async function verifyStockUpgrade(device, send, run, openRoute) {
     if (!ready) continue;
     await run(openRoute, 'stockroom');
     assert(await run(verifySyncedCards));
-    await run(verifyLocationPhotos, '', 90);
-    await run(verifyLocationPhotos, 'Wood Shop', 80);
+    await run(verifyLocationPhotos, '', 111);
+    await run(verifyLocationPhotos, 'Barn', 16);
+    await run(verifyLocationPhotos, 'Wood Shop', 85);
     await run(checkBulkIncrease);
     await checkBuildings(send, run);
     await run(openRoute, 'home');
-    console.log(device + ' | persisted 63 -> 90 cards, photos, Wood Shop, Dashboard and filtered +8 after stale sync, moves and splits after reload verified');
+    console.log(device + ' | persisted 63 -> 90 + 21 cards, photos, Wood Shop, Dashboard and filtered +8 after stale sync, moves and splits after reload verified');
     return;
   }
   throw Error('Legacy Stock Room did not sync on boot');
@@ -171,10 +177,10 @@ export async function studioChecks(device) {
   const photos = () => [...root.querySelectorAll('.sr-grid .sr-photo img')];
   for (let n = 0; n < 60 && root.querySelector('.sr-grid template'); n++) await new Promise(resolve => requestAnimationFrame(resolve));
   const images = photos();
-  if (root.querySelectorAll('.sr-grid .sr-product').length !== 90 ||
+  if (root.querySelectorAll('.sr-grid .sr-product').length !== 111 ||
       get('.sr-photo svg')) throw Error('Unexpected product fallback');
-  if (images.length !== 90 || new Set(images.map(img => img.src)).size !== 90) {
-    throw Error('Expected 90 distinct studio photos');
+  if (images.length !== 111 || new Set(images.map(img => img.src)).size !== 111) {
+    throw Error('Expected 111 distinct studio photos');
   }
   for (const [i, img] of images.entries()) {
     const style = getComputedStyle(img);
@@ -209,7 +215,7 @@ export function catalogChecks(device) {
   const columns = getComputedStyle(get('.sr-grid')).gridTemplateColumns.split(' ').length;
   verify(columns === (device === 'phone' ? 1 : 2), 'card columns');
   verify(!document.querySelector('#workspace-menu').offsetWidth && !document.querySelector('#mobile-nav').offsetWidth, 'shell overlap');
-  verify(get('.sr-bottom').children.length === 6 && get('.sr-bottom').offsetHeight > 0, 'bottom navigation');
+  verify(get('.sr-bottom').children.length === 7 && get('.sr-bottom').offsetHeight > 0, 'bottom navigation');
   verify(get('.sr-pills').scrollWidth <= get('.sr-pills').clientWidth + 1, 'clipped top pills');
   click('[data-page=HOLIDAY_DECOR]');
   verify(get('.sr-totals').textContent.includes('606.8 ft') && get('.sr-totals').textContent.includes('50 ft'), 'footage');
