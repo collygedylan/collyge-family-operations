@@ -73,7 +73,7 @@ export function staking(part, spacings) {
   const lane = centers * 12 - width - 3;
   const steps = spacings ?? [part.rows[0].spacing];
   return `${width}″ inside / ${width + 3}″ outside · ${lane}″ clear lane · ${distance(centers)} centers · `
-    + steps.map(distance).join(' / ') + ' in-row · 14.0 ft off bed, west/perimeter & drives · 18.0 ft off east fence';
+    + steps.map(distance).join(' / ') + ' in-row · Turn 14′ off bed, west/perimeter & drives · 18′ east fence';
 }
 
 function badge([n, cluster, name, count, flow, start, end, inlet, regulator, last]) {
@@ -111,7 +111,7 @@ function layout(id, cards) {
   return `<section style="--zone:${zone.color}"><h3>${zone.name} · ${fullGoal}${zone.length ? ' · ' + zone.length + ' ft' : ''}</h3>
     ${meter('Got', liveGot, fullGoal)}${meter('Planted', planted, fullGoal)}
     <p>${staking({ zone: id }, spacing)}</p>
-    ${zone.centers ? '1½″ 2×6 boards · ' + (id === 'B2' ? '7 ft 3 in' : '6 ft 9 in') + ' clear board-to-board · PBM dual 18″ wipers · 60″ Big Dog · turn from flowerbed inner board' : ''}
+    ${zone.centers ? '1½″ 2×6 boards · ' + (id === 'B2' ? '7 ft 3 in' : '6 ft 9 in') + ' clear board-to-board · PBM dual 18″ wipers · 60″ Big Dog · 14.0 ft clear from flowerbed inner board, perimeter fences &amp; drives · 18.0 ft from east roadside fence' : ''}
     ${zone.valves.map(n => badge(hydraulics[n - 1])).join('')}
     <div class="diagram">${diagram(entries, zone)}</div></section>`;
 }

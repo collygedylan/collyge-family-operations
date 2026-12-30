@@ -34,7 +34,7 @@
 .field-row{display:grid;grid-template-columns:54px 56px 1fr;gap:6px;padding:6px 0;font-size:12px}
 .field-row span:last-child{padding-bottom:5px;background:linear-gradient(var(--zone),var(--zone)) left bottom/var(--span) 3px no-repeat}
 .tier{border-left:4px solid var(--zone)}
-.drive .funnel-card.cfo-op-card{gap:2px;padding:4px 6px}
+.drive .funnel-card.cfo-op-card{gap:1px;padding:2px 6px}
 .drive .funnel-card .op-head{grid-template-columns:auto 1fr auto auto;gap:0 4px;grid-template-rows:18px 14px}
 .drive .funnel-card .op-head small{color:#93e6c8}
 .drive .funnel-card .op-owner{font-size:10px;min-height:18px}
@@ -45,7 +45,7 @@
 .drive .funnel-card .cfo-six-metrics dt{height:20px;white-space:normal;font:600 9px/10px system-ui;color:white;display:grid;align-items:center}
 .drive .funnel-card .cfo-six-metrics dd{font:700 13px/15px system-ui}
 .drive .funnel-card .cfo-six-metrics div:nth-child(even) dd{color:#93f7d7}
-.stake-strip{grid-column:1/-1;line-height:13px;font-size:10.5px;color:#ffe3b7;font-weight:550;letter-spacing:-.1px}
+.stake-strip{grid-column:1/-1;line-height:12px;font-size:10.5px;color:#ffe3b7;font-weight:550;letter-spacing:-.1px}
 .plant-log{width:min(94vw,380px);padding:18px;border:1px solid #627976;background:#1d1a20;color:white;border-radius:18px}
 .plant-log::backdrop{background:#000a}
 .plant-log form,.plant-log label{display:grid;gap:9px;min-width:0}
