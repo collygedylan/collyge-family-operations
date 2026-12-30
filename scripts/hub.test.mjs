@@ -24,22 +24,61 @@ test('single portal launcher allowlists HTTPS origins and suppresses opener and 
   assert.equal(calls.length, 5);
 });
 
-test('all 333 reorder links preserve identifiers, encoding and store-specific fallbacks', () => {
+const queryKeys = { lowes: 'searchTerm', amazon: 'k', walmart: 'q' };
+
+function storeQuery(store, item) {
+  const link = new URL(reorderUrl(store, item));
+  assert.equal(link.origin, portals[store].url);
+  assert.equal(link.searchParams.size, 1);
+  return link.searchParams.get(queryKeys[store]);
+}
+
+function assertProductContext(store, item) {
+  const query = storeQuery(store, item);
+  assert.match(query, /\S\s+\S/);
+  if (item.brand) assert.ok(query.startsWith(item.brand + ' '), query);
+  const product = query.slice(item.brand?.length ?? 0).replace(item.model_number ?? '', '');
+  const words = item.name.split('(')[0].match(/[a-z]{3,}/gi) ?? [];
+  assert.ok(words.some(word => product.includes(word)), query);
+}
+
+test('all 333 reorder links include product context and never a bare identifier', () => {
   const { items } = inventorySnapshot();
   assert.equal(items.length, 111);
   assert.equal(stores.length, 3);
   for (const item of items) {
     for (const store of stores) {
-      const link = new URL(reorderUrl(store, item));
-      assert.equal(link.origin, portals[store].url);
-      assert([...link.searchParams.values()][0].length);
+      assertProductContext(store, item);
     }
   }
-  const sample = { item_number: '001', model_number: 'A & B/2', upc: '00002', name: 'Drill #5' };
-  assert.equal(new URL(reorderUrl('lowes', sample)).searchParams.get('searchTerm'), '001');
-  assert.equal(new URL(reorderUrl('amazon', sample)).searchParams.get('k'), sample.model_number);
-  assert.match(reorderUrl('walmart', { ...sample, model_number: null }), /q=00002$/);
-  assert.match(reorderUrl('lowes', { name: sample.name }), /Drill%20%235$/);
+});
+
+test("sprinkler alias is specific to Lowe's and descriptive models do not displace titles", () => {
+  const { items } = inventorySnapshot();
+  const sprinkler = items.find(item => item.model_number === '1802VAN');
+  const riser = items.find(item => item.name.includes('12-ft Adjustable Pattern Shrub Riser'));
+  const bibb = items.find(item => item.name.includes('Quarter-Turn Hose Bibb'));
+  const tamper = items.find(item => item.name.includes('Steel Handle Tamper'));
+  for (const store of stores) {
+    const model = store === 'lowes' ? '1802AP' : '1802VAN';
+    assert.equal(storeQuery(store, sprinkler), 'Rain Bird ' + model + ' 2 in Pop-Up Sprinkler');
+    assert.equal(storeQuery(store, riser), 'Orbit 12 ft Adjustable Pattern Shrub Riser');
+    assert.equal(storeQuery(store, bibb), 'ProLine 3/4 in Brass Quarter Turn Hose Bibb');
+    assert.equal(storeQuery(store, tamper), 'Kobalt 10 in x 10 in Steel Handle Tamper');
+  }
+});
+
+test('store searches deduplicate words, encode titles and reject model-only input', () => {
+  const sample = {
+    brand: 'Acme', name: 'ACME Drill drill #5 (shop)', model_number: 'A & B/2',
+    lowes_item_number: '123', item_number: '001', upc: '00002'
+  };
+  for (const store of stores) {
+    assert.match(reorderUrl(store, sample), /Acme%20Drill%20%235$/);
+    assert.equal(storeQuery(store, { ...sample, mpn: 'CT-260' }), 'Acme CT-260 Drill #5');
+    assert.throws(() => reorderUrl(store, { name: '1802VAN', model_number: '1802VAN' }), /Missing product/);
+    assert.throws(() => reorderUrl(store, { name: '', model_number: 'AB123' }), /Missing product/);
+  }
 });
 
 test('pins canonicalize Google editor links, keep sheet tabs and exclude foreign or hidden rows', () => {

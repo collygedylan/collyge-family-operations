@@ -26,17 +26,62 @@ export function openService(key) {
   return openAppPortal(url, title);
 }
 
-/** @typedef {Pick<import('../core/inventory-contracts.ts').InventoryItem, 'name'|'model_number'|'upc'|'item_number'> &
- * {mpn?: string, lowes_item_number?: string}} Product */
+/** @typedef {Pick<import('../core/inventory-contracts.ts').InventoryItem, 'name'|'brand'|'model_number'> &
+ * {mpn?: string}} Product */
+
+/** @param {Product} item */
+function productModel(item) {
+  for (const value of [item.model_number, item.mpn]) {
+    const code = String(value ?? '').trim().replace(/\s+/g, ' ');
+    if (!/\d/.test(code)) continue;
+    if (/^[\da-z]+(?:-[\da-z]+)*$/i.test(code) && !/^\d+-?(in|ft|lb|pc)$/i.test(code)) return code;
+    if (/^[A-Z][A-Z\d-]* \d[\dA-Z-]*(?: [A-Z]{1,3})?$/.test(code)) return code;
+  }
+  return '';
+}
+
+/** @param {string} title */
+function cleanTitle(title) {
+  return title.replace(/\([^)]*\)/g, ' ')
+    .replace(/(\d)["″”]/g, '$1 in ')
+    .replace(/(\d)-(in|ft)\b/gi, '$1 $2')
+    .replace(/\bquarter-turn\b/gi, 'Quarter Turn')
+    .trim();
+}
+
+/** @param {string} phrase */
+function uniqueTerms(phrase) {
+  // Keep paired dimensions together so a square retains both measurements.
+  const tokens = phrase.match(/\S+ (?:in|ft) x \S+ (?:in|ft)\b|\S+/gi) ?? [];
+  const words = new Map();
+  for (const word of tokens) {
+    const key = word.toLowerCase();
+    if (!words.has(key)) words.set(key, word);
+  }
+  return [...words.values()].join(' ');
+}
+
+/** @param {keyof typeof search} store @param {Product} item */
+function searchTerm(store, item) {
+  const brand = item.brand?.trim() ?? '';
+  let title = cleanTitle(item.name ?? '');
+  let model = productModel(item);
+  const rainBird = /\brain bird\b/i.test(brand + ' ' + title);
+  if (rainBird && (/^1802VAN$/i.test(model) || /\b1802VAN\b/i.test(item.name))) {
+    model = store === 'lowes' ? '1802AP' : '1802VAN';
+    title = title.replace(/\b(?:1800\s+Series|1802VAN)\b/gi, ' ');
+  }
+  const term = uniqueTerms(brand + ' ' + model + ' ' + title);
+  if (!title || term.toLowerCase() === model.toLowerCase() || /^\S*\d\S*$/.test(term)) {
+    throw Error('Missing product name.');
+  }
+  return term;
+}
 
 /** @param {keyof typeof search} store @param {Product} item */
 export function reorderUrl(store, item) {
   if (!stores.includes(store)) throw Error('Unknown store.');
-  const codes = [item.model_number, item.mpn, item.upc];
-  if (store === 'lowes') codes.unshift(item.lowes_item_number, item.item_number);
-  const term = [...codes, item.name].map(value => String(value ?? '').trim()).find(Boolean);
-  if (!term) throw Error('Missing product name.');
-  return portals[store].url + search[store] + encodeURIComponent(term);
+  return portals[store].url + search[store] + encodeURIComponent(searchTerm(store, item));
 }
 
 /** @param {keyof typeof search} store @param {Product} item */
