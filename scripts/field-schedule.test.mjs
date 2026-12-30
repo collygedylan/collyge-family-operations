@@ -28,7 +28,10 @@ test('104 unique varieties, 81 field rows and three exact bed allocations', () =
   assert(field.every(r => r.length >= (r.qty - 1) * r.spacing));
   assert.equal(field.find(r => r.id === 'B2-R07').qty, 16);
   assert.equal(field.find(r => r.id === 'B3-R47').length, 30.6);
-  assert.deepEqual(parts.filter(p => p.rows).map(p => staking(p).includes(p.zone === 'B2' ? '87″' : '81″')).every(Boolean), true);
+  for (const part of parts.filter(p => p.rows)) {
+    assert.match(staking(part), /7\.0' \(84"\) clear lane/);
+    assert.match(staking(part), plantingZones[part.zone].width === 30 ? /32" outside.*116"/ : /26" outside.*110"/);
+  }
 });
 
 test('Survey covers all clusters, valves, landmarks and the well origin', () => {

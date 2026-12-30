@@ -54,3 +54,71 @@
 .plant-log input{text-align:center}
 .plant-log button[type=submit]{background:#146350}
 .plant-log output{color:#ffa7ae}
+.drive [data-build]:empty{display:none}
+.build-pills,.build-parts{grid-column:1/-1;min-width:0;font-variant-numeric:tabular-nums}
+.build-pills{display:flex;flex-wrap:wrap;gap:3px;margin:4px 0}
+.build-pills span{background:#24374e;color:#e0f0ff;border:1px solid #54759a;border-radius:12px;padding:3px 7px;font:650 11px/15px system-ui}
+.build-pills span[data-active=true]{background:#acebd9;border-color:#acebd9;color:#0b302a}
+.build-parts{color:#f3f6fa;font:11px/1.35 system-ui;cursor:auto}
+.build-parts summary{cursor:pointer;color:#99ead5;padding:7px 0;font-size:12px;font-weight:700}
+.build-parts table,.cut-sheet table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+.build-parts table{table-layout:fixed;font-size:10.5px}
+.build-parts caption{text-align:left;font-size:12px;font-weight:700;background:#18463e;color:#defff1;padding:5px}
+.build-parts :is(th,td){padding:4px 1px;text-align:center;border-bottom:1px solid #ffffff29;overflow-wrap:anywhere}
+.build-parts thead th{font-size:10px;color:#e0ccd7}
+.build-parts tfoot{background:#352e39;color:#ffe3ad;font-weight:650}
+.build-parts p{font-size:11px;line-height:1.35;color:#dfd0d6;margin:6px 0}
+.drive .stake-strip{margin:4px 0;color:#ffe3b7;line-height:1.3}
+.build-banner{background:#102d2c;border:1px solid #3f796d;border-radius:14px;padding:10px;color:#edfff8}
+.build-banner>div,.saw-tools,.saw-page header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.build-banner button,.cut-sheet button{min-height:36px;background:#a5f2d6;color:#052d24;font:bold 13px system-ui;border-radius:9px;padding:7px 12px;border:0}
+.build-banner dl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:10px 0 0;gap:8px}
+.build-banner dt{color:#ace0d4;font-size:11px}
+.build-banner dd{margin:2px 0;font:700 13px/1.25 system-ui}
+@media(max-width:760px){.build-banner dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+dialog.cut-sheet{width:min(1150px,96vw);max-width:96vw;max-height:92dvh;margin:auto;border:0;background:white;color:#14252a;border-radius:12px;padding:0;overflow:auto;color-scheme:light}
+.cut-sheet::backdrop{background:#010d15ca}
+.saw-tools{position:sticky;top:0;background:#152f33;padding:10px;z-index:1}
+.saw-tools select{flex:1;min-width:0;width:auto;color:white;background:#25474d;font:600 14px system-ui;margin:0;padding:6px;height:36px}
+.saw-tools [data-close]{background:white;color:#162f32}
+.saw-page{padding:18px;font:13px/1.25 Arial,sans-serif;overflow-wrap:anywhere}
+.saw-page header{border-bottom:2px solid;font-size:1.3em;padding-bottom:.35em}
+.saw-page h3{margin:.65em 0 .35em;font:bold 1.05em Arial,sans-serif;color:inherit}
+.saw-page p{margin:.5em 0;padding:.4em 0;border-block:1px solid}
+.saw-batches{display:grid;grid-template-columns:1fr 1fr;gap:.28em 1em}
+.saw-batches label{display:block;font:inherit;color:inherit}
+.cut-sheet input[type=checkbox]{display:inline-block;appearance:auto;vertical-align:middle;min-height:0;width:1em;height:1em;font:inherit;margin:0;accent-color:#14634d;padding:0}
+.saw-page :is(td,th){padding:.35em .2em;text-align:center;border:1px solid #879899;font:inherit;color:inherit}
+.saw-page :is(th,tfoot td){font-weight:bold;background:#e5efed}
+.saw-page :is(th,td):nth-child(2){text-align:left}
+.saw-page footer{display:grid;grid-template-columns:repeat(4,1fr);gap:1em;font:inherit;position:static;margin-top:.8em;padding-top:.6em;border-top:2px solid;color:inherit;background:none}
+.saw-page footer b{display:block;margin-bottom:.2em}
+@media screen and (max-width:1050px){
+ .saw-page{padding:10px}
+ .saw-page table,.saw-page tbody,.saw-page tfoot{display:block}
+ .saw-page thead{display:none}
+ .saw-page tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid #859597;margin:8px 0;border-radius:7px;overflow:hidden}
+ .saw-page td{display:block;border:0;padding:6px;text-align:left}
+ .saw-page td:before{content:attr(data-label);display:block;font-size:11px;color:#415860}
+ .saw-page tbody td:nth-child(-n+2){background:#e5efed;font-weight:bold}
+ .saw-page :is(td:nth-child(6),td:nth-child(7)){grid-column:span 2}
+ .saw-page footer{grid-template-columns:1fr 1fr}
+}
+@media screen and (max-width:570px){
+ .saw-page tr{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .saw-batches,.saw-page footer{grid-template-columns:1fr}
+ .saw-tools{padding:7px}
+ .saw-tools button{padding:6px 9px}
+}
+@media print{
+ @page staking{size:letter landscape;margin:0.25in}
+ html:has(.cut-sheet[open]),body:has(.cut-sheet[open]){page:staking;display:block!important;overflow:visible!important;height:auto!important;margin:0!important;padding:0!important;background:white!important}
+ body:has(.cut-sheet[open])>:not(.cut-sheet),.cut-sheet .saw-tools,.cut-sheet::backdrop{display:none!important}
+ dialog.cut-sheet[open]{page:staking;position:static!important;display:block!important;overflow:visible;max-height:none;max-width:none;width:100%;height:auto;margin:0;border:0;box-shadow:none;color:black}
+ .saw-page{padding:0;font-size:9pt;line-height:1.12}
+ .saw-page:has(tbody tr:nth-child(20)){font-size:8.5pt}
+ .saw-page :is(td,th){font-size:8pt;padding:2pt 1pt;border-color:#555}
+ .saw-page :is(td,th):is(:nth-child(1),:nth-child(3),:nth-child(6),:nth-child(7)){white-space:nowrap}
+ .saw-page:has(tbody tr:nth-child(20)) :is(td,th){padding:1pt;font-size:7.25pt}
+ .saw-page footer{font-size:.93em}
+}

@@ -1,4 +1,4 @@
-import { checkDrive } from './drive-browser-checks.mjs';
+import { checkDrive, verifyDriveGeometry } from './drive-browser-checks.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -167,7 +167,7 @@ async function verify(device, route) {
   assert(!m.broken && !m.pending, label + ' broken or unfinished images');
   if (route === 'home') assert(m.home <= 1 && m.height <= 1, label + ' scroll ' + [m.home, m.height]);
   if (route === 'drive-mode') {
-    assert(m.cards.length && Math.max(...m.cards) < 115, label + ' card height ' + Math.max(...m.cards));
+    await verifyDriveGeometry(run, send, m.cards, label);
     return Math.max(...m.cards);
   }
 }

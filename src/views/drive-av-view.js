@@ -1,4 +1,5 @@
 import { bindTools, decorateCard, driveTools, matchesField, openPlantLog, scopedHeading, syncTools, zoneOptions } from '../ui/drive-planting.js';
+import { addBuildParts, updateBuildBanner } from '../ui/drive-build.js';
 import { renderRouteList } from '../ui/mobile-nav.js';
 import { readPlantTags, tagSummaries } from '../core/plant-tag-registry.js';
 import { healthAlerts } from '../engine/gdd-growth-disease-engine.js';
@@ -27,7 +28,7 @@ function layout(av, catalog) {
       <a href="#av" ${av ? active : ''}>📦 Crop &amp; Stand AV</a>
     </nav>
     ${plantingControls([['WOODSHOP', '🪚 Shop', shop], ['', 'All', catalog.length]])}
-    ${av ? '' : driveTools()}
+    <div data-build></div>${av ? '' : driveTools()}
     <div class="drive-filters">
       <input type="search" autocomplete="off" placeholder="Search" aria-label="Search zone, crop, SKU or note">
       ${picker('zone', 'Zone or block')}${picker('owner', 'Assigned owner')}${picker('status', 'Status')}
@@ -54,6 +55,7 @@ function matches(row, filter, username) {
 }
 function filterCards(view) {
   syncTools(view);
+  updateBuildBanner(view);
   const term = view.search.value.trim().toLowerCase();
   const cards = view.cards.filter(card => (!term || searchable(card.row).includes(term)) && matches(card.row, view.filters, view.ctx.state.username));
   renderFarmCards(view.list, cards, Boolean(view.scan), view.av ? null : view.filters);
@@ -176,6 +178,7 @@ export function farmCards(rows, snapshot, view) {
       scope = selected;
       card = cardFor(row, view.av);
       if (view.chooseZone && row.allocations.length) decorateCard(card, view);
+      if (view.filters && row.allocations.length && (view.av || view.chooseZone)) addBuildParts(card, view.filters);
       card.querySelector('.op-state').textContent = status;
       card.querySelector('.op-owner').disabled = disabled;
       return card;
@@ -225,7 +228,7 @@ function reassign(view, button, row) {
 }
 function selectCard(view, event) {
   const card = event.target.closest('.farm-card');
-  if (!card || event.target.closest('a,.op-thumb')) return;
+  if (!card || event.target.closest('a,.op-thumb,.build-parts')) return;
   const owner = event.target.closest('.op-owner');
   view.error.textContent = '';
   try {

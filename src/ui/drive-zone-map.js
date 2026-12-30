@@ -1,5 +1,6 @@
 import { clusters, hydraulics, landmarks, shapes } from '../core/farm-survey.js';
 import { plantingZones } from '../core/planting-zones.js';
+import { centerSpec } from './drive-cut-sheet.js';
 import { rollup } from '../engine/plant-funnel.js';
 
 const points = pairs => pairs.map(([x, y]) => x + ',' + -y).join(' ');
@@ -70,10 +71,9 @@ export function staking(part, spacings) {
     return '48″–54″ bed · 1 lawn-side wiper board · tiers 9″/24″/39″ from back · ' + tiers.map(tierSpec).join(' · ');
   }
   if (!centers) return 'Container bushes · Green House Z2 winter · Citrus Bush Pad Z4 summer';
-  const lane = centers * 12 - width - 3;
   const steps = spacings ?? [part.rows[0].spacing];
-  return `${width}″ inside / ${width + 3}″ outside · ${lane}″ clear lane · ${distance(centers)} centers · `
-    + steps.map(distance).join(' / ') + ' in-row · Turn 14′ off bed, west/perimeter & drives · 18′ east fence';
+  return `${width}" inside / ${width + 2}" outside (1"x5.5" deck board) · 7.0' (84") clear lane (24" wipe + 36" mow + 24" wipe) · ${centerSpec(width)} · `
+    + steps.map(distance).join(' / ') + ' in-row · Turn 14′–15′ off bed & perimeter · 18′–19′ east fence / gravel drive';
 }
 
 function badge([n, cluster, name, count, flow, start, end, inlet, regulator, last]) {
@@ -111,7 +111,6 @@ function layout(id, cards) {
   return `<section style="--zone:${zone.color}"><h3>${zone.name} · ${fullGoal}${zone.length ? ' · ' + zone.length + ' ft' : ''}</h3>
     ${meter('Got', liveGot, fullGoal)}${meter('Planted', planted, fullGoal)}
     <p>${staking({ zone: id }, spacing)}</p>
-    ${zone.centers ? '1½″ 2×6 boards · ' + (id === 'B2' ? '7 ft 3 in' : '6 ft 9 in') + ' clear board-to-board · PBM dual 18″ wipers · 60″ Big Dog · 14.0 ft clear from flowerbed inner board, perimeter fences &amp; drives · 18.0 ft from east roadside fence' : ''}
     ${zone.valves.map(n => badge(hydraulics[n - 1])).join('')}
     <div class="diagram">${diagram(entries, zone)}</div></section>`;
 }
