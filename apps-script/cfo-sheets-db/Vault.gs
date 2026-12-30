@@ -2,7 +2,8 @@ const BOSTON_TABS = [
   'boston_contacts_config', 'boston_time_logs', 'boston_comm_logs',
   'boston_care_and_incidents', 'boston_expenses', 'boston_court_orders'
 ];
-const FINANCE_TABS = ['personal_finance_accounts', 'personal_finance_ledger', 'personal_finance_recurring'];
+const HOUSEHOLD_PLAN_TAB = 'Household_Finance';
+const FINANCE_TABS = ['personal_finance_accounts', 'personal_finance_ledger', 'personal_finance_recurring', HOUSEHOLD_PLAN_TAB];
 const VAULT_SCHEMA = Object.fromEntries([...BOSTON_TABS, ...FINANCE_TABS].map(tab => [tab, 'id record_json']));
 const FILE_TYPES = {
   'application/pdf': ['JVBERi0', '.pdf'], 'image/png': ['iVBORw0KGgo', '.png'], 'image/jpeg': ['/9j/', '.jpg']
@@ -146,6 +147,33 @@ function saveVault_(db, tab, rows) {
   return upsert_(db, tab, records, false, VAULT_SCHEMA);
 }
 
+function checkPlanEnvelope_(text) {
+  require_(typeof text === 'string' && text.length <= 48000, 'invalid_plan');
+  const envelope = JSON.parse(text);
+  const { v, salt, iv, data } = envelope;
+  require_(v === 1 && JSON.stringify({ v, salt, iv, data }) === text, 'invalid_plan');
+  require_(typeof salt === 'string' && /^[A-Za-z0-9+/]{22}==$/.test(salt), 'invalid_plan');
+  require_(typeof iv === 'string' && /^[A-Za-z0-9+/]{16}$/.test(iv), 'invalid_plan');
+  require_(typeof data === 'string' && data.length % 4 === 0 && /^[A-Za-z0-9+/]{24,}={0,2}$/.test(data), 'invalid_plan');
+  return envelope;
+}
+
+// The enclosing doPost lock covers both the revision check and the upsert.
+function householdPlan_(db, body, read) {
+  const tab = HOUSEHOLD_PLAN_TAB;
+  if (!db.getSheetByName(tab)) prepareSheet_(db, tab, VAULT_SCHEMA);
+  const rows = vaultRows_(db, tab);
+  require_(rows.length === 0 || (rows.length === 1 && rows[0].id === 'turnaround'), 'unexpected_plan');
+  const current = rows.length ? checkPlanEnvelope_(rows[0].payload) : null;
+  if (read) return { rows };
+  require_(Array.isArray(body.rows) && body.rows.length === 1, 'invalid_plan');
+  const { id, payload, previous } = body.rows[0];
+  const next = checkPlanEnvelope_(payload);
+  require_(id === 'turnaround' && previous === (current ? current.iv : null), 'stale_plan');
+  require_(!current || (current.salt === next.salt && current.iv !== next.iv), 'invalid_plan');
+  return saveVault_(db, tab, [{ id, payload }]);
+}
+
 function vaultCommand_(admin, user, body) {
   const { action, tab } = body;
   const file = ['private_vault_upload_file', 'private_vault_get_file'].includes(action);
@@ -158,6 +186,7 @@ function vaultCommand_(admin, user, body) {
   const root = ownerOnly_(DriveApp.getFolderById(properties_().getProperty('CFO_PRIVATE_FOLDER')));
   if (file) return attachment_(attachmentFolder_(module, root), body, !read);
   const db = privateDb_('CFO_PRIVATE_BOOK');
+  if (tab === HOUSEHOLD_PLAN_TAB) return householdPlan_(db, body, read);
   if (read) return { rows: vaultRows_(db, tab) };
   return saveVault_(db, tab, body.rows);
 }
