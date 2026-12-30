@@ -41,65 +41,9 @@ const drip = 'Check twice weekly. Drip at soil level toward 1 in/week including 
 const prep = 'Test each row, check drainage and mark utilities. Roughen smooth walls after augering.';
 const plant = 'Set at nursery depth, water in and keep a 2 in mulch ring off stems.';
 
-const locations = {
-  BLUE: 'Start at the NW corner of the tilled wedge west of the greenhouse. Mark the first 12″ pine-bark and peat berm.',
-  BLACK: 'Start at the west end of the trellis lane just south of the blueberry berms in the tilled wedge.',
-  RASP: 'Stake the west end of the next cane lane south of the blackberries. Separate summer and fall rows.',
-  GRAPE: 'Set the west brace of the vine lane south of the raspberry rows, west of the greenhouse.',
-  ELDER: 'Start at the west end of the lower tilled lane below the vines. Leave a picking aisle.',
-  FIG: 'Begin at the SW corner of the lower tilled wedge, on the sheltered edge south of elderberries.',
-  LEMON: 'Start at the NW gravel-pad corner beside the greenhouse. Mark the west pair of pot lanes.',
-  LIME: 'Start at the north end of the gravel-pad lanes east of the lemons.',
-  SATSUMA: 'Start at the north end of the next gravel-pad lane east of the limes.',
-  ORANGE: 'Start at the NE corner of the greenhouse pad, in the east pot lane beside satsumas.',
-  CHERRY: 'Start at the NW corner inside the curved drive. Mark the four bush cherry cultivars in each row.',
-  APPLE: 'Start at the NW orchard corner nearest the 472648 exclusion, within the west end of the southeast pasture.',
-  PEACH: 'Stake the north end of the orchard lanes immediately east of the apples.',
-  PEAR: 'Stake the north end of the next orchard lanes east of peaches, west of the conifers.',
-  MIXED: 'Start at the NE orchard corner just west of 28.CT-SE1. Separate plum and nectarine lanes.',
-  CT_NW1: 'Stake the NW corner of the open upper wedge west of S 4725 Rd, below the north tip.',
-  CT_NW2: 'Start at the NW tip of the north wedge and finish at the shared edge of 27.CT-NW1.',
-  CT_SE1: 'Stake the NW corner of the southeast conifer pasture at the east end of the orchard.',
-  CT_SE2: 'Start at the NW stake of the second southeast strip, shared with the NE corner of 28.CT-SE1.',
-  CT_SE3: 'Start at the NW corner of the third southeast strip, immediately east of 29.CT-SE2.',
-  CT_SE4: 'Start at the NW corner of the final east taper, along the boundary with 30.CT-SE3.'
-};
-
-const rowLayouts = {
-  ZONE_1B: 'Run WSW–ENE along the tilled rows, leaving 10.5′ alleys.',
-  GH_30X84: 'Run north to south. Keep the well and both mist benches accessible.',
-  ZONE_2: 'Run five NNE–SSW rows of 36 alternating plants, skirting the wood shop.',
-  ZONE_3A: 'Run NNE–SSW with 16′ alleys. Stay east of the exclusion.'
-};
-
-function trees(north) {
-  const zoneId = north ? 'ZONE_1A' : 'ZONE_3B';
-  const rowLayout = north ? 'Run ENE–WSW across the open wedge.' : 'Run NNE–SSW, shortening rows at the pasture edge.';
-  return crop({
-    zoneId, rowLayout,
-    spacing: '6 ft in row · 8 ft alleys', mowerDeck: '60″ years 1–2 · 42″ years 3–5',
-    ph: [5.5, 6.5], first: 60, full: 60,
-    waterSpec: 'Drip each root ball. Probe weekly and deep-water dry rows, especially through the first two summers.',
-    plan: {
-      reviews: ['03-15', '05-01'], grade: '46-0-0 only for confirmed N need', cutoff: '06-15',
-      spring: 'Sample soil by cohort. Check needle color before the first flush.',
-      growth: granular, fill: 'Check leader growth and needle density. Avoid pushing soft tips.',
-      recovery: 'Map cut stumps, plan replacement stock and sample weak rows separately.',
-      micros: 'Check needle analysis for Mg and Fe before correcting color or acidifying.'
-    },
-    steps: {
-      prep: prep + ' Stake annual cohorts and the 8 ft alleys.',
-      plant: 'Spread roots without bending. Set the collar at grade, water in and mulch clear of bark.',
-      train: 'Retain one leader. Shape new growth by species and keep a wide base.',
-      watch: 'Inspect for bagworms, mites and cypress cankers.',
-      finish: 'Tag marketable trees and cut in December. Count gaps, drain lines and schedule spring infill.'
-    }
-  });
-}
-
 const guides = {
   BLUE: crop({
-    zoneId: 'ZONE_1B', spacing: '5 ft in row · 10.5 ft alleys',
+    zoneId: 'ZONE_1B',
     ph: [4.5, 5.2], first: 24, full: 36,
     waterSpec: 'Twin drip lines on berm. Check shallow roots daily in heat. Split 1–2 in/week including rain.',
     plan: {
@@ -118,10 +62,10 @@ const guides = {
       finish: 'Pick fully blue clusters in repeat passes, cool promptly and renew winter mulch.'
     }
   }),
-  BLACK: bramble('4 ft in row · 10.5 ft alleys'),
-  RASP: bramble('3 ft in row · 10.5 ft alleys'),
+  BLACK: bramble(),
+  RASP: bramble(),
   GRAPE: crop({
-    zoneId: 'ZONE_1B', spacing: '8 ft in row · 10.5 ft alleys', ph: [6, 6.5], first: 24, full: 36,
+    zoneId: 'ZONE_1B', ph: [6, 6.5], first: 24, full: 36,
     waterSpec: 'Drip along trellis. Check weekly at 6 in depth and avoid abrupt moisture swings at ripening.',
     plan: {
       reviews: ['05-01', '06-01'], grade: standard, spring: 'Check vine vigor and reserve N until bloom.',
@@ -136,7 +80,7 @@ const guides = {
     }
   }),
   ELDER: crop({
-    zoneId: 'ZONE_1B', spacing: '6 ft in row · 10.5 ft alleys', ph: [5.5, 6.5], first: 18, full: 24, waterSpec: drip,
+    zoneId: 'ZONE_2', ph: [5.5, 6.5], first: 18, full: 24, waterSpec: drip,
     plan: {
       reviews: ['03-15', '05-01'], grade: standard, spring: 'Assess live cane count before budbreak.',
       growth: granular, fill: 'Check moisture below each fruiting stool and review K status.',
@@ -149,7 +93,7 @@ const guides = {
     }
   }),
   FIG: crop({
-    zoneId: 'ZONE_1B', spacing: '10 ft in row · 10.5 ft alleys', ph: [6, 6.5], first: 12, full: 24, waterSpec: drip,
+    zoneId: 'ZONE_2', ph: [6, 6.5], first: 12, full: 24, waterSpec: drip,
     plan: {
       reviews: ['04-15'], grade: standard, spring: 'Assess winter dieback before feeding.',
       growth: 'Check shoot length weekly. Skip granular N on vigorous bushes.',
@@ -163,23 +107,15 @@ const guides = {
     }
   }),
   CITRUS: citrus(),
-  CHERRY: orchard('CHERRY', 'Renew older stems after harvest and open the bush center.',
-    'Watch for leaf spot, birds and brown rot.', 'Pick deeply colored cherries and cool immediately.'),
-  APPLE: orchard('APPLE', 'Train a central leader on MM.111 and thin clusters.',
-    'Check for scab and codling moth.', 'Twist ripe apples free and sort bruised fruit.'),
-  PEAR: orchard('PEAR', 'Maintain wide branch angles and a leader on blight-resistant OHxF.',
-    'Inspect shoot tips for fire blight.', 'Pick mature, firm pears by cultivar.'),
-  PEACH: orchard('PEACH', 'Train an open center at pedestrian height (7–8 ft) and thin after set.',
-    'Scout for borers and brown rot.', 'Pick in passes as the ground color changes.'),
-  MIXED: orchard('MIXED', 'Open stone fruit centers and thin crowded branches.',
-    'Check stone fruit for brown rot.', 'Pick plums and nectarines in passes as they ripen.'),
-  north: trees(true),
-  south: trees(false)
+  HONEY: bush('Renew older stems after harvest.', 'Check for birds and leaf spots.', 'Pick fully ripe berries.'),
+  CHOKE: bush('Thin crowded stems.', 'Inspect foliage for spots.', 'Harvest ripe clusters.'),
+  CHERRY: bush('Renew older stems after harvest and open the bush center.',
+    'Watch for leaf spot, birds and brown rot.', 'Pick deeply colored cherries and cool immediately.')
 };
 
-function bramble(spacing) {
+function bramble() {
   return crop({
-    spacing, zoneId: 'ZONE_1B',
+    zoneId: 'ZONE_1B',
     ph: [5.5, 6.5], first: 12, full: 24, waterSpec: drip,
     plan: {
       reviews: ['04-01', '05-13'], grade: standard, spring: 'Confirm budbreak before the first split.',
@@ -197,7 +133,7 @@ function bramble(spacing) {
 function citrus() {
   return crop({
     zoneId: 'GH_30X84', mowerDeck: 'Hand access only',
-    spacing: '20-gal handled pots · 5 ft centers', ph: [6, 6.5], first: 12, full: 24,
+    ph: [6, 6.5], first: 12, full: 24,
     waterSpec: 'Check each pot daily. When the upper inch dries, drip to free drainage. Empty saucers.',
     plan: {
       reviews: ['04-01', '05-01', '06-01', '07-01', '08-01'], grade: '9-3-6 citrus blend with trace elements',
@@ -209,7 +145,7 @@ function citrus() {
       cutoff: '08-15', winter: 'Keep indoors above 38°F Nov–Mar. Check maturity, moisture and salts in each pot.'
     },
     steps: {
-      prep: 'Clean 20-gal handled pots, verify drain holes and test fresh porous citrus media.',
+      prep: 'Clean 25-gal handled pots, verify drain holes and test fresh porous citrus media.',
       plant: 'Set the flare above the mix. Keep mulch away from graft and trunk.',
       train: 'Remove rootstock shoots and open crowded branches lightly.',
       watch: 'Inspect leaf undersides for mites and scale before moving indoors.',
@@ -218,25 +154,19 @@ function citrus() {
   });
 }
 
-function orchard(id, train, watch, finish) {
-  const cherry = id === 'CHERRY';
-  const peach = id === 'PEACH';
+function bush(train, watch, finish) {
   return crop({
-    zoneId: cherry ? 'ZONE_2' : 'ZONE_3A', spacing: cherry ? '6 ft in row · 12 ft alleys' : '15 ft in row · 16 ft alleys',
-    mowerDeck: '60″ in open alleys · 42″ near canopy', ph: [6, cherry ? 7 : 6.8],
-    first: cherry ? 24 : 36, full: cherry ? 36 : 48,
+    zoneId: 'ZONE_2', ph: [6, 7], first: 24, full: 36,
     waterSpec: 'Drip on both sides of root zone. Check weekly at 6 in, water deeply when dry and expand the ring yearly.',
     plan: {
-      reviews: peach ? ['03-15', '05-01'] : ['03-15'], grade: standard, cutoff: '06-01',
-      spring: id === 'PEAR' ? 'Limit N on vigorous pears. Check shoot growth and fire blight history.'
-        : 'Review last season’s shoot length and soil results before spring feed.',
-      growth: granular, fill: peach ? 'Confirm fruit set after frost before releasing the second split.'
-        : 'Check fruit load and sample leaves in July. Hold extra N on vigorous shoots.',
+      reviews: ['03-15'], grade: standard, cutoff: '06-01',
+      spring: 'Review shoot length and soil results before spring feed.',
+      growth: granular, fill: 'Check fruit load and sample leaves in July.',
       recovery: 'Record yield, remove drops and use leaf results to budget next spring’s feed.', micros: mineral
     },
     steps: {
       prep: prep + ' Confirm pollination partners and frost drainage.',
-      plant: cherry ? plant : 'Keep grafts above grade. Water in, guard trunks and leave mulch clear of bark.',
+      plant,
       train, watch, finish: finish + ' Remove dropped fruit and inspect guards before frost.'
     }
   });
@@ -262,16 +192,17 @@ function careFor(guide, laborMode) {
 
 function cultivar(spec, [id, name, qty, staggerWave, harvestMonths, traits = {}]) {
   const { guideId, blockCode, phaseStage, plantingMonth, cropGroup } = spec;
-  const conifer = staggerWave === 'CONIFER';
-  const guide = conifer ? guides[blockCode.includes('-NW') ? 'north' : 'south'] : guides[guideId];
-  const { laborMode = conifer ? 'SHEAR_CUT' : 'HAND_PICK', coldStorageWeeks = 0 } = traits;
+  const guide = guides[guideId];
+  const locations = traits.allocations.map(part => part.zone + ' × ' + part.fullGoal);
+  const layout = traits.allocations.flatMap(part => part.rows?.map(row => row.id + ' × ' + row.qty) ?? ['Container pad']);
+  const { laborMode = 'HAND_PICK', coldStorageWeeks = 0 } = traits;
   const counterId = ['CITRUS', 'CHERRY'].includes(guideId) ? id : guideId;
   return {
     ...guide, id, itemCode: id, name, qty, cultivars: [name], counterId, blockCode, cropGroup, ...traits,
     plantingType: guide.category, phaseStage, phaseLabel: productionPhases[phaseStage], plantingMonth,
     harvestWindow: harvestLabel(harvestMonths, coldStorageWeeks), harvestMonths, staggerWave, coldStorageWeeks, laborMode,
-    whereToPlant: locations[counterId] ?? locations[guideId], rowLayout: guide.rowLayout ?? rowLayouts[guide.zoneId],
-    mowerDeck: guide.zoneId === 'ZONE_1B' ? 'BigDog 72″ / 60″' : guide.mowerDeck,
+    whereToPlant: locations.join(' · '), rowLayout: layout.join(' · '),
+    mowerDeck: guide.zoneId === 'ZONE_1B' ? 'BigDog 60″' : guide.mowerDeck,
     processSteps: careFor(guide, laborMode)
   };
 }

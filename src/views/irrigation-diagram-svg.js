@@ -2,10 +2,10 @@ import { getSnapshot, upsertRow } from '../core/cfo-data-client.js';
 
 const hardware = [
   ['90-ft / 1 HP Well', 'Groundwater supply', 'M-10 10H10M-6 10V-9H5Q11-9 11-3V0M-11-3H0M-3-9V-14'],
-  ['House tank + 1″ CSV1A', '50 PSI valve', 'M-8-7a8 5 0 0 1 16 0V7a8 5 0 0 1-16 0ZM-8 3H8M0-12V-15'],
+  ['House tank + 1″ CSV1A', '48 PSI well supply', 'M-8-7a8 5 0 0 1 16 0V7a8 5 0 0 1-16 0ZM-8 3H8M0-12V-15'],
   ['Backflow + 150-mesh filter', 'Main supply protection', 'M-13-9H13L4 2V10L-4 13V2ZM-7-4H7'],
   ['35–40 PSI blowout port', 'Seasonal air connection', 'M-13 6H13M0 6V-9M-6-9H6M-5-4H5'],
-  ['1,150 LF · S 4725 Rd flowerbed', 'Concealed 2″ layflat', 'M0 12V-1Q-12-1-12-10Q0-11 0-1Q13-2 13-12Q0-12 0-1M-13 12H13'],
+  ['Roadside trench', '1¼″ Sch 40 PVC', 'M0 12V-1Q-12-1-12-10Q0-11 0-1Q13-2 13-12Q0-12 0-1M-13 12H13'],
   ['Sched-80 steel sleeve', 'Under asphalt · 2″ Camlocks', 'M-14-10H14M-14 4H14M-9-2V10H9V-2ZM-4-2V10M4-2V10']
 ];
 
@@ -48,8 +48,8 @@ function manifold() {
     ${hardware.map(station).join('')}
     <rect x="7" y="447" width="345" height="64" rx="12" fill="#0c526f"/>
     <g text-anchor="middle" fill="white">
-      <text x="180" y="471" font-weight="700" font-size="16">12 sequential zones · 8–10 GPM</text>
-      <text x="180" y="494" font-size="14">3/4″ poly · 5-GPH downward micro-sprayers</text>
+      <text x="180" y="471" font-weight="700" font-size="16">16 sequential zones · 48 PSI well</text>
+      <text x="180" y="494" font-size="14">1½″ → 1¼″ Sch 40 PVC · 25/30 PSI</text>
     </g>
   </svg>`;
 }

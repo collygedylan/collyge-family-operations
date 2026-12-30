@@ -89,14 +89,14 @@ function layout() {
     ${plantingControls([['FIELD', 'Field work'], ['', 'All jobs']])}
     <dl class="cfo-kpi-strip">
       <div class="cfo-kpi-tile"><dt>Planting year</dt><dd data-season-year></dd></div>
-      <div class="cfo-kpi-tile"><dt>Conifers planted</dt><dd data-planted></dd></div>
-      <div class="cfo-kpi-tile"><dt>Annual target</dt><dd>${annualTarget}</dd></div>
+      <div class="cfo-kpi-tile"><dt>Planting jobs · units</dt><dd data-planted></dd></div>
+      <div class="cfo-kpi-tile"><dt>Season target</dt><dd>${annualTarget}</dd></div>
       <div class="cfo-kpi-tile"><dt>Jobs done · filtered</dt><dd data-completed></dd></div>
     </dl>
     <div class="sf-lead cfo-card cfo-panel">
-      <div class="sf-kicker">2027–2031 · Conifer conveyor</div>
-      <h2>${annualTarget} trees a year · ${(annualTarget * years.length).toLocaleString('en-US')} in five years</h2>
-      <p data-allocation></p><p>8′ alleys · BigDog 60″ in years 1–2, then 42″ in years 3–5</p>
+      <div class="sf-kicker">2027–2031 · Planting progress</div>
+      <h2>${annualTarget.toLocaleString('en-US')} plants · 81 field rows, citrus pad &amp; 3 flowerbeds</h2>
+      <p data-allocation></p><p>81″ and 87″ grass lanes · BigDog 60″</p>
       <div class="sf-rail" aria-label="Cumulative planting targets">
         ${years.map(year => `<button type="button" data-year="${year}"><b>${year}</b><span></span></button>`).join('')}
       </div>
@@ -139,8 +139,8 @@ function populate(root, tasks) {
 
 function showTotals(root, tasks, year) {
   const totals = conveyor(tasks);
-  const wave = tasks.filter(task => task.year === year && task.trees);
-  root.querySelector('[data-allocation]').textContent = wave.map(task => task.badge).join(' + ');
+  const wave = tasks.filter(task => task.year === year && task.plantingGoal);
+  root.querySelector('[data-allocation]').textContent = wave.length + ' varieties scheduled';
   for (const line of totals) {
     const button = root.querySelector(`[data-year="${line.year}"]`);
     button.setAttribute('aria-pressed', String(line.year === year));
@@ -150,14 +150,14 @@ function showTotals(root, tasks, year) {
     root.querySelector('[data-allocation]').textContent = 'Full five-year planting plan';
     root.querySelector('[data-season-year]').textContent = 'All';
     root.querySelector('[data-planted]').textContent = totals.at(-1).total;
-    root.querySelector('[data-total]').textContent = 'Select a year to see its conifer allocation and progress.';
+    root.querySelector('[data-total]').textContent = 'Select a year to see its planting allocation and progress.';
     return;
   }
   const current = totals.find(item => item.year === year);
   root.querySelector('[data-season-year]').textContent = year;
   root.querySelector('[data-planted]').textContent = current.planted;
   root.querySelector('[data-total]').textContent = `Cumulative targets above · ${year} BigDog ${current.deck}″. `
-    + `Completed planting jobs cover ${current.planted} of ${annualTarget} trees this year and ${current.total} through ${year}.`;
+    + `Completed planting jobs cover ${current.planted} plants this year and ${current.total} through ${year}.`;
 }
 
 function showJobs(root, visible) {

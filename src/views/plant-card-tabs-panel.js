@@ -37,10 +37,7 @@ function supply(row) {
   const pack = [row.lotCode, row.wholesaleContSize, row.wholesaleItemSpec].filter(Boolean).join(' ');
   if (plan.isComplete100) return pack + ' · Goal reached';
   if (!plan.remainingForMax) return pack + ' · All on site. Finish planting.';
-  if (!row.canPropagate) return pack + ' · Patented / Grafted — buy ' + plan.buyBalance + ' finished plants to reach ' + row.fullProdGoalQty + '.';
-  const action = row.onSiteQty ? 'Use on-site mothers' : 'Pick up mother plants';
-  return pack + ' · ' + action + ' and root ' + plan.cuttingsToHarvest + ' cuttings (1.10× buffer). Stick ' + plan.linersToStick
-    + ' liners (1.05×), or buy up to ' + plan.remainingForMax + ' finished plants to reach ' + row.fullProdGoalQty + '.';
+  return pack + ' · Need ' + plan.remainingForMax + ' live plants to reach ' + row.fullProdGoalQty + '.';
 }
 function livePlan(row) {
   const plan = row.progressPlan;

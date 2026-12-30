@@ -1,3 +1,5 @@
+import { adjustPlants } from './plant-funnel.js';
+import { progressWrite, readPlantProgress } from './dynamic-cutting-engine.js';
 import { accounts, canEditRow, canUnlock, requireCapability } from '../core/family-auth.js';
 import { readFarmSetting } from '../core/block-owner-resolver.js';
 import { driveId } from '../core/farm-photos-catalog.js';
@@ -184,6 +186,11 @@ export function publishFarmRowEvaluation(payload, state, dataClient) {
     : revised(row, payload, previous, username, stamp, tables);
   records.set(id, next);
   const writes = evaluationWrites(records, tables);
+  const delta = (next.plantedQty ?? row.plantedQty) - row.plantedQty;
+  if (delta && (payload.plantedQty !== undefined || payload.shipment) && row.allocations.length
+    && readPlantProgress(tables)[row.itemCode]?.zones) {
+    writes.push(progressWrite(row, adjustPlants(row.allocations, 'planted', delta), tables));
+  }
   const changes = payload.plantedQty === undefined && !payload.shipment ? [] : cropChanges(tables, row, next);
   if (changes.length > 200 || changes.some(crop => !/^[\w-]{1,128}$/.test(crop.id) || crop.status.length > 49000)) {
     throw Error('Invalid Sheets crop group.');

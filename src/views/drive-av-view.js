@@ -1,3 +1,4 @@
+import { bindTools, decorateCard, driveTools, matchesField, openPlantLog, scopedHeading, syncTools, zoneOptions } from '../ui/drive-planting.js';
 import { renderRouteList } from '../ui/mobile-nav.js';
 import { readPlantTags, tagSummaries } from '../core/plant-tag-registry.js';
 import { healthAlerts } from '../engine/gdd-growth-disease-engine.js';
@@ -9,40 +10,24 @@ import { quantity } from '../engine/agronomy-lifecycle-engine.js';
 import { renderCustomDropdown } from '../ui/cfo-custom-controls.js';
 import { attachCardPhoto } from '../ui/gesture-photo-viewer.js';
 import { mountView as openDetail } from './item-detail-keypad-sheet.js';
-const zones = [
-  ['', 'All zones'], ['27.CT-', '27.CT*'], ['27.LS-', '27.LS*'], ['27.BR-', '27.BR*'],
-  ['27.CIT-GH', '27.CIT-GH'], ['27.CH-Z2', '27.CH-Z2'], ['28.OR-', '28.OR*'], ['BLD-SHP', 'Wood Shop SKUs']
-];
+const zones = [...zoneOptions, ['BLD-SHP', 'Wood Shop SKUs']];
 const statuses = [['', 'All statuses'], ['open', 'Open'], ['locked', '✅ Completed'],
   ['alert', 'pH Alert'], ['stale', 'Fresh Photo Needed']];
 const members = accounts.map(user => ({ label: user.display_name, value: user.username }));
 const owners = [['', 'All Family'], ['mine', 'My Blocks'], ...members.map(user => [user.value, user.label])];
-const css = `
-.drive{display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
-.drive .drive-switch{display:grid;grid-template-columns:1fr 1fr;border-radius:15px}
-.drive .drive-switch a{padding:6px 2px;min-height:34px;color:inherit;font-size:13px;text-decoration:none;border-radius:11px}
-.drive-filters{position:sticky;z-index:2;background:#130f14f5;top:calc(var(--header-height) + var(--banner-height,0px) + env(safe-area-inset-top) + 4px);display:grid;gap:4px;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center}
-.drive-filters input{min-width:0;width:100%;height:35px;min-height:35px;font-size:16px;margin:0;padding:6px 10px}
-.drive-filters button{justify-content:space-between;padding:5px;min-height:35px;max-width:145px;font-size:12px;gap:3px}
-.drive-filters button span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}.drive-filters button::after{content:"▾";color:var(--rose)}
-.drive [data-summary]{font-size:12px;color:#e0c6cc}.drive [data-error]:empty{display:none}.drive [data-error]{color:#ff96a4}
-@media(max-width:600px){
- .drive-filters button{max-width:86px;font-size:11px}
- .drive [data-summary]:has(~ .op-list .farm-card){position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-}
-`;
 function picker(name, label) {
   return `<button type="button" data-filter="${name}" aria-label="${label}" aria-haspopup="dialog"><span></span></button>`;
 }
 function layout(av, catalog) {
   const shop = catalog.filter(row => row.plantingType === 'WOODSHOP').length;
   const active = 'aria-current="page"';
-  return `<style>${css}</style>
+  return `
     <nav class="drive-switch cfo-tab-bar" aria-label="Field mode">
       <a href="#drive-mode" ${av ? '' : active}>🚜 Drive Mode</a>
       <a href="#av" ${av ? active : ''}>📦 Crop &amp; Stand AV</a>
     </nav>
     ${plantingControls([['WOODSHOP', '🪚 Shop', shop], ['', 'All', catalog.length]])}
+    ${av ? '' : driveTools()}
     <div class="drive-filters">
       <input type="search" autocomplete="off" placeholder="Search" aria-label="Search zone, crop, SKU or note">
       ${picker('zone', 'Zone or block')}${picker('owner', 'Assigned owner')}${picker('status', 'Status')}
@@ -60,7 +45,7 @@ function matches(row, filter, username) {
   if (!matchesPlanting(row, filter)) return false;
   const owner = filter.owner === 'mine' ? username : filter.owner;
   if (owner && row.ownerUsername !== owner) return false;
-  if (filter.zone && !row.blockCode.startsWith(filter.zone)) return false;
+  if (filter.zone === 'BLD-SHP' ? row.category !== 'WOODSHOP' : !matchesField(row, filter)) return false;
   if (filter.status === 'locked') return row.completedLock.locked;
   if (filter.status === 'open') return !row.completedLock.locked;
   if (filter.status === 'alert') return phAlert(row);
@@ -68,21 +53,27 @@ function matches(row, filter, username) {
   return true;
 }
 function filterCards(view) {
+  syncTools(view);
   const term = view.search.value.trim().toLowerCase();
   const cards = view.cards.filter(card => (!term || searchable(card.row).includes(term)) && matches(card.row, view.filters, view.ctx.state.username));
-  renderFarmCards(view.list, cards, Boolean(view.scan));
+  renderFarmCards(view.list, cards, Boolean(view.scan), view.av ? null : view.filters);
   const label = view.av ? 'ready rows' : 'field & shop rows';
   const summary = cards.length + ' of ' + view.cards.length + ' ' + label;
   view.summary.textContent = summary + (cards.length ? ' · Tap a row for Item Detail' : ' · No matches');
 }
 function bindFilters(view) {
-  const items = { zone: zones, owner: owners, status: statuses };
+  if (!view.av) bindTools(view, () => {
+    syncPlanting(view.root, view.filters);
+    filterCards(view);
+  });
+  const items = { zone: view.av ? zones : zoneOptions, owner: owners, status: statuses };
   for (const button of view.root.querySelectorAll('[data-filter]')) {
     const key = button.dataset.filter;
     const labels = new Map(items[key]);
     const options = items[key].map(([value, label]) => ({ value, label }));
     button.querySelector('span').textContent = options[0].label;
     button.onclick = () => renderCustomDropdown(button, options, value => {
+      if (key === 'zone' && view.chooseZone) return view.chooseZone(value);
       view.filters[key] = value;
       button.querySelector('span').textContent = labels.get(value);
       filterCards(view);
@@ -91,7 +82,8 @@ function bindFilters(view) {
   bindPlanting(view.root, view.filters, changed => {
     if (changed) {
       view.search.value = '';
-      view.filters.zone = '';
+      Object.assign(view.filters, { zone: '', quick: '', family: '' });
+      view.mapMode = 'farm';
       view.root.querySelector('[data-filter=zone] span').textContent = zones[0][1];
     }
     filterCards(view);
@@ -155,9 +147,10 @@ function statusText(row, alerts, tags) {
   if (tags) return '🏷️ ' + tags;
   return row.completedLock.locked ? '🔒' : '';
 }
-export function renderFarmCards(list, cards, immediate = false) {
+export function renderFarmCards(list, cards, immediate = false, filters) {
   const elements = new Map(cards.map(card => [card.row, card]));
-  const content = groupedCards([...elements.keys()], row => () => elements.get(row).build());
+  const headingRows = filters ? row => [scopedHeading(row, filters)] : undefined;
+  const content = groupedCards([...elements.keys()], row => () => elements.get(row).build(), headingRows);
   renderRouteList(list, content, immediate || Boolean(cards[0]?.linked));
 }
 export function farmCards(rows, snapshot, view) {
@@ -176,10 +169,13 @@ export function farmCards(rows, snapshot, view) {
     const disabled = row.completedLock.locked || !canAssign;
     if (previous && previous.status === status && previous.disabledOwner === disabled &&
         JSON.stringify(previous.row) === JSON.stringify(row)) return previous;
-    let card;
+    let card, scope;
     const build = () => {
-      if (card) return card;
+      const selected = view.filters?.zone + '|' + view.filters?.quick;
+      if (card && selected === scope) return card;
+      scope = selected;
       card = cardFor(row, view.av);
+      if (view.chooseZone && row.allocations.length) decorateCard(card, view);
       card.querySelector('.op-state').textContent = status;
       card.querySelector('.op-owner').disabled = disabled;
       return card;
@@ -235,6 +231,7 @@ function selectCard(view, event) {
   try {
     const row = resolveCanonicalFarmRow(card.row, client.getSnapshot());
     if (!row) throw Error('This row changed. Run sync.');
+    if (event.target.closest('.log-plant')) return openPlantLog(view, row);
     if (owner) return reassign(view, owner, row);
     openDetail(view.root, { ...view.ctx, row });
   } catch (error) {

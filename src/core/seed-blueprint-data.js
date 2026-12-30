@@ -1,3 +1,7 @@
+import { productionCatalog } from './agronomy-production-catalog.js';
+import { landscapeCatalog } from './agronomy-landscape-catalog.js';
+import { plantingZones } from './planting-zones.js';
+import { hydraulics } from './farm-survey.js';
 import { APP_NAME } from './env-config.js';
 import { accounts } from './family-auth.js';
 import { schedule, supplies, shop } from './seed-schedule-and-shop.js';
@@ -16,36 +20,46 @@ export function countPlants(blocks) {
   return totals;
 }
 
+function roster(id) {
+  const zone = plantingZones[id];
+  if (!zone) return '';
+  const entries = [];
+  for (const plant of [...productionCatalog, ...landscapeCatalog]) {
+    const part = plant.allocations.find(p => p.zone === id);
+    if (!part) continue;
+    const rows = part.rows?.map(row => row.id + ' ' + row.length + 'ft × ' + row.qty);
+    const layout = rows?.join(', ') ?? (part.tier ? 'T' + part.tier : 'pots');
+    entries.push(plant.wholesaleContSize + ' ' + plant.name + ' × ' + part.fullGoal + ' (' + layout + ')');
+  }
+  return zone.name + ' · ' + entries.join(' / ');
+}
+
 function zoneRow(id) {
   const group = inZone(id);
   const notes = group.map(item => item.label + ' · ' + areaNotes(item));
-  const detail = cropBlocks.filter(row => row.zone_id === id).map(row => row.quantity + ' ' + row.crop + ' (' + row.variety + ')');
-  const name = group.length === 1 ? group[0].name : group.map(item => item.code).join(' / ');
+  const detail = [...new Set(group.map(item => item.surveyId))].map(roster);
+  const name = group.length === 1 ? group[0].name : id === 'ZONE_1B' ? 'Blocks 1 & 3A–3D' : 'Three flowerbeds';
   return { id, name, description: [location, ...notes, ...detail].join(' · ') };
 }
 
-const watering = [
-  ['ZONE_1A', 'North trees 1'], ['ZONE_1A', 'North trees 2'],
-  ['ZONE_1B', 'Blueberry berms'], ['ZONE_1B', 'Cane berries'], ['ZONE_1B', 'Grapes, elderberries & figs'],
-  ['GH_30X84', 'Greenhouse'], ['ZONE_2', 'Bush cherries'], ['ZONE_3A', 'Orchard'],
-  ['ZONE_3B', 'South trees 1'], ['ZONE_3B', 'South trees 2'], ['ZONE_3B', 'South trees 3'],
-  ['LANDSCAPE_HEADER', 'Landscape']
-];
-
-export const irrigationZones = watering.map(([zone_id, name], index) => ({
-  id: 'IRR_' + String(index + 1).padStart(2, '0'),
-  zone_id,
-  name,
-  schedule: 'Sequential ' + (index + 1) + ' of 12 · one at a time · 8–10 GPM',
-  notes: '90-ft 1 HP well, CSV1A 50 PSI valve, Sched-80 steel asphalt sleeve with 2″ Camlocks, '
-    + '3/4″ poly and 5-GPH downward micro-sprayers.'
+export const irrigationZones = hydraulics.map(([n, cluster, name, outlets, flow, start, end, inlet, regulator, last]) => ({
+  id: 'Z' + n, name: 'Z' + n + ' · ' + name,
+  zone_id: irrigationGroup(n),
+  schedule: 'Cluster ' + cluster + ' · ' + flow.toFixed(1) + ' GPM · ' + regulator + ' PSI regulator',
+  notes: outlets + ' outlets · ' + start + ' → ' + end + ' m · ' + inlet + ' → ' + last + ' PSI · PASS'
 }));
+
+function irrigationGroup(n) {
+  if ([1, 2, 4].includes(n)) return 'GH_30X84';
+  if ([5, 9, 13, 14, 15, 16].includes(n)) return 'LANDSCAPE_HEADER';
+  return n === 12 ? 'ZONE_2' : 'ZONE_1B';
+}
 
 // Sheet headers are fixed. The zone descriptions preserve the full planting allocation on Drive.
 export function blueprint() {
   return {
     Family_Users: accounts,
-    Zones: zoneIds.map(zoneRow),
+    Zones: plannedZones,
     Crop_Blocks: cropBlocks,
     Irrigation_Zones: irrigationZones,
     Schedule_Tasks: schedule,
@@ -58,13 +72,20 @@ export function blueprint() {
   };
 }
 
+const plannedZones = zoneIds.map(zoneRow);
 const plannedCounts = new Map(cropBlocks.map(row => [row.id, row.quantity]));
 const parTargets = new Map(supplies.map(row => [row.id, row.par]));
 
 export function hydratePlan(tables) {
-  const crops = tables.Crop_Blocks.map(row => ({ ...row, quantity: plannedCounts.get(row.id) ?? null }));
+  const active = tables.Crop_Blocks.filter(row => !['TREES_N', 'TREES_S', 'APPLE', 'PEACH', 'PEAR', 'MIXED', 'SATSUMA', 'ORANGE', 'ROMEO'].includes(row.id));
+  const crops = active.map(row => ({ ...row, quantity: plannedCounts.get(row.id) ?? null }));
   const stock = tables.Containers_Supplies.map(row => ({ ...row, par: parTargets.get(row.id) ?? null }));
-  return { ...tables, Family_Users: accounts, Crop_Blocks: crops, Containers_Supplies: stock };
+  for (const block of cropBlocks) {
+    if (!crops.some(row => row.id === block.id)) crops.push({ ...block });
+  }
+  const water = irrigationZones.map(zone => ({ ...zone, ...tables.Irrigation_Zones?.find(row => row.id === zone.id) }));
+  const zones = plannedZones.map(zone => ({ ...tables.Zones?.find(row => row.id === zone.id), ...zone }));
+  return { ...tables, Zones: zones, Irrigation_Zones: water, Family_Users: accounts, Crop_Blocks: crops, Containers_Supplies: stock };
 }
 
 export function sheetRow(table, record) {

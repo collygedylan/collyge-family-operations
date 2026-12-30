@@ -16,36 +16,36 @@ const launch = [
     'Open the Wood Shop. Cost the first kits, photograph samples and list only what can ship.',
     'Set a January cash limit. Reserve material and shipping costs before funding farm purchases.'
   ], [
-    'Map the 875 Wave-1 starter target, including 45 figs. Confirm availability and print row labels.',
-    'Mark greenhouse lanes and separate the 27.BR fruit blocks from the November tree wave.'
+    'Map 81 field rows, 190 citrus pots and three flowerbeds. Confirm availability and print row labels.',
+    'Prioritize Block 1 and the three flowerbeds.'
   ], 'Set up the propagation register by cultivar. Flag purchase-only stock and order mist bench supplies.',
-    ['Collect separate soil samples by block. Record soil pH and lab recommendations.', 'Stake 10-ft berry alleys and 12-ft fig alleys. Mark trellis ends and water connections.']],
+    ['Collect separate soil samples by block. Record soil pH and lab recommendations.', 'Stake 9, 9.5 and 10 ft centers by block. Mark trellis ends and water connections.']],
   ['Cover the greenhouse and set berries', [
     'Re-skin the Gothic greenhouse with 6-mil poly. Commission the mist bench and check drainage.',
     'Compare kit receipts with costs before releasing the first nursery order.'
-  ], 'Plant and tag delivered blueberries, blackberries and raspberries. Record actual counts toward the 875 starters.',
+  ], 'Plant and tag delivered blueberries, blackberries and raspberries. Record actual counts toward the field goals.',
     'Mark eligible mother plants. Separate purchase-only blackberries from cultivars approved for propagation.',
-    ['Build the 4-ft blueberry berms and lay twin drip lines over 5″ pine bark.', 'Set trellis end braces. String blackberry wires at 24″, 42″ and 60″ and fit removable raspberry T-bars.']],
+    ['Build the 30″ blueberry beds and lay twin drip lines over 5″ pine bark.', 'Set trellis end braces. String blackberry wires at 24″, 42″ and 60″ and fit removable raspberry T-bars.']],
   ['Finish trellises and tag vines', 'Reconcile the nursery invoice and price the next Wood Shop batch from actual labor.',
     ['Plant and tag delivered bunch grapes, muscadines, elderberries and Juliet cherries by row.',
       'Pot and tag delivered citrus under cover. Enter actual pickups and planting sessions separately.'],
     'Label grape mother vines. Keep purchased muscadines separate from the winter cutting list.',
     ['Install 42″ and 66″ grape wires and a single 66″ muscadine wire.', 'Flush laterals. Check both drippers at each vine and the citrus pot stakes.']],
   ['Complete the starter planting', 'Fund entrance beds from available cash. Book the blower truck by bed length.',
-    ['Plant and tag the 45 figs by cultivar. Reconcile the 875 starter target against actual counts.',
-      'Stage landscape separately. Tag the 1,350 LF roadside bed, 260 LF house bed and 130 LF hub bed by tier.'],
+    ['Plant and tag the 58 figs by cultivar. Reconcile the 5,059 plant target against actual counts.',
+      'Stage landscape separately. Tag the 679 ft north, 913 ft SE and 364 ft driveway beds by tier.'],
     'Count surviving mother plants. Recalculate cutting and liner targets before taking material.',
-    'Apply 4.5″ fig rings and test micro-sprayers. Blow 3″ dark bark on 27.LS-RD, 27.LS-HSE and 27.LS-HUB, then pin the drip lines.'],
+    'Check fig beds and test all flowerbed risers.'],
   ['Start the first mist batches', 'Cost liners, tags and bench space. Reserve money for the gate and fence.',
-    'Finish the Phase 2 beds along the 860 LF driveway and 200 LF greenhouse frontage. Record actual quantities by tag.',
+    'Finish the three landscape beds. Record actual quantities by tag.',
     ['Take eligible blueberry and citrus cuttings. Label trays by date and mother plant.',
       'Start eligible blackberry cuttings only. Record the number stuck and keep separate counts for rooted liners.'],
-    'Cover 27.LS-DRV and 27.LS-GH with 3″ dark bark. Test drip flow at the far end of each bed.'],
+    'Check pressure at the last riser of each bed.'],
   ['Count roots and repeat cuttings', 'Compare spring sales, nursery bills and propagation costs. Confirm the summer build budget.',
     'Reconcile missing or unreadable berry tags. Count field losses before ordering replacements.',
     ['Repeat blueberry, citrus and eligible blackberry cuttings only for remaining gaps. Count rooted trays separately.',
-      'Reserve eligible landscape divisions and cuttings for the shop and fence beds. Label by destination.'],
-    'Check berm moisture and cane ties. Repair pinched drip lines and keep the conifer lanes mowable.'],
+      'Reserve eligible landscape divisions and cuttings for the three flowerbeds. Label by destination.'],
+    'Check berm moisture and cane ties. Repair pinched drip lines and keep the grass lanes mowable.'],
   ['Tip-layer Jewel', 'Collect bids for the gate, 860 LF frontage run, solar opener and driveway lighting.',
     'Map gaps by row and tag the parent canes used for layering.',
     'Tip-layer Jewel Black Raspberry. Date each tip and leave it linked to its mother until rooted.',
@@ -55,43 +55,43 @@ const launch = [
     'Pot up rooted cuttings by cultivar. Record viable counts for the 2028 fill plan.',
     'Protect drip crossings at gates and inspect fence-side beds for dry spots.'],
   ['Commission yard water', 'Install the 46-head yard sprinkler system. Record costs separately from field drip.',
-    'Stake 27.CT-NW1 at 8 × 6 ft. Confirm space for 800 trees and access at row ends.',
+    'Check the 14 ft turnarounds and the 18 ft east fence setback.',
     'Inspect Jewel roots and flag raspberry suckers for October. Count hardened liners.',
     'Run sprinkler zones sequentially and correct dry areas. Keep yard watering separate from nursery mist.'],
-  ['Prepare the northwest wave', 'Confirm the 800-tree delivery, mulcher availability and pickup costs.',
-    'Lay out 27.CT-NW1 tags for 400 Murray, 240 Blue Ice and 160 Green Giant trees.',
+  ['Prepare fall supplies', 'Check nursery receipts and pickup costs.',
+    'Replace damaged field tags by variety.',
     'Dig eligible raspberry suckers, pot them by mother row and log the viable starts.',
-    'Stage the November mulch once. Lay out 4,800 LF of conifer poly, flush lines and check 1 GPH emitters.'],
-  ['Plant Wave 1', 'Reconcile the tree invoice against received counts. Open holiday kit orders within shop capacity.',
-    'Plant and tag 800 conifers in 27.CT-NW1. Record actual quantities in Planting Jobs and the cultivar cards.',
+    'Flush lines and check risers before winter.'],
+  ['Review staged plants', 'Match invoices to pickups. Open holiday kit orders within shop capacity.',
+    'Record remaining purchases, planted quantities and losses.',
     'Move citrus under cover and inventory rooted trays before winter.',
-    'Use the October allocation for rings or strips. Check each root ball and protect exposed irrigation.'],
-  ['Take dormant grape cuttings', 'Close the year by separating kit margin, farm expenses and cash available for the orchard.',
-    'Audit 2027 tags, missing plants and the 355-tree orchard reservation.',
+    'Check root balls and protect exposed irrigation.'],
+  ['Take dormant grape cuttings', 'Close the year by separating kit margin, farm expenses and cash available for replacements.',
+    'Audit tags and missing plants before ordering replacements.',
     'Take dormant hardwood grape cuttings from eligible vines. Label bundles by cultivar and date.',
     'Inspect trellis tension and storm damage. Check winter drainage and the greenhouse cover.']
 ];
 
 const expansion = [
-  ['Fund the southeast expansion', 'Close winter kit orders. Confirm the southeast fence quote and supplier dates for 355 orchard trees.',
-    'Mark the 28.OR orchard blocks and check 16-ft alleys against the exclusion boundary.',
-    'Count viable liners against the 904 propagated starts target. Check vacancies by cultivar before reserving patented fill-ins.',
-    'Request utility marks before digging. Test orchard soil pH and check the sprayer supply.'],
-  ['Finish the fence and start the orchard', ['Complete the southeast 660 LF fence extension.', 'Reserve 60 gal of matte-black stain. Check surface readiness and schedule application.'],
-    ['Plant 140 apples and 70 pears in the southeast orchard. Tag cultivar and planting date.',
-      'Plant out hardened blueberry, blackberry and raspberry starts only in confirmed openings. Track progress toward 904.',
+  ['Fund the southeast fence', 'Close winter kit orders. Confirm the fence quote.',
+    'Check the southeast bed against the fence boundary.',
+    'Count rooted starts against vacancies by cultivar.',
+    'Request utility marks before digging. Test soil pH and check risers.'],
+  ['Finish the fence and audit beds', ['Complete the southeast 660 LF fence extension.', 'Reserve 60 gal of matte-black stain. Check surface readiness and schedule application.'],
+    ['Confirm openings in Block 2 by row.',
+      'Plant out hardened blueberry, blackberry and raspberry starts only in confirmed openings.',
       'Buy and tag patented fill-ins only for remaining purchase-only spaces.'],
     'Release hardened liners by tray and cultivar. Keep failed liners out of the planted count.',
-    'Apply 3.5″ hardwood orchard rings. Check blueberry berms, cane strips and trellis anchors before filling gaps.'],
-  ['Complete 355 orchard spaces', 'Apply matte-black stain when the fence is ready. Reconcile actual gallons and labor.',
-    ['Set 110 peaches and 35 mixed stone fruit to finish the orchard. Check all 355 tree tags.',
+    'Check framed beds, cane strips and trellis anchors.'],
+  ['Check spring openings', 'Apply matte-black stain when the fence is ready. Reconcile actual gallons and labor.',
+    ['Audit bush fruit tags and mark losses.',
       'Plant out rooted grape starts and pot propagated citrus where space allows. Check muscadine, elderberry and cherry gaps against purchase orders.'],
     'Reconcile planted starts separately from purchased fill-ins. Hold excess liners in the nursery until a matching space opens.',
-    'Check orchard micro-sprayers and bare graft gaps. Tie the new vines and restore mulch and drip coverage.'],
-  ['Plant the shop and fence borders', 'Confirm roof scopes and sequence the white and black roof work around farm traffic.',
-    'Tag 27.LS-SHOP and 27.LS-FNC. Plant the shop and fence beds from confirmed landscape orders.',
-    'Reconcile the 904-start target against actual plant-outs. Record held liners, losses and purchases separately.',
-    'Blow 3″ dark shredded bark across the 120 LF shop and 410 LF fence beds. Check surface drip.'],
+    'Tie new vines and restore mulch and drip coverage.'],
+  ['Inspect landscape borders', 'Confirm roof scopes and sequence the white and black roof work around farm traffic.',
+    'Check roadside bed tags and fill recorded gaps by tier.',
+    'Match planted quantities to the remaining goal.',
+    'Check riser coverage on all three beds.'],
   ['Open berry sales', 'Start the first commercial berry sales as fruit ripens. Log pounds, receipts and picking time.',
     'Mark picking lanes and audit cultivar tags against the harvest list.',
     'Take replacement blueberry and citrus cuttings where permitted. Label May batches.',
@@ -99,29 +99,29 @@ const expansion = [
   ['Track the first berry margin', 'Reconcile berry cash flow after picking labor, packaging and spoilage. Release funded roof work.',
     'Tag harvest lots by cultivar and record yield from each picking pass.',
     'Count rooted May trays. Repeat eligible blackberry cuttings for confirmed losses.',
-    'Train canes to the wires, inspect raspberry cross-arms and check the first tree wave for shaping.'],
+    'Train canes to the wires and inspect raspberry cross-arms.'],
   ['Close the exterior work', 'Inspect white and black roofs. Reconcile invoices by building.',
-    'Mark heat losses in the new orchard and review missing labels.',
+    'Mark heat losses in the bush fruits and review missing labels.',
     'Tip-layer Jewel only for replacement demand. Label the destination row.',
-    'Review crop-specific feed cutoffs. Check pressure at the last orchard sprayer.'],
-  ['Reserve Wave 2', 'Confirm the 450-tree northwest and 350-tree southeast deliveries within the season’s cash balance.',
-    'Mark 28.CT-NW2 and 28.CT-SE1 boundaries and turning space.',
+    'Review crop-specific feed cutoffs. Check pressure at the last riser.'],
+  ['Check replacement needs', 'Price remaining gaps by variety.',
+    'Inspect turning space at the field boundary.',
     'Count viable liners and harden summer batches. Reconcile cuttings still under mist.',
     'Check the fence, gate and bollards. Flag damaged irrigation crossings before mowing.'],
-  ['Stake both tree blocks', 'Book tree transport and price both mulch coverage options.',
-    'Prepare 450 tags for 28.CT-NW2 and 350 for 28.CT-SE1. Check row lengths at 6-ft spacing.',
+  ['Check row access', 'Price mulch for thin areas.',
+    'Verify the 81 row labels against the Drive diagram.',
     'Inspect layered tips and mark eligible raspberry suckers.',
-    'Confirm 8-ft alley access and inspect fall connections at both blocks.'],
-  ['Stage two delivery lanes', 'Confirm the Wave-2 order against the cash ledger and tag stock.',
+    'Check board-to-board lane widths.'],
+  ['Stage two delivery lanes', 'Confirm the fall order against the cash ledger and tag stock.',
     'Bundle tags by block and cultivar. Mark the handoff point for each trailer load.',
     'Lift rooted suckers and separate established tip layers. Label winter trays.',
-    'Stage the November mulch once. Split 4,800 LF of poly into 2,700 LF northwest and 2,100 LF southeast.'],
-  ['Plant Wave 2', 'Record freight and labor separately for the two blocks.',
-    'Plant and tag 800 trees. Set 450 in 28.CT-NW2 and 350 in 28.CT-SE1 for a cumulative target of 1,600.',
+    'Inspect mainline connections and exposed PVC.'],
+  ['Audit deliveries', 'Record freight and labor separately for the two blocks.',
+    'Record any fall replacements against existing goals.',
     'Move citrus under cover and audit remaining liners.',
     'Apply the staged mulch. Test both blocks for uniform drip and review winterization.'],
-  ['Close the orchard year', 'Review berry margin and the pool build budget before committing winter lumber orders.',
-    'Count orchard survivors and compare both tree waves with their tag lists.',
+  ['Close the field year', 'Review berry margin and the pool build budget before committing winter lumber orders.',
+    'Compare survivors and losses with the field tags.',
     'Take labeled dormant grape cuttings only for open positions.',
     'Drain exposed lines, inspect braces and record remaining mulch stock by wood type.']
 ];
@@ -130,76 +130,42 @@ const expansion = [
 const seasonal = [
   ['Reconcile liner stock with winter losses and purchase-only varieties.', 'Review pH reports, row access and winter damage.'],
   ['Check dormant cutting bundles. Label the mist bench by cultivar.', 'Inspect trellis braces and remove damaged ties before growth resumes.'],
-  ['Count rooted grapes and surviving raspberry starts before planning replacements.', 'Flush filters and reconnect one drip zone at a time. Check orchard sprayers.'],
+  ['Count rooted grapes and surviving raspberry starts before planning replacements.', 'Flush filters and reconnect one drip zone at a time. Check risers.'],
   ['Compare nursery counts to open positions and reserve mother plants.', 'Check bark depth and mark thin areas. Keep trunk flares clear.'],
   ['Start eligible blueberry and citrus cuttings for documented gaps.', 'Check berm moisture and surface lines during early berry picking.'],
-  ['Review May rooting and take eligible blackberry cuttings only as needed.', 'Check tree leaders, shape established rows and flag leaning trellis posts.'],
+  ['Review May rooting and take eligible blackberry cuttings only as needed.', 'Inspect fruiting wood and flag leaning trellis posts.'],
   ['Tip-layer Jewel for open positions and label the mother cane.', 'Review nitrogen cutoffs, heat stress and end-of-line pressure.'],
   ['Count viable rooted material by cultivar and begin hardening batches.', 'Inspect row access, valve boxes and gate clearance before fall deliveries.'],
-  ['Mark rooted layers and eligible suckers for the fall lift.', 'Check the next block at 8 × 6 ft and keep delivery headlands open.'],
-  ['Lift eligible raspberry suckers and pot viable starts for winter.', 'Stage the November mulch once and test 4,800 LF of poly with 1 GPH emitters.'],
+  ['Mark rooted layers and eligible suckers for the fall lift.', 'Check all row ends and keep delivery headlands open.'],
+  ['Lift eligible raspberry suckers and pot viable starts for winter.', 'Test riser flow and stage mulch.'],
   ['Protect the mist bench and move citrus indoors.', 'Apply the staged volume using rings or strips. Water in and check the new tags.'],
   ['Take dormant hardwood grape cuttings for approved replacement rows.', 'Inspect anchors, isolate exposed irrigation and record winter repairs.']
 ];
 const terrace = [
-  ['Price the sunken hangout', 'Confirm 27.PH-POOL funding, site review and utility locations.', 'Map the 27.LS-POOL perimeter outside equipment access.'],
-  ['Reserve the lumber', 'Confirm the lumber-wall plan, drainage scope and delivery sequence.', 'Mark staging lanes clear of orchard and conifer tags.'],
+  ['Price the sunken hangout', 'Confirm 27.PH-POOL funding, site review and utility locations.', 'Map the pool perimeter outside equipment access.'],
+  ['Reserve the lumber', 'Confirm the lumber-wall plan, drainage scope and delivery sequence.', 'Mark staging lanes clear of field tags.'],
   ['Start the terrace build', 'Schedule site work and drainage for the sunken pool hangout.', 'Check access to the house, greenhouse and berry rows during construction.'],
-  ['Finish the timber perimeter', 'Finish the lumber walls and check drainage and access before planting.', 'Plant and tag 194 in 27.LS-POOL by tier. Cover 270 LF with 3″ dark bark and pin the drip line.'],
+  ['Finish the timber perimeter', 'Finish the lumber walls and check drainage and access before planting.', 'Keep access clear of plantings.'],
   ['Inspect the pool rim', 'Close the landscape delivery and blower-truck invoices.', 'Walk the 270 LF perimeter and replace missing tags.'],
-  ['Reopen summer access', 'Reconcile pool build costs with the original allowance and record berry receipts.', 'Audit terrace tags after settling and check Wave 1 tree heights.'],
-  ['Plan the holiday grid', 'Map the full solar holiday grid across the frontage and buildings.', 'Mark tree and berry lanes that must stay free of lighting runs.'],
-  ['Install solar stations', 'Check panels and micro-stations against the lighting order.', 'Map the Wave-3 boundary and inventory 800 tag blanks.'],
-  ['Test holiday circuits', 'Test dusk operation at the gate and all holiday stations.', 'Stake 29.CT-SE2 and label row starts.'],
-  ['Stage the southeast wave', 'Confirm delivery and test lighting schedules for each holiday.', 'Sort Wave-3 tags into 400 Murray, 240 Blue Ice and 160 Green Giant.'],
-  ['Plant Wave 3', 'Bring the full solar holiday grid online and record remaining costs.', 'Plant and tag 800 in 29.CT-SE2. Audit the cumulative target of 2,400.'],
-  ['Review three tree waves', 'Reconcile holiday kit sales and fund the 2030 pilot.', 'Measure the oldest Murray Leylands and flag candidates for next season.']
-];
-const pilot = [
-  ['Budget the pilot', 'Set a Choose-&-Cut pilot budget and track shop orders against it.', 'Review 27.CT-NW1 Murray growth records and tag gaps.'],
-  ['Review visitor access', 'Plan parking and a check-in point away from field equipment.', 'Walk the visitor route and flag rows to exclude.'],
-  ['Prepare the stand', 'Cost wrapping supplies and test the sale log.', 'Match surviving trees to tags across the first three waves.'],
-  ['Mark potential sale trees', 'Draft price bands from actual growing and handling costs.', 'Grade Murray Leylands by height and shape. Keep unready trees in production.'],
-  ['Track berry income', 'Record berry income and earmark Wave-4 purchase funds.', 'Verify picking tags and mark the customer route through the stand.'],
-  ['Measure the pilot crop', 'Estimate available appointment slots from the current grade count.', 'Recheck leaders and update sale candidates after shaping.'],
-  ['Plan timed visits', 'Draft appointment and pickup instructions. Review staffing.', 'Separate pilot tags from stock reserved for 2031.'],
-  ['Confirm Wave 4', 'Reserve 800 conifers and reconcile supply costs.', 'Map 30.CT-SE3 and prepare its row labels.'],
-  ['Count marketable trees', 'Set the pilot booking limit from the verified sale list.', 'Walk 27.CT-NW1 and identify only ready Murray Leylands.'],
-  ['Open pilot bookings', 'Test checkout and confirm visitor slots against tagged supply.', 'Stage 800 Wave-4 tags and mark the pilot rows separately.'],
-  ['Plant Wave 4 and open the pilot', 'Soft-launch Choose-&-Cut by appointment on ready 27.CT-NW1 Murray Leylands.', 'Plant and tag 800 in 30.CT-SE3. Record pilot cuts separately from the 3,200 cumulative planting target.'],
-  ['Reconcile pilot sales', 'Compare receipts and labor per tree. Close bookings when tagged supply is sold.', 'Mark cut stumps and carry remaining sale tags into the 2031 inventory.']
-];
-const rotation = [
-  ['Set the annual rotation', 'Review the pilot margin and plan the first full 800-tree annual Choose-&-Cut rotation.', 'Reconcile 27.CT-NW1 survivors and subtract pilot cuts before forecasting sales.'],
-  ['Plan staffing', 'Cost sales-day help and tree handling supplies.', 'Count readable tags in the oldest blocks and replace damaged markers.'],
-  ['Map the harvest route', 'Review check-in, parking and loading areas.', 'Flag ready and reserve rows separately. Keep young blocks out of the sale route.'],
-  ['Grade the first rotation', 'Compare current grades with the 800-tree target before advertising.', 'Record height and shape by tag. Retain immature trees for a later year.'],
-  ['Fund Wave 5', 'Reconcile farm stand income and reserve the final southeast order.', 'Audit berry and orchard production tags against picking logs.'],
-  ['Confirm marketable stock', 'Update expected revenue by price band and handling cost.', 'Recheck all proposed sale trees after shaping.'],
-  ['Prepare the booking calendar', 'Set appointment limits from verified inventory and staffing.', 'Mark sale lanes and check the reserve list for duplicate tags.'],
-  ['Reserve the last wave', 'Confirm the final 800-tree delivery, tag stock and trucking.', 'Mark 31.CT-SE4 boundaries and row ends.'],
-  ['Publish available grades', 'Open bookings only for verified trees and record deposits separately.', 'Count the sale tags and compare the total with the rotation target.'],
-  ['Stage harvest and planting', 'Check wrapping stock, receipts and pickup instructions.', 'Bundle the 800 Wave-5 tags separately from harvest tags.'],
-  ['Plant Wave 5 and start full sales', 'Open the first full Choose-&-Cut season. Target 800 annually, limited to marketable stock.', 'Plant and tag 800 in 31.CT-SE4. Reconcile 4,000 cumulative plantings separately from harvests.'],
-  ['Close the first rotation', 'Reconcile Choose-&-Cut receipts and actual sales against the 800-tree target.', 'Match each cut to a tag, mark vacant spaces and prepare the next replant list.']
+  ['Reopen summer access', 'Reconcile pool build costs with the original allowance and record berry receipts.', 'Inspect access to berry rows.'],
+  ['Plan the holiday grid', 'Map the full solar holiday grid across the frontage and buildings.', 'Mark planting lanes that must stay free of lighting runs.'],
+  ['Install solar stations', 'Check panels and micro-stations against the lighting order.', 'Inventory spare tags.'],
+  ['Test holiday circuits', 'Test dusk operation at the gate and all holiday stations.', 'Check row markers.'],
+  ['Check the southeast beds', 'Confirm delivery and test lighting schedules for each holiday.', 'Inspect the three tiers.'],
+  ['Check dormant beds', 'Bring the full solar holiday grid online and record remaining costs.', 'Reconcile field losses.'],
+  ['Review the year', 'Reconcile holiday kit sales.', 'Recheck cultivar balances.']
 ];
 
+const maintenance = seasonal.map((_, index) => [
+  months[index] + ' · Field maintenance',
+  'Reconcile receipts, labor and upcoming orders with available funds.',
+  'Review the Drive map, update losses and fill only recorded openings.'
+]);
 
-// Each block enters the five-year budget once at full capacity, independent of starter quantities.
 const coverage = {
   '2027-02': ['27.BR-BLU', '27.BR-BLK', '27.BR-RSP'],
-  '2027-03': ['27.BR-GRP', '27.BR-ELD', '27.CH-Z2', '27.CIT-GH'],
-  '2027-04': ['27.BR-FIG', '27.LS-RD', '27.LS-HSE', '27.LS-HUB'],
-  '2027-05': ['27.LS-DRV', '27.LS-GH'],
-  '2027-11': ['27.CT-NW1'],
-  '2028-02': ['28.OR-APL', '28.OR-PER'],
-  '2028-03': ['28.OR-PCH', '28.OR-STN'],
-  '2028-04': ['27.LS-SHOP', '27.LS-FNC'],
-  '2028-11': ['28.CT-NW2', '28.CT-SE1'],
-  '2029-04': ['27.LS-POOL'],
-  '2029-11': ['29.CT-SE2'],
-  '2030-11': ['30.CT-SE3'],
-  '2031-11': ['31.CT-SE4']
+  '2027-03': ['27.BR-GRP', '27.BR-ELD', '27.CH-Z2', '27.CIT-GH', '27.BR-HON', '27.BR-CHK'],
+  '2027-04': ['27.BR-FIG', '27.LS-RD']
 };
 
 function plannedMulch() {
@@ -207,11 +173,8 @@ function plannedMulch() {
   const orders = {};
   for (const [month, codes] of Object.entries(coverage)) {
     const sum = field => codes.reduce((total, code) => total + byBlock[code][field], 0);
-    const options = sum('ringCuFt') !== sum('stripCuFt');
-    const items = options
-      ? [['3.5′ rings', sum('ringCuFt')], ['3′ strips', sum('stripCuFt')]]
-      : codes.map(code => [code, byBlock[code].maxGoalCuFt]);
-    orders[month] = { items, options, total: sum('maxGoalCuFt') };
+    const items = codes.map(code => [code, byBlock[code].maxGoalCuFt]);
+    orders[month] = { items, options: false, total: sum('maxGoalCuFt') };
   }
   return orders;
 }
@@ -220,7 +183,7 @@ function makeMonth(year, index, entry, orders) {
   const id = year + '-' + String(index + 1).padStart(2, '0');
   const [title, ...actions] = entry.length === 3 ? [...entry, ...seasonal[index]] : entry;
   const groups = categories.map(([key, label], position) => {
-    const tasks = [actions[position]].flat().map((text, step) => ({ id: id + '-' + key + '-' + (step + 1), text }));
+    const tasks = [actions[position]].flat().map((text, step) => ({ id: 'survey-' + id + '-' + key + '-' + (step + 1), text }));
     return { label, tasks };
   });
   const staging = index === 9;
@@ -232,7 +195,7 @@ function makeMonth(year, index, entry, orders) {
 
 function buildRoadmap() {
   const orders = plannedMulch();
-  const plans = { 2027: launch, 2028: expansion, 2029: terrace, 2030: pilot, 2031: rotation };
+  const plans = { 2027: launch, 2028: expansion, 2029: terrace, 2030: maintenance, 2031: maintenance };
   return Object.fromEntries(Object.entries(plans).map(([year, entries]) => [
     year, entries.map((entry, index) => makeMonth(year, index, entry, orders))
   ]));

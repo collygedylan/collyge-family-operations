@@ -1,3 +1,4 @@
+import { checkDrive } from './drive-browser-checks.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -172,6 +173,7 @@ async function verify(device, route) {
 }
 
 async function exercise(device, hash) {
+  if (hash === 'drive-mode') await run(checkDrive);
   if (hash === 'hub') await run(checkHub);
   if (hash === 'private-finance') await run(checkPrivateFinance);
   if (['kitchen', 'wall', 'flash'].includes(hash)) await run(checkFamilyView, hash);

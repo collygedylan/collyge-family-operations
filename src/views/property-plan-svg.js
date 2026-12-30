@@ -87,14 +87,16 @@ function projection(points, width, height) {
   const lng = points.map(pair => pair[1]);
   const midLat = (Math.max(...lat) + Math.min(...lat)) / 2;
   const midLng = (Math.max(...lng) + Math.min(...lng)) / 2;
-  const scale = Math.min((width - 58) / (Math.max(...lng) - Math.min(...lng)) / factor,
-    (height - 88) / (Math.max(...lat) - Math.min(...lat)));
+  const scale = Math.min((width - 58) / (Math.max(.0001, Math.max(...lng) - Math.min(...lng))) / factor,
+    (height - 88) / (Math.max(.0001, Math.max(...lat) - Math.min(...lat))));
   const project = ([y, x]) => ({ x: width / 2 + (x - midLng) * factor * scale, y: height / 2 + (midLat - y) * scale });
   return { project, scale };
 }
 
 function footprint(item, points) {
   const path = points.map(({ x, y }) => x + ',' + y).join(' ');
+  if (item.line) return `<polyline points="${path}" data-area="${item.id}" stroke="${item.color}" stroke-width="5" fill="none"/>`;
+  if (points.length === 1) return `<circle cx="${points[0].x}" cy="${points[0].y}" r="4" fill="${item.color}" data-area="${item.id}"/>`;
   const dash = item.code === 'EX-DAD' ? 'stroke-dasharray="7 5"' : '';
   return `<polygon points="${path}" data-area="${item.id}" stroke="${item.color}" stroke-width="2" ${dash}
     vector-effect="non-scaling-stroke" fill="${item.color}" fill-opacity="0.18"><title>${item.label}</title></polygon>`;

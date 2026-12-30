@@ -309,7 +309,7 @@ export function focusPlantTag(dialog, tagId) {
 
 function nextStep(plan) {
   if (!plan.cuttingsToHarvest || !plan.onSiteQty) return plan.toReachGoalShort;
-  return `${plan.toReachGoalShort} cuttings · Stick ${plan.linersToStick} liners · ${plan.cuttingsPerMother} cuttings per mother`;
+  return plan.toReachGoalShort + ' · Rooted cuttings count one for one';
 }
 
 function mulchText(vol, name) {

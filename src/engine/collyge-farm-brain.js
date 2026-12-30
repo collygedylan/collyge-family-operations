@@ -67,7 +67,7 @@ function growthCurves(rows, records) {
 function cultivar(row) {
   const { itemCode, name, blockCode, cropGroup, phaseStage, plantingType, pickedUpQty, plantedQty, maxGoalQty } = row;
   const { cuttingsToHarvest, linersToStick, waitingToPlant, buyBalance, remainingForMax } = row.progressPlan;
-  const status = !remainingForMax ? 'COMPLETE_FULL_QTY' : buyBalance ? 'BUY_REMAINING_BALANCE' : 'PROPAGATE';
+  const status = !remainingForMax ? 'COMPLETE_FULL_QTY' : cuttingsToHarvest ? 'PROPAGATE' : 'BUY_REMAINING_BALANCE';
   return { itemCode, name, blockCode, cropGroup, phaseStage, plantingType, pickedUpQty, plantedQty, maxGoalQty,
     cuttingsToHarvest, linersToStick, waitingToPlant, buyBalance, status, mulch: row.mulchVol,
     trellis: row.trellisSpec || row.hedgeSpec, poly: row.polyLateralSize, emitter: row.emitterSpec, ph: row.soilPh };
@@ -166,9 +166,8 @@ function mulchQuery(q, data, plant) {
 }
 
 function gap(c) {
-  if (c.buyBalance) return c.name + ' · Buy ' + c.buyBalance + ' remaining. Purchase only.';
-  if (!c.cuttingsToHarvest) return c.name + ' · Full quantity received. No cuttings needed.';
-  return c.name + ' · ' + c.cuttingsToHarvest + ' cuttings (1.10×) · Stick ' + c.linersToStick + ' (1.05×)';
+  if (!c.buyBalance) return c.name + ' · Full quantity received.';
+  return c.name + ' · Need ' + c.buyBalance + ' live plants' + (c.cuttingsToHarvest ? ' · Rooted cuttings count one for one.' : '.');
 }
 
 function healthLine(report) {

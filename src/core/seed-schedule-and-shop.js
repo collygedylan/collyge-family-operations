@@ -1,25 +1,17 @@
 const initialTasks = [
-  ['ZONE_1B', 'Prepare blueberry berms and establish berries, vines and figs'],
-  ['GH_30X84', 'Set up the gravel pad, two mist benches and 60 handled citrus pots'],
-  ['ZONE_2', 'Establish five alternating Romeo and Juliet rows'],
-  ['ZONE_3A', 'Lay out the semi-dwarf orchard with 16′ alleys'],
-  ['LANDSCAPE_HEADER', 'Install the landscape header and plant 190 ornamentals']
+  [9, 'GH_30X84', 'Set up the gravel pad, mist benches and 190 citrus pots']
 ];
 
 const recurringTasks = [
-  ['ZONE_1A', 'Plant 250 Christmas trees'],
-  ['ZONE_3B', 'Plant 550 Christmas trees'],
-  ['LANDSCAPE_HEADER', 'Test all 12 irrigation zones in sequence'],
-  ['ZONE_1B', 'Check blueberry berm pH and plan berry picking'],
-  ['ZONE_2', 'Inspect cherry rows and plan picking'],
-  ['ZONE_3A', 'Inspect orchard trees and plan harvest'],
-  ['GH_30X84', 'Move citrus indoors for November–March above 38°F']
+  [3, 'LANDSCAPE_HEADER', 'Test all 16 irrigation zones in sequence'],
+  [5, 'ZONE_2', 'Inspect cherry rows and plan picking'],
+  [7, 'GH_30X84', 'Move citrus indoors for November–March above 38°F']
 ];
 
 function tasksForYear(year) {
   const tasks = year === 2027 ? [...recurringTasks, ...initialTasks] : recurringTasks;
-  return tasks.map(([zone_id, title], index) => ({
-    id: 'PLAN_' + year + '_' + (index + 1),
+  return tasks.map(([number, zone_id, title]) => ({
+    id: 'PLAN_' + year + '_' + number,
     title: year + ' · ' + title,
     zone_id,
     status: 'Planned',

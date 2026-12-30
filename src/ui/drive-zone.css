@@ -1,0 +1,56 @@
+.drive{display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
+.drive .drive-switch{display:grid;grid-template-columns:1fr 1fr;border-radius:15px}
+.drive .drive-switch a{padding:6px 2px;min-height:34px;color:inherit;font-size:13px;text-decoration:none;border-radius:11px}
+.drive-filters{position:sticky;z-index:2;background:#130f14f5;top:calc(var(--header-height) + var(--banner-height,0px) + env(safe-area-inset-top) + 4px);display:grid;gap:4px;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center}
+.drive-filters input{min-width:0;width:100%;height:35px;min-height:35px;font-size:16px;margin:0;padding:6px 10px}
+.drive-filters button{justify-content:space-between;padding:5px;min-height:35px;max-width:145px;font-size:12px;gap:3px}
+.drive-filters button span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}.drive-filters button::after{content:"▾";color:var(--rose)}
+.drive [data-summary]{font-size:12px;color:#e0c6cc}.drive [data-error]:empty{display:none}.drive [data-error]{color:#ff96a4}
+@media(max-width:600px){
+ .drive-filters button{max-width:86px;font-size:11px}
+ .drive [data-summary]:has(~ .op-list .farm-card){position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+}
+.drive .field-tools{min-width:0}
+.zone-drawer{border:1px solid #48605d;background:#132124;border-radius:13px;padding:0 10px;color:#f3f8f7;font-size:13px}
+.zone-drawer summary{padding:10px 2px;color:#a1f4d7;font-weight:700;cursor:pointer}
+.zone-drawer li{padding:4px 0;list-style:none}
+.zone-drawer ul{padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,268px),1fr))}
+.quick-plant,.map-modes{display:flex;overflow:auto;gap:5px;padding:4px 0}
+.field-tools :is(button,select){min-height:32px;width:auto;flex:none;white-space:nowrap;font-size:12px;padding:5px 9px;margin:0;border:1px solid #ffffff33;background:#29232b;color:white;border-radius:10px}
+.field-tools button[aria-pressed=true]{background:#114a41;border-color:#74e2bb;color:#effff9}
+.map-modes button{flex:1;white-space:normal}
+.survey-scroll{background:#0b181f;overflow:auto;border-radius:8px;max-height:55vh}
+.survey-scroll svg{width:100%;min-width:720px;display:block}
+.survey-scroll [data-zone]{cursor:pointer}
+.survey-scroll [data-zone]:is(:hover,:focus-visible){stroke:white}
+.zone-keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:5px;padding:8px 0}
+.zone-keys button{white-space:normal;border-left:5px solid var(--zone);justify-content:start;text-align:left}
+.zone-drawer h3{color:var(--zone);margin:8px 0}
+.zone-drawer label{display:inline-grid;width:50%;gap:4px;font-size:12px}
+.zone-drawer progress{width:95%;accent-color:var(--zone);height:10px}
+.valve,.tier{background:#1e3336;padding:7px;border-radius:6px;margin:4px 0}
+.valve b{color:#92efc7}
+.diagram{max-height:36vh;overflow:auto}
+.field-row{display:grid;grid-template-columns:54px 56px 1fr;gap:6px;padding:6px 0;font-size:12px}
+.field-row span:last-child{padding-bottom:5px;background:linear-gradient(var(--zone),var(--zone)) left bottom/var(--span) 3px no-repeat}
+.tier{border-left:4px solid var(--zone)}
+.drive .funnel-card.cfo-op-card{gap:2px;padding:4px 6px}
+.drive .funnel-card .op-head{grid-template-columns:auto 1fr auto auto;gap:0 4px;grid-template-rows:18px 14px}
+.drive .funnel-card .op-head small{color:#93e6c8}
+.drive .funnel-card .op-owner{font-size:10px;min-height:18px}
+.drive .funnel-card .op-zone{font-size:9px;padding:1px 4px}
+.drive .funnel-card .log-plant{grid-column:4;grid-row:1/3;font-size:12px;color:#ecfff7;background:#115449;border:1px solid #51b99d;border-radius:8px;min-height:32px;padding:2px 7px}
+.drive .funnel-card .cfo-six-metrics{grid-template-columns:.9fr 1fr 1fr .95fr 1.3fr 1.45fr;gap:2px}
+.drive .funnel-card .cfo-six-metrics>div{padding:1px 0}
+.drive .funnel-card .cfo-six-metrics dt{height:20px;white-space:normal;font:600 9px/10px system-ui;color:white;display:grid;align-items:center}
+.drive .funnel-card .cfo-six-metrics dd{font:700 13px/15px system-ui}
+.drive .funnel-card .cfo-six-metrics div:nth-child(even) dd{color:#93f7d7}
+.stake-strip{grid-column:1/-1;line-height:13px;font-size:10.5px;color:#ffe3b7;font-weight:550;letter-spacing:-.1px}
+.plant-log{width:min(94vw,380px);padding:18px;border:1px solid #627976;background:#1d1a20;color:white;border-radius:18px}
+.plant-log::backdrop{background:#000a}
+.plant-log form,.plant-log label{display:grid;gap:9px;min-width:0}
+.plant-log form div{display:flex;gap:7px}
+.plant-log :is(button,input,select){min-width:0;margin:0;flex:1;font-size:16px;min-height:42px}
+.plant-log input{text-align:center}
+.plant-log button[type=submit]{background:#146350}
+.plant-log output{color:#ffa7ae}

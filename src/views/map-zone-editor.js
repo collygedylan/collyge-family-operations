@@ -314,7 +314,8 @@ async function dispatch(state, action) {
 
 function addZone(state, area) {
   const { L, map } = state;
-  const polygon = L.polygon(state.shape.polygons[area.id], {
+  const draw = area.line ? L.polyline : L.polygon;
+  const polygon = draw(state.shape.polygons[area.id], {
     color: area.color, weight: 2, fillOpacity: 0.18, dashArray: area.id === 'EX-DAD' ? '7 5' : null
   });
   state.polygons.set(area.id, polygon);

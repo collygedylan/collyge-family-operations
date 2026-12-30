@@ -1,36 +1,32 @@
+import { allocationTotal, bedParts, plantingZones } from './planting-zones.js';
 import { processSteps, weeklyPlan } from './agronomy-production-catalog.js';
-
-const bedSpecs = {
-  '27.LS-RD': [1350, 5, 2, 'S 4725 Rd', 'Follow the road southeast from the north end. Leave couplings accessible.'],
-  '27.LS-DRV': [860, 4.5, 2, 'Curved gravel drive', 'Work from the well toward the house. Keep sight lines clear.'],
-  '27.LS-HSE': [260, 6, 2, '472620 foundation and carport', 'Start at the NW corner. Keep doors and propane service access clear.'],
-  '27.LS-HUB': [130, 4.5, 2, 'Well hub', 'Leave a clear path for well service.'],
-  '27.LS-GH': [200, 5, 2, 'Greenhouse', 'Keep doors, vents and hose connections accessible.'],
-  '27.LS-SHOP': [120, 5, 3, 'Wood shop', 'Leave loading and dust collection areas open.'],
-  '27.LS-FNC': [410, 4, 3, 'Fence line', 'Keep gates and fence maintenance paths clear.'],
-  '27.LS-POOL': [270, 5, 4, 'Pool terrace', 'Follow the rim toward the waterfall outside the splash line.']
-};
 
 const bedCare = {
   mulchWoodType: 'Dark Shredded Bark', mulchDepthIn: 3, mulchMode: 'bed', mulchRingDiamFt: 0,
-  trunkGapIn: 3, mulchMachineMethod: 'Mulch Blower Truck', polyLateralSize: '17mm PC Inline Drip',
-  emitterSpec: 'PC Inline Drip on top of mulch', trellisRequired: false, trellisSpec: ''
+  trunkGapIn: 3, mulchMachineMethod: 'Mulch Blower Truck', polyLateralSize: 'Bed lateral',
+  emitterSpec: 'Orbit 12-ft shrub risers · 30 PSI', trellisRequired: false, trellisSpec: ''
 };
 
-function landscape(blockCode, [id, name, size, maxGoalQty, inRowSpacingFt, tierPlacement, canPropagate, cropGroup, guide]) {
+function landscape(id, name, wholesaleContSize, tier, counts, guide) {
+  const allocations = bedParts(tier, counts);
+  const maxGoalQty = allocationTotal(allocations);
+  const tierPlacement = ['Back', 'Middle', 'Front'][tier - 1];
+  const cropGroup = guides[guide].family;
   const { ph, site, water, train, watch, finish, feed, reviews, fill, ...details } = guides[guide];
-  const [bedLengthFt, bedWidthFt, phaseStage, locationArea, layout] = bedSpecs[blockCode];
-  const phaseLabel = { 2: '2027 Landscape', 3: 'Shop & Fence Landscape', 4: 'Pool Landscape' }[phaseStage];
-  const [wholesaleContSize, wholesaleItemSpec = ''] = size.split(' ');
-  const spacing = inRowSpacingFt + ' ft centers';
-  const plantingMonth = { GRASS: 'Apr – May', HARDY: 'May', DRIFT: 'Apr', YUCCA: 'Apr – May', TREE: 'Apr – May' }[guide] ?? 'Mar – Apr';
+  const bedLengthFt = allocations.reduce((sum, part) => sum + plantingZones[part.zone].length, 0);
+  const bedWidthFt = 4.5;
+  const locationArea = allocations.map(part => part.zone + ' × ' + part.fullGoal).join(' · ');
+  const phaseLabel = '2027 Landscape';
+  const spacing = 'Tier ' + tier + ' · ' + tierPlacement;
+  const plantingMonth = ['GRASS', 'HARDY'].includes(guide) ? 'Apr – May' : 'Mar – Apr';
   return {
+    allocations, blockCode: '27.LS-RD', phaseStage: 2, canPropagate: true, wholesaleItemSpec: '',
     ...details, ...bedCare, id, itemCode: id, counterId: id, name, qty: maxGoalQty, maxGoalQty, cultivars: [name],
-    wholesaleContSize, wholesaleItemSpec, cropGroup, plantingMonth, canPropagate, tierPlacement,
-    bedLengthFt, bedWidthFt, rowWidthFt: bedWidthFt, inRowSpacingFt, mulchStripWidthFt: bedWidthFt, spacing,
-    plantingType: 'LANDSCAPE', phaseStage, phaseLabel, laborMode: 'BED_CARE',
+    wholesaleContSize, cropGroup, plantingMonth, tierPlacement,
+    bedLengthFt, bedWidthFt, rowWidthFt: bedWidthFt, inRowSpacingFt: allocations[0].spacing, mulchStripWidthFt: bedWidthFt, spacing,
+    plantingType: 'LANDSCAPE', phaseLabel, laborMode: 'BED_CARE',
     harvestMonths: [], harvestWindow: 'N/A', staggerWave: null, coldStorageWeeks: 0,
-    blockCode, locationArea, rowLayout: `${bedLengthFt} LF × ${bedWidthFt} ft · ${tierPlacement} · ${spacing}. ${layout}`,
+    locationArea, rowLayout: spacing + ' · ' + locationArea,
     whereToPlant: locationArea + '. ' + site, mowerDeck: 'Hand access in beds',
     wave: phaseLabel, category: 'LANDSCAPE', zoneId: 'LANDSCAPE_HEADER',
     phMin: ph[0], phMax: ph[1], waterSpec: bedCare.emitterSpec + '. ' + water,
@@ -50,31 +46,8 @@ function landscape(blockCode, [id, name, size, maxGoalQty, inRowSpacingFt, tierP
 }
 
 const guides = {
-  YUCCA: {
-    ph: [6, 7.5], monthsToEstablish: 18, bloomWindow: 'Late spring–summer',
-    site: 'Mark the sunny, free-draining front edge between grass drifts.',
-    water: 'Check moisture weekly and allow the surface to dry. Keep water out of crowns.',
-    reviews: [], feed: 'Review growth weekly. Skip routine feed unless a soil test indicates need.',
-    fill: 'Watch for weak flowering stems and standing water.', train: 'Remove spent stalks and dead basal leaves.',
-    watch: 'Inspect crowns for rot.', finish: 'Keep winter debris away from rosettes.'
-  },
-  TREE: {
-    ph: [5.5, 6.5], monthsToEstablish: 24, bloomWindow: 'Spring–summer',
-    site: 'Allow for mature spread away from lines and paving.',
-    water: 'Probe weekly and deep-drip dry root balls. Move emitters outward as roots spread.',
-    reviews: ['04-15'], feed: 'Review spring granular need once. Check shoot extension weekly.',
-    fill: 'Hold N when shoots outgrow flower production.', train: 'Remove suckers and crossing stems. Preserve natural leaders.',
-    watch: 'Inspect bark and leaves for pests.', finish: 'Remove damaged wood and mulch the root zone for winter.'
-  },
-  DRIFT: {
-    ph: [6, 7], monthsToEstablish: 12, bloomWindow: 'Jun–Sep',
-    site: 'Group perennials in drifts with room for mature spread.',
-    water: 'Check new roots twice weekly and drip dry soil. Avoid wet crowns.',
-    reviews: [], feed: 'Check stem strength weekly. Hold feed unless a test indicates need.',
-    fill: 'Keep moisture even at bud set.', train: 'Deadhead part of each drift for repeat color.',
-    watch: 'Look for distorted flower heads and leaf spots.', finish: 'Leave healthy seed heads and remove diseased stems.'
-  },
   SHRUB: {
+    family: 'Shrubs',
     ph: [5.5, 6.5], monthsToEstablish: 24, bloomWindow: 'Spring',
     site: 'Check light requirements and leave space for mature branches.',
     water: 'Check weekly beneath mulch. Drip to even moisture with good drainage.',
@@ -83,6 +56,7 @@ const guides = {
     watch: 'Inspect yellow foliage for root stress.', finish: 'Refresh mulch clear of stems before winter.'
   },
   ROSES: {
+    family: 'Roses',
     ph: [6, 6.5], monthsToEstablish: 12, bloomWindow: 'Apr–Oct',
     site: 'Group in sunny pockets outside the walking path.',
     water: 'Morning drip at soil level. Check twice weekly and target 1 in/week including rain.',
@@ -91,6 +65,7 @@ const guides = {
     watch: 'Check for black spot and deformed shoot clusters.', finish: 'Remove infected leaves and mulch after frost.'
   },
   HYDRANGEA: {
+    family: 'Hydrangeas',
     ph: [5.5, 6.5], monthsToEstablish: 18, bloomWindow: 'Jun–Sep',
     site: 'Choose a cooler position away from runoff and reflected heat.',
     water: 'Check twice weekly. Drip toward 1 in/week with rain. Probe beneath mulch in heat.',
@@ -100,14 +75,13 @@ const guides = {
     watch: 'Look for leaf spots and spider mites.', finish: 'Cut dry heads and renew mulch after frost.'
   },
   HARDY: {
-    ph: [6, 7], monthsToEstablish: 12, bloomWindow: 'Jul–Sep',
-    site: 'Group on the sunny terrace edge outside pool splash.',
-    water: 'Check daily in heat. Drip to maintain even moisture through bloom without standing water.',
-    reviews: ['05-01', '06-15'], feed: 'Check emerging stems and review a granular split after emergence.',
-    fill: 'Review K status before bud swell.', train: 'Cut old stems after dormancy and mark the late-emerging crowns.',
-    watch: 'Inspect for sawfly larvae and Japanese beetles.', finish: 'Remove spent pods and mulch dormant crowns.'
+    family: 'Perennials', ph: [6, 7], monthsToEstablish: 12, bloomWindow: 'Spring–fall',
+    site: 'Check cultivar light needs and drainage.', water: 'Check crowns and soil moisture weekly.',
+    reviews: [], feed: 'Review soil results before feeding.', fill: 'Monitor bloom and moisture.',
+    train: 'Thin crowded crowns.', watch: 'Inspect for leaf damage.', finish: 'Remove spent blooms.'
   },
   SAGE: {
+    family: 'Herbs',
     ph: [6.5, 7.5], monthsToEstablish: 12, bloomWindow: 'May–Sep',
     site: 'Use sunny, fast-draining pockets with good airflow.',
     water: 'Separate from wet beds. Check weekly and drip only after the top 2 in dry.',
@@ -115,15 +89,8 @@ const guides = {
     fill: 'Watch for floppy growth and avoid pushing foliage.', train: 'Remove spent flowers and thin old stems in spring.',
     watch: 'Check crowns for rot and protect visiting pollinators.', finish: 'Leave live wood and keep winter crowns dry.'
   },
-  SHADE: {
-    ph: [5.5, 7], monthsToEstablish: 12, bloomWindow: 'Summer',
-    site: 'Choose a shaded position with good drainage.',
-    water: 'Check root moisture twice weekly during establishment.',
-    reviews: [], feed: 'Review growth weekly. Feed only if a soil test indicates need.',
-    fill: 'Maintain even moisture.', train: 'Remove spent flower stems.',
-    watch: 'Check leaves for damage.', finish: 'Clear damaged foliage after frost.'
-  },
   GRASS: {
+    family: 'Grasses',
     site: 'Repeat sunny clumps clear of sight lines.', ph: [5.5, 7], monthsToEstablish: 12, bloomWindow: 'Aug–Oct',
     water: 'Probe weekly in year one. Drip dry clumps deeply and reduce to drought support once rooted.',
     reviews: [], feed: 'Check for lodging weekly. Skip routine granular and drip fertilizer.',
@@ -131,6 +98,7 @@ const guides = {
     watch: 'Inspect the center for decline and rust.', finish: 'Retain winter seed heads where sight lines permit.'
   },
   EVERGREEN: {
+    family: 'Evergreens',
     site: 'Allow for mature spread and utility clearances.', ph: [5.5, 6.5], monthsToEstablish: 24, bloomWindow: 'Year-round foliage',
     water: 'Check at 4 in weekly. Deep-drip dry beds before freeze-up when soil is workable.',
     reviews: ['04-01'], feed: 'Inspect tips weekly and review a single slow-release granular feed after testing.',
@@ -139,81 +107,69 @@ const guides = {
   }
 };
 
-function bed(blockCode, entries) {
-  return entries.map(entry => landscape(blockCode, entry));
-}
-
-// Code, supplier name and pack, goal, spacing, tier, propagation, crop group and care guide.
 export const landscapeCatalog = [
-  ...bed('27.LS-RD', [
-    ['YAUPON', 'Dwarf Yaupon Holly', '#3 12-15"', 110, 4, 'Back', false, 'Holly', 'EVERGREEN'],
-    ['SUNSHINE', 'Sunshine Ligustrum', '3DP 12-15"', 65, 4, 'Middle', false, 'Ligustrum', 'SHRUB'],
-    ['POCOMOKE', 'Pocomoke Crapemyrtle', '#3 12-15"', 70, 4, 'Middle', true, 'Crapemyrtle', 'TREE'],
-    ['NORTHWIND', 'Northwind Switch Grass', '#1', 95, 3, 'Back', true, 'Grass', 'GRASS'],
-    ['SHENANDOAH', 'Shenandoah Switch Grass', '#1', 95, 3, 'Middle', true, 'Grass', 'GRASS'],
-    ['GRASS', 'Standing Ovation Little Bluestem', '#1', 130, 2.5, 'Middle', true, 'Grass', 'GRASS'],
-    ['YUCCA', 'Red Yucca', '#1 8-10"', 95, 3, 'Front', true, 'Yucca', 'YUCCA']
-  ]),
-  ...bed('27.LS-DRV', [
-    ['VITEX', 'Shoal Creek Chaste Tree', '#3 15-18"', 6, 10, 'Back', false, 'Chaste Tree', 'TREE'],
-    ['KALEIDOSCOPE', 'Kaleidoscope Abelia', '2DP 8-10"', 58, 3.5, 'Back', false, 'Abelia', 'SHRUB'],
-    ['MUHLY', 'Rosy Muhly Grass', '#1', 86, 3, 'Middle', true, 'Grass', 'GRASS'],
-    ['HAMELN', 'Hameln Dwarf Fountain Grass', '#1', 92, 2.5, 'Middle', true, 'Grass', 'GRASS'],
-    ['MAGNUS', 'Magnus Purple Coneflower', '1GP', 108, 2, 'Middle', true, 'Coneflower', 'DRIFT'],
-    ['GOLDSTURM', 'Goldsturm Black-Eyed Susan', '1GP', 108, 2, 'Middle', true, 'Black-Eyed Susan', 'DRIFT'],
-    ['WALKERS_LOW', "Walker's Low Catmint", '1GP', 92, 2, 'Front', true, 'Catmint', 'SAGE'],
-    ['STELLA', 'Stella de Oro Daylily', '1GP', 110, 1.5, 'Front', true, 'Daylily', 'DRIFT']
-  ]),
-  ...bed('27.LS-HSE', [
-    ['SCREEN', 'Nellie R. Stevens Holly', '#7 42-48"', 6, 6, 'Back', false, 'Holly', 'EVERGREEN'],
-    ['LIMELIGHT_PRIME', 'Limelight Prime® Hydrangea', '3DP 15-18"', 8, 5, 'Back', false, 'Hydrangea', 'HYDRANGEA'],
-    ['HYDRANGEA', 'Endless Summer® The Original Hydrangea', '3DP 15-18"', 20, 4, 'Back', false, 'Hydrangea', 'HYDRANGEA'],
-    ['CHERRY_BLAST', 'Cherry Blast Loropetalum', '#3', 18, 4, 'Middle', false, 'Loropetalum', 'SHRUB'],
-    ['KNOCK_OUT', 'Double Knock Out® Rose', '3DP', 14, 3.5, 'Middle', false, 'Rose', 'ROSES'],
-    ['GREEN_VELVET', 'Green Velvet Boxwood', '#3 10-12"', 34, 2.5, 'Middle', true, 'Boxwood', 'EVERGREEN'],
-    ['CORAL_DRIFT', 'Coral Drift® Rose', '3DP', 20, 2.5, 'Front', false, 'Rose', 'ROSES'],
-    ['FIREPOWER', 'Firepower Dwarf Nandina', '#2 8-10"', 22, 2.5, 'Front', true, 'Nandina', 'EVERGREEN'],
-    ['BIG_BLUE', 'Big Blue Liriope', '#1', 88, 1.25, 'Front', true, 'Liriope', 'SHADE']
-  ]),
-  ...bed('27.LS-HUB', [
-    ['BURFORD', 'Dwarf Burford Holly', '#3 15-18"', 12, 4, 'Back', false, 'Holly', 'EVERGREEN'],
-    ['BLOOMERANG', 'Bloomerang® Dark Purple Lilac', '3DP 12-15"', 8, 4, 'Back', false, 'Lilac', 'SHRUB'],
-    ['HENRYS_GARNET', "Henry's Garnet Sweetspire", '#3 15-18"', 14, 3.5, 'Middle', true, 'Sweetspire', 'SHRUB'],
-    ['COLOR_GUARD', 'Color Guard Yucca', '#3', 10, 3, 'Middle', true, 'Yucca', 'YUCCA'],
-    ['HAPPY_RETURNS', 'Happy Returns Daylily', '1GP', 42, 1.5, 'Front', true, 'Daylily', 'DRIFT']
-  ]),
-  ...bed('27.LS-GH', [
-    ['OKLAHOMA', 'Oklahoma Redbud', "#7 5-6'", 2, 12, 'Back', false, 'Redbud', 'TREE'],
-    ['BOBO', 'Bobo® Hydrangea', '3DP 12-15"', 16, 3.5, 'Middle', false, 'Hydrangea', 'HYDRANGEA'],
-    ['MISS_MOLLY', 'Miss Molly Butterfly Bush', '3DP 15-18"', 10, 4, 'Back', false, 'Butterfly Bush', 'SHRUB'],
-    ['PHENOMENAL', 'Phenomenal™ Lavender', '1GP', 28, 2, 'Front', false, 'Lavender', 'SAGE'],
-    ['MOONSHINE', 'Moonshine Yarrow', '1GP', 24, 2, 'Middle', true, 'Yarrow', 'DRIFT'],
-    ['ZAGREB', 'Zagreb Coreopsis', '1GP', 30, 1.75, 'Front', true, 'Coreopsis', 'DRIFT'],
-    ['JACOB_CLINE', 'Jacob Cline Beebalm', '1GP', 16, 2.5, 'Back', true, 'Beebalm', 'DRIFT']
-  ]),
-  ...bed('27.LS-SHOP', [
-    ['SUMMER_WINE', 'Summer Wine® Ninebark', '3DP 15-18"', 6, 5, 'Back', false, 'Ninebark', 'SHRUB'],
-    ['LITTLE_DEVIL', 'Little Devil™ Ninebark', '3DP 12-15"', 10, 3.5, 'Middle', false, 'Ninebark', 'SHRUB'],
-    ['WINE_ROSES', 'Wine & Roses® Weigela', '3DP 15-18"', 8, 4, 'Back', false, 'Weigela', 'SHRUB'],
-    ['GOLDFLAME', 'Goldflame Spirea', '#2 12-15"', 14, 3, 'Middle', true, 'Spirea', 'SHRUB'],
-    ['RUBY_STAR', 'Ruby Star Coneflower', '1GP', 20, 2, 'Front', true, 'Coneflower', 'DRIFT'],
-    ['BLUE_RUG', 'Blue Rug Juniper', '#2 12-15"', 14, 3, 'Front', true, 'Juniper', 'EVERGREEN']
-  ]),
-  ...bed('27.LS-FNC', [
-    ['KOREAN_SPICE', 'Korean Spice Viburnum', '#3 12-15"', 20, 5, 'Back', false, 'Viburnum', 'SHRUB'],
-    ['LITTLE_LIME', 'Little Lime® Hydrangea', '3DP 12-15"', 28, 4, 'Back', false, 'Hydrangea', 'HYDRANGEA'],
-    ['ADAGIO', 'Adagio Maiden Grass', '#2', 32, 3.5, 'Middle', true, 'Grass', 'GRASS'],
-    ['WHITE_DRIFT', 'White Drift® Rose', '3DP', 38, 2.5, 'Front', false, 'Rose', 'ROSES'],
-    ['HUSKER_RED', 'Husker Red Penstemon', '1GP', 52, 2, 'Middle', true, 'Penstemon', 'DRIFT']
-  ]),
-  ...bed('27.LS-POOL', [
-    ['STEEDS', 'Steeds Japanese Holly', '#3 24-30"', 14, 4, 'Back', false, 'Holly', 'EVERGREEN'],
-    ['RIM_GRASS', 'Karl Foerster Feather Reed Grass', '#3', 26, 3, 'Back', true, 'Grass', 'GRASS'],
-    ['HARDY', 'Luna™ Red Hardy Hibiscus', '#3', 16, 3.5, 'Middle', false, 'Hibiscus', 'HARDY'],
-    ['PUGSTER', 'Pugster Blue® Butterfly Bush', '2DP 10-12"', 20, 3, 'Middle', false, 'Butterfly Bush', 'SHRUB'],
-    ['LITTLE_SPIRE', 'Little Spire Russian Sage', '1GP', 28, 2.5, 'Middle', true, 'Russian Sage', 'SAGE'],
-    ['MAY_NIGHT', 'May Night Salvia', '1GP', 36, 2, 'Front', true, 'Salvia', 'SAGE'],
-    ['AUTUMN_JOY', 'Autumn Joy Sedum', '1GP', 30, 2, 'Front', true, 'Sedum', 'SAGE'],
-    ['PATRIOT_HOSTA', 'Patriot Hosta', '#1', 24, 2, 'Front', true, 'Hosta', 'SHADE']
-  ])
+  landscape('LS_PEGGY_MARTIN_CLIMBING_ROSE', "Peggy Martin Climbing Rose", '#3', 1, [13, 17, 7], 'ROSES'),
+  landscape('LS_YELLOW_LADY_BANKS_ROSE', "Yellow Lady Banks Rose", '#3', 1, [13, 17, 7], 'ROSES'),
+  landscape('LS_WHITE_LADY_BANKS_CLIMBING_ROSE', "White Lady Banks Climbing Rose", '#3', 1, [12, 17, 7], 'ROSES'),
+  landscape('LS_BLAZE_IMPROVED_CLIMBING_ROSE', "Blaze Improved Climbing Rose", '#3', 1, [12, 17, 7], 'ROSES'),
+  landscape('LS_DON_JUAN_CLIMBING_ROSE', "Don Juan Climbing Rose", '#5', 1, [12, 16, 7], 'ROSES'),
+  landscape('LS_JOSEPHS_COAT', "Joseph's Coat Climbing Rose", '#2', 1, [12, 16, 7], 'ROSES'),
+  landscape('LS_HETZ_MIDGET_ARBORVITAE', "Hetz Midget Arborvitae", '#3', 1, [12, 16, 7], 'EVERGREEN'),
+  landscape('BURFORD', "Dwarf Burford Holly", '#3', 1, [12, 16, 7], 'EVERGREEN'),
+  landscape('LS_MANHATTAN_EUONYMUS', "Manhattan Euonymus", '#3', 1, [12, 16, 6], 'EVERGREEN'),
+  landscape('LS_GULF_STREAM_NANDINA', "Gulf Stream Nandina", '#3', 1, [12, 16, 6], 'SHRUB'),
+  landscape('FIREPOWER', "Firepower Dwarf Nandina", '#3', 1, [12, 16, 6], 'SHRUB'),
+  landscape('LS_ALICE_OAKLEAF_HYDRANGEA', "Alice Oakleaf Hydrangea", '#3', 1, [12, 16, 6], 'HYDRANGEA'),
+  landscape('LS_EASTERN_SNOWBALL_VIBURNUM', "Eastern Snowball Viburnum", '#3', 1, [12, 16, 6], 'SHRUB'),
+  landscape('LS_LYNWOOD_GOLD_FORSYTHIA', "Lynwood Gold Forsythia", '#3', 1, [12, 16, 6], 'SHRUB'),
+  landscape('POCOMOKE', "Pocomoke Crapemyrtle", '#3', 1, [12, 16, 6], 'SHRUB'),
+  landscape('LS_MISS_KIM_LILAC', "Miss Kim Lilac", '#3', 1, [12, 16, 6], 'SHRUB'),
+  landscape('LS_GRANDMA_S_YELLOW_ROSE', "Grandma's Yellow Rose", '#2', 2, [12, 16, 7], 'ROSES'),
+  landscape('LS_PURPLE_PAVEMENT_SHRUB_ROSE', "Purple Pavement Shrub Rose", '#3', 2, [12, 16, 6], 'ROSES'),
+  landscape('LS_PEACE_HYBRID_TEA_ROSE', "Peace Hybrid Tea Rose", '#2', 2, [12, 16, 6], 'ROSES'),
+  landscape('LS_CHRYSLER_IMPERIAL_HYBRID_TEA_ROSE', "Chrysler Imperial Hybrid Tea Rose", '#3', 2, [12, 16, 6], 'ROSES'),
+  landscape('LS_JOHN_F_KENNEDY_HYBRID_TEA_ROSE', "John F. Kennedy Hybrid Tea Rose", '#3', 2, [12, 16, 6], 'ROSES'),
+  landscape('LS_LOVE_HYBRID_TEA_ROSE', "Love Hybrid Tea Rose", '#3', 2, [12, 15, 6], 'ROSES'),
+  landscape('LS_MISS_ALL_AMERICAN_BEAUTY_HYBRID_TEA_ROSE', "Miss All-American Beauty Hybrid Tea Rose", '#2', 2, [12, 15, 6], 'ROSES'),
+  landscape('LS_OREGOLD_HYBRID_TEA_ROSE', "Oregold Hybrid Tea Rose", '#2', 2, [11, 15, 6], 'ROSES'),
+  landscape('LS_TROPICANA_HYBRID_TEA_ROSE', "Tropicana Hybrid Tea Rose", '#2', 2, [11, 15, 6], 'ROSES'),
+  landscape('GREEN_VELVET', "Green Velvet Boxwood", '#3', 2, [11, 15, 6], 'EVERGREEN'),
+  landscape('LS_WINTERGREEN_BOXWOOD', "Wintergreen Boxwood", '#3', 2, [11, 15, 6], 'EVERGREEN'),
+  landscape('LS_SEA_GREEN_JUNIPER', "Sea Green Juniper", '#3', 2, [11, 15, 6], 'EVERGREEN'),
+  landscape('LS_GOLD_MOP_FALSECYPRESS', "Gold Mop Falsecypress", '#3', 2, [11, 15, 6], 'EVERGREEN'),
+  landscape('LS_ROSE_CREEK_ABELIA', "Rose Creek Abelia", '#3', 2, [11, 15, 6], 'SHRUB'),
+  landscape('LS_ANNABELLE_HYDRANGEA', "Annabelle Hydrangea", '#3', 2, [11, 15, 6], 'HYDRANGEA'),
+  landscape('LS_RED_PRINCE_WEIGELA', "Red Prince Weigela", '#3', 2, [11, 15, 6], 'SHRUB'),
+  landscape('LS_GOLDMOUND_SPIREA', "Goldmound Spirea", '#3', 2, [11, 15, 6], 'SHRUB'),
+  landscape('LS_LITTLE_PRINCESS_SPIREA', "Little Princess Spirea", '#3', 2, [11, 15, 6], 'SHRUB'),
+  landscape('LS_BLACK_KNIGHT_BUTTERFLY_BUSH', "Black Knight Butterfly Bush", '#3', 2, [11, 15, 6], 'SHRUB'),
+  landscape('RIM_GRASS', "Karl Foerster Feather Reed Grass", '#3', 2, [11, 15, 6], 'GRASS'),
+  landscape('SHENANDOAH', "Shenandoah Switch Grass", '#3', 2, [11, 15, 6], 'GRASS'),
+  landscape('ADAGIO', "Adagio Maiden Grass", '#3', 2, [11, 15, 6], 'GRASS'),
+  landscape('MUHLY', "Rosy Muhly Grass", '#3', 2, [11, 15, 6], 'GRASS'),
+  landscape('HAMELN', "Hameln Dwarf Fountain Grass", '#3', 2, [11, 15, 6], 'GRASS'),
+  landscape('BIG_BLUE', "Big Blue Liriope", '#1', 3, [19, 26, 11], 'GRASS'),
+  landscape('LS_VARIEGATED_LIRIOPE', "Variegated Liriope", '#1', 3, [19, 26, 11], 'GRASS'),
+  landscape('LS_ELIJAH_BLUE_FESCUE', "Elijah Blue Fescue", '#1', 3, [19, 26, 10], 'GRASS'),
+  landscape('LS_BLUE_STAR_JUNIPER', "Blue Star Juniper", '#3', 3, [19, 26, 10], 'EVERGREEN'),
+  landscape('LS_TUSCAN_BLUE_ROSEMARY', "Tuscan Blue Rosemary", '#2', 3, [19, 26, 10], 'SAGE'),
+  landscape('LS_HUNTINGTON_CARPET_ROSEMARY', "Huntington Carpet Rosemary", '#2', 3, [19, 26, 10], 'SAGE'),
+  landscape('LS_MUNSTEAD_LAVENDER', "Munstead Lavender", '1GP', 3, [19, 26, 10], 'SAGE'),
+  landscape('LITTLE_SPIRE', "Russian Sage", '#3', 3, [19, 26, 10], 'SAGE'),
+  landscape('MAGNUS', "Magnus Purple Coneflower", '1GP', 3, [19, 25, 10], 'HARDY'),
+  landscape('RUBY_STAR', "Ruby Star Coneflower", '1GP', 3, [19, 25, 10], 'HARDY'),
+  landscape('MAY_NIGHT', "May Night Salvia", '#2', 3, [19, 25, 10], 'SAGE'),
+  landscape('LS_WALKER_S_LOW_CATMINT', "Walker's Low Catmint", '#3', 3, [19, 25, 10], 'SAGE'),
+  landscape('GOLDSTURM', "Goldsturm Black-Eyed Susan", '1GP', 3, [19, 25, 10], 'HARDY'),
+  landscape('LS_BECKY_SHASTA_DAISY', "Becky Shasta Daisy", '1GP', 3, [19, 25, 10], 'HARDY'),
+  landscape('LS_MOONBEAM_COREOPSIS', "Moonbeam Coreopsis", '1GP', 3, [19, 25, 10], 'HARDY'),
+  landscape('LS_PAPRIKA_YARROW', "Paprika Yarrow", '1GP', 3, [19, 25, 10], 'HARDY'),
+  landscape('AUTUMN_JOY', "Autumn Joy Sedum", '#2', 3, [19, 25, 10], 'HARDY'),
+  landscape('LS_DRAGON_S_BLOOD_SEDUM', "Dragon's Blood Sedum", 'QT', 3, [19, 25, 10], 'HARDY'),
+  landscape('STELLA', "Stella de Oro Daylily", '1GP', 3, [19, 25, 10], 'HARDY'),
+  landscape('HAPPY_RETURNS', "Happy Returns Daylily", '1GP', 3, [19, 25, 10], 'HARDY'),
+  landscape('LS_PARDON_ME_DAYLILY', "Pardon Me Daylily", '1GP', 3, [18, 25, 10], 'HARDY'),
+  landscape('LS_HOMESTEAD_PURPLE_VERBENA', "Homestead Purple Verbena", '1GP', 3, [18, 25, 10], 'HARDY'),
+  landscape('LS_BATH_S_PINK_DIANTHUS', "Bath's Pink Dianthus", '1GP', 3, [18, 25, 10], 'HARDY'),
+  landscape('LS_CREEPING_PINK_PHLOX', "Creeping Pink Phlox", '#1', 3, [18, 25, 10], 'HARDY')
 ];

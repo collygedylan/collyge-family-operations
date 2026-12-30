@@ -39,7 +39,7 @@ function citrusSupplies() {
   const mix = varieties.reduce((sum, [, , qty, , , spec]) => sum + qty * spec.pottingMediaPerPotCuFt, 0);
   return section('FIELD_POLY_AND_MULCH_GEAR', phaseStage, [
     ['citrus-pots', '25-Gallon (#25) Heavy-Duty Citrus Containers w/ Handles', pots, 'pots', 'Black nursery pots · one per citrus plant'],
-    ['citrus-mix', 'Citrus Bark/Peat/Perlite Potting Mix', Math.ceil(mix), 'cu ft', '7.5 cu yd bulk order · well-drained mix']
+    ['citrus-mix', 'Citrus Bark/Peat/Perlite Potting Mix', Math.ceil(mix), 'cu ft', (mix / 27).toFixed(1) + ' cu yd bulk order · well-drained mix']
   ]);
 }
 

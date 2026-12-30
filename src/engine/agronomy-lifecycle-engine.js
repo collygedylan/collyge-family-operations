@@ -4,13 +4,13 @@ import { landscapeCatalog } from '../core/agronomy-landscape-catalog.js';
 import { capacityNote, resolveZone } from '../core/zone-code-registry.js';
 
 const groups = {
-  FAST: /^27\.(LS-|CT-NW1|CIT-GH|PH-POOL)/, TREES: /^\d\d\.CT-/, LANDSCAPE: /^27\.LS-/,
+  FAST: /^27\.(LS-|CIT-GH|PH-POOL)/, LANDSCAPE: /^27\.LS-/,
   BERRIES: /^27\.BR-/, FRUIT: /^(28\.OR-|27\.CH-)/, CITRUS: /^27\.CIT-/
 };
 
 export const quickFilters = {
-  FAST: '⚡ 2027 Fast Wave 1 (990+ ready)', TREES: '🌲 27.CT–31.CT (4,000)', LANDSCAPE: '🌸 27.LS Landscape (190)',
-  BERRIES: '🫐 27.BR Berries (1,508)', FRUIT: '🍑 28.OR & 27.CH Fruit (535)', CITRUS: '🍋 27.CIT Citrus (60)'
+  FAST: '2027 · Landscape & citrus', LANDSCAPE: 'Landscape (2,641)',
+  BERRIES: 'Berries, figs & vines', FRUIT: 'Bush cherries', CITRUS: 'Citrus (190)'
 };
 
 export function matchesGroup(plant, group) {
@@ -197,13 +197,13 @@ function entry(input, user) {
 }
 
 // Preserve retired grouping IDs in Sheets without attributing a zone-wide log to a new lot.
-const retired = new Set(['TREES_N', 'TREES_S', 'ORNAMENTAL', 'TROPICAL', 'POLLINATOR']);
+const retired = new Set(['APPLE', 'PEAR', 'PEACH', 'MIXED', 'TREES_N', 'TREES_S', 'ORNAMENTAL', 'TROPICAL', 'POLLINATOR']);
 for (const plant of plants) {
   if (!byId.has(plant.counterId)) retired.add(plant.counterId);
 }
 
 export function retiredPlantId(id) {
-  return retired.has(id);
+  return retired.has(id) || /^CT_(NW|SE)/.test(id);
 }
 
 export function readLogs(snapshot) {
@@ -211,7 +211,7 @@ export function readLogs(snapshot) {
   if (raw == null || raw === '') return [];
   const rows = JSON.parse(raw);
   if (!Array.isArray(rows)) throw Error('Invalid agronomy log. Check Sheets before recording.');
-  return rows.map(row => retiredPlantId(row.id) ? row : entry(row, row.user));
+  return rows.map(row => !byId.has(row.id) ? row : entry(row, row.user));
 }
 
 export function historyFor(rows, id) {
