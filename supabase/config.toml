@@ -1,0 +1,12 @@
+project_id = "collyge-family-ops"
+
+[auth]
+site_url = "https://collygedylan.github.io/collyge-family-operations/"
+additional_redirect_urls = [
+  "http://localhost:*",
+  "http://localhost:*/**",
+  "https://collygedylan.github.io/collyge-family-operations/",
+  "https://collygedylan.github.io/collyge-family-operations/**",
+  "https://collyge.com/**",
+]
+enable_signup = false

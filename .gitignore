@@ -1,5 +1,11 @@
 .env*
-!.env.example
+seed/*private*
+Collyge-Supabase-Credentials.txt
+cfo-sheets-backup.json
+.clasprc.json
+.supabase/
+supabase/.temp/
+supabase/.branches/
 .scratch/
 scratch/
 scratch.*
