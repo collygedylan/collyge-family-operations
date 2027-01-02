@@ -27,7 +27,7 @@ export function openService(key) {
 }
 
 /** @typedef {Pick<import('../core/inventory-contracts.ts').InventoryItem, 'name'|'brand'|'model_number'> &
- * {mpn?: string}} Product */
+ * {mpn?: string, item_number?: string|null}} Product */
 
 /** @param {Product} item */
 function productModel(item) {
@@ -71,7 +71,11 @@ function searchTerm(store, item) {
     model = store === 'lowes' ? '1802AP' : '1802VAN';
     title = title.replace(/\b(?:1800\s+Series|1802VAN)\b/gi, ' ');
   }
-  const term = uniqueTerms(brand + ' ' + model + ' ' + title);
+  const number = String(item.item_number ?? '').trim();
+  const withNumber = ['6565079', '9023832', '2416790'].includes(number);
+  const term = withNumber
+    ? uniqueTerms([brand, title, model, number].join(' '))
+    : uniqueTerms(brand + ' ' + model + ' ' + title);
   if (!title || term.toLowerCase() === model.toLowerCase() || /^\S*\d\S*$/.test(term)) {
     throw Error('Missing product name.');
   }

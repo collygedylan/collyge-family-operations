@@ -120,8 +120,23 @@ function lotEvaluation(evals, lotCode, count) {
   return evaluation;
 }
 
+function fieldPlan(plant, fields) {
+  if (!plant || !fields?.length) return plant;
+  const byId = new Map(fields.filter(row => row.variety_id === plant.id).map(row => [row.id, row]));
+  const allocations = plant.allocations.map(part => {
+    if (!part.rows) return part;
+    const rows = part.rows.map(row => {
+      const live = byId.get(row.id);
+      if (!live || live.zone !== part.zone) return row;
+      return { ...row, qty: live.plant_count, length: Number(live.length_ft), spacing: Number(live.spacing_ft) };
+    });
+    return { ...part, rows };
+  });
+  return { ...plant, allocations };
+}
 function groupRows(group, tables, progress) {
-  const { plant, crops, sku, lots } = group;
+  const { crops, sku, lots } = group;
+  const plant = fieldPlan(group.plant, tables.Drive_Rows);
   const sharedId = plant?.area.blockId ?? (plant?.counterId !== plant?.id ? plant.counterId : null);
   const counter = sharedId && tables.Crop_Blocks?.find(row => row.id === sharedId && !individual(identity(row)));
   const keys = lots.size ? [...lots] : [''];

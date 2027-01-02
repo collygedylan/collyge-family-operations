@@ -1,10 +1,12 @@
 const projections = {
+  cfo_drive_varieties: 'id,name,block_code,zone_id,plant_count,progress',
+  cfo_drive_rows: 'id,variety_id,zone,plant_count,length_ft,spacing_ft',
+  cfo_workspace_rows: 'id,tab,payload',
+  cfo_que_items: 'id,title,status,details,created_at',
   shopping_items: 'id,item_name,qty_notes,category,status,added_by,approved_by,last_purchased_at,created_at,updated_at',
   daily_briefings: 'id,briefing_date,body,created_at',
   family_events: 'id,title,starts_at,ends_at,notes',
-  cfo_stock_items: 'id,name,brand,item_number,model,category,unit_label,unit_price,image_path,wood_shop,well_house,barn,green_house,other_balances',
-  cfo_drive_varieties: 'id,name,block_code,zone_id,plant_count,progress',
-  cfo_que_items: 'id,title,status,details,created_at'
+  cfo_stock_items: 'id,name,brand,item_number,model,category,unit_label,unit_price,image_path,wood_shop,well_house,barn,green_house,other_balances'
 };
 const names = Object.keys(projections);
 const owners = new WeakMap();
@@ -64,6 +66,15 @@ async function replay(client, change, signal) {
   if (data.length !== 1) throw Error('Change was not confirmed');
 }
 
+function overlay(rows = [], change) {
+  const result = new Map(rows.map(row => [row.id, row]));
+  for (const row of change.rows) {
+    if (change.operation === 'delete') result.delete(row.id);
+    else result.set(row.id, { ...result.get(row.id), ...row });
+  }
+  return [...result.values()];
+}
+
 function storeFor(storage, key, listeners) {
   let state = restore(storage, key);
   const snapshot = () => structuredClone({ tables: state.tables, pending: state.queue.length });
@@ -74,10 +85,15 @@ function storeFor(storage, key, listeners) {
   }
   function enqueue(change) {
     validate(change.table, change.rows, change.operation);
-    commit({ ...state, queue: [...state.queue, structuredClone(change)] });
+    const rows = overlay(state.tables[change.table], change);
+    const tables = { ...state.tables, [change.table]: rows };
+    commit({ tables, queue: [...state.queue, structuredClone(change)] });
   }
   function accept(table, rows) {
-    commit({ ...state, tables: { ...state.tables, [table]: rows } });
+    const edits = state.queue.filter(job => job.table === table);
+    const next = edits.reduce(overlay, rows);
+    if (JSON.stringify(state.tables[table]) === JSON.stringify(next)) return;
+    commit({ ...state, tables: { ...state.tables, [table]: next } });
   }
   function acknowledge(change) {
     if (state.queue[0] !== change) throw Error('Operations queue changed');
@@ -86,37 +102,46 @@ function storeFor(storage, key, listeners) {
   return { snapshot, enqueue, accept, acknowledge, first: () => state.queue[0] };
 }
 
-function worker(client, cache, signal, online) {
+function worker(client, cache, signal, online, synced) {
   const dirty = new Set();
   let flight;
+  async function send(change) {
+    await replay(client, change, signal);
+    if (signal.aborted) return;
+    cache.acknowledge(change);
+    dirty.add(change.table);
+  }
+  async function receive(table) {
+    const rows = await readTable(client, table, signal);
+    if (!signal.aborted) cache.accept(table, rows);
+  }
   async function drain() {
     while (!signal.aborted && online() && (cache.first() || dirty.size)) {
       const change = cache.first();
-      const table = change?.table ?? dirty.values().next().value;
-      if (change) {
-        await replay(client, change, signal);
-        if (signal.aborted) return;
-        cache.acknowledge(change);
-        dirty.add(table);
-      } else {
+      if (change) await send(change);
+      else {
+        const table = dirty.values().next().value;
         dirty.delete(table);
-        const rows = await readTable(client, table, signal);
-        if (!signal.aborted) cache.accept(table, rows);
+        await receive(table);
       }
     }
+    if (!signal.aborted && online()) synced?.();
   }
   function wake(tables = names) {
     for (const table of tables) dirty.add(table);
-    if (!flight) flight = drain().finally(() => { flight = undefined; });
+    if (!flight) flight = Promise.resolve().then(drain).finally(() => { flight = undefined; });
     return flight;
   }
   return wake;
 }
 
-function subscribe(client, wake, report) {
+function subscribe(client, wake, report, onAccess) {
   const channel = client.channel('cfo-ops-sync');
   for (const table of names) {
     channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => wake([table]));
+  }
+  if (onAccess) {
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'user_access' }, () => onAccess().catch(report));
   }
   channel.subscribe((status, error) => {
     if (status === 'SUBSCRIBED') wake();
@@ -130,7 +155,7 @@ function start(client, owner, options) {
   const { signal } = owner.controller;
   const key = 'cfo.ops.v1.' + userId;
   const cache = storeFor(storage, key, owner.listeners);
-  const sync = worker(client, cache, signal, online);
+  const sync = worker(client, cache, signal, online, options.onSynced);
   const report = error => owner.errors.forEach(handler => handler(error));
   const wake = tables => sync(tables).catch(report);
   const { data } = client.auth.onAuthStateChange((event, session) => {
@@ -140,10 +165,13 @@ function start(client, owner, options) {
   let channel;
   function connect() {
     if (signal.aborted || !online()) return;
-    if (!channel) channel = subscribe(client, wake, report);
+    if (!channel) channel = subscribe(client, wake, report, options.onAccess);
     wake();
   }
-  events.addEventListener('online', connect, { signal });
+  events.addEventListener('online', () => {
+    options.onAccess?.().then(connect).catch(report);
+    if (!options.onAccess) connect();
+  }, { signal });
   signal.addEventListener('abort', () => {
     data.subscription.unsubscribe();
     if (channel) client.removeChannel(channel).catch(options.onError);
@@ -154,7 +182,7 @@ function start(client, owner, options) {
     return sync([]);
   }
   queueMicrotask(connect);
-  return { change, snapshot: cache.snapshot, refresh: () => sync() };
+  return { change, snapshot: cache.snapshot, refresh: tables => sync(tables) };
 }
 
 function createOwner(client, options) {
@@ -175,9 +203,9 @@ function createOwner(client, options) {
  * Pass the application's authenticated SDK client. The transport never stores auth tokens.
  * @param {object} client
  * @param {{ onChange: Function, onError: Function, signal: AbortSignal,
- *   storage?: Pick<Storage, 'getItem' | 'setItem'>, events?: EventTarget, online?: () => boolean }} options
+ *   onAccess?: Function, onSynced?: Function, storage?: Pick<Storage, 'getItem' | 'setItem'>, events?: EventTarget, online?: () => boolean }} options
  */
-export async function connectOps(client, { onChange, onError, signal, storage = localStorage,
+export async function connectOps(client, { onChange, onError, signal, onAccess, onSynced, storage = localStorage,
   events = window, online = () => navigator.onLine }) {
   if (signal.aborted) throw Error('Session ended');
   const { data, error } = await client.auth.getSession();
@@ -185,7 +213,7 @@ export async function connectOps(client, { onChange, onError, signal, storage = 
   const userId = data.session.user.id;
   let owner = owners.get(client);
   if (owner && owner.userId !== userId) owner.stop();
-  owner = owners.get(client) ?? createOwner(client, { userId, storage, events, online, onError });
+  owner = owners.get(client) ?? createOwner(client, { userId, storage, events, online, onError, onAccess, onSynced });
   owners.set(client, owner);
   const notify = state => onChange(state);
   const report = error => onError(error);
@@ -204,9 +232,10 @@ export async function connectOps(client, { onChange, onError, signal, storage = 
     requireSession();
     return owner.change(...args);
   }
-  function refresh() {
+  function refresh(tables) {
     requireSession();
-    return owner.refresh();
+    if (tables && !tables.every(table => names.includes(table))) throw Error('Unsupported table');
+    return owner.refresh(tables);
   }
   return { change, refresh };
 }

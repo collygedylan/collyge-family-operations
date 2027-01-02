@@ -1,3 +1,4 @@
+import { familySession } from '../services/family-session.js';
 import { createSheetsAuthClient } from '../services/sheets-auth-client.js';
 import { canAccessBostonTracker, isPrivateFamilyAccount } from './boston-access.js';
 import { state } from './state.js';
@@ -61,6 +62,10 @@ function cacheLogin(raw, login) {
 }
 
 export function savedLogin() {
+  return familySession()?.identity ?? savedLegacyLogin();
+}
+
+export function savedLegacyLogin() {
   const raw = globalThis.localStorage?.getItem(storageKey);
   if (!raw) return null;
   try {
@@ -121,7 +126,7 @@ export function expireLogin() {
 
 export function moduleKey(id) {
   if (id === 'household-banking' || id === 'private-finance') return 'personal_finance';
-  if (id === 'hub') return 'table_management';
+  if (id === 'hub' && !familySession()) return 'table_management';
   return id.replaceAll('-', '_');
 }
 

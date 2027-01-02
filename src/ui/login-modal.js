@@ -1,3 +1,5 @@
+import { state } from '../core/state.js';
+import { connectFamily, familySession } from '../services/family-session.js';
 import { accounts, accountName, auth, rememberLogin, expireLogin } from '../core/family-auth.js';
 import { renderCustomDropdown } from './cfo-custom-controls.js';
 
@@ -11,7 +13,7 @@ export function syncMessage(code) {
     not_initialized: 'The owner needs to run the Sheets setup first.',
     busy: 'Wait for the current sync to finish.'
   };
-  return messages[code] || 'Could not sync. Check your connection, device storage and Sheets access.';
+  return messages[code] || 'Could not sync. Check your connection, device storage and account access.';
 }
 
 const passkeys = () => Boolean(window.PublicKeyCredential && navigator.credentials);
@@ -25,6 +27,7 @@ function fields(mode) {
     const biometric = '<button type="button" data-biometric>Sign in with Face ID / Biometric Passkey</button>';
     return ['Sign in', 'Choose your family account to continue.',
       '<label>Username<select name="username" autocomplete="username">' + options + '</select></label>' +
+      '<label>Family email<input type="email" name="email" autocomplete="username" placeholder="Leave blank for legacy sign-in"></label>' +
       '<label>Password<input name="password" type="password" required autocomplete="current-password"></label>' +
       '<button class="primary">Sign in</button>' + (passkeys() ? biometric : '')];
   }
@@ -49,7 +52,7 @@ function show(view, mode) {
 }
 
 function finish(view) {
-  if (view.mode === 'login') rememberLogin(auth.session());
+  if (view.mode === 'login' && !familySession()) rememberLogin(auth.session());
   view.dialog.close();
   view.form.replaceChildren();
   view.enter();
@@ -61,6 +64,10 @@ async function submit(view, biometric) {
     const username = values.username.value;
     const secret = values.password.value;
     values.password.value = '';
+    if (!biometric && values.email.value.trim()) {
+      await connectFamily(username, values.email.value, secret, new AbortController().signal);
+      return finish(view);
+    }
     const session = biometric ? await auth.loginPasskey(username) : await auth.login(username, secret);
     if (session.must_reset_password) return show(view, 'reset');
     return finish(view);
@@ -104,7 +111,7 @@ async function perform(view, button) {
       reset_unavailable: 'Reset unavailable. Try signing in with the new password or ask the owner to check the deployment.',
       try_later: 'Too many attempts. Try again in five minutes.', session_expired: 'Session expired. Sign in again.'
     };
-    view.notice.textContent = messages[error.message] || 'Could not complete this request. Try again.';
+    view.notice.textContent = messages[error.message] || 'Check the selected family member, email, password and connection.';
   } finally {
     view.form.inert = false;
     view.busy = false;
@@ -127,9 +134,19 @@ export function createLoginModal(dialog, member, enter) {
     if (button) perform(view, button);
   };
   member.onclick = () => renderCustomDropdown(member, [
-    { label: 'Passkey & Password', value: 'settings' }, { label: 'Sign Out', value: 'logout' }
+    ...(familySession() ? [] : [{ label: 'Passkey & Password', value: 'settings' }]), { label: 'Sign Out', value: 'logout' }
   ], value => value === 'logout' ? expireLogin() : show(view, 'settings'), null, 'Account menu');
   return () => {
     if (!dialog.open) show(view, 'login');
   };
+}
+
+export function renderConnection(badge) {
+  const provider = familySession()?.provider ?? 'Sheets';
+  badge.querySelector('span').textContent = provider;
+  const live = state.online && !state.syncError && !state.pending && !state.syncing;
+  badge.classList.toggle('live', live);
+  const status = live ? 'Live' : state.pending ? 'Pending' : 'Offline';
+  badge.querySelector('b').textContent = state.syncing ? 'Syncing' : status;
+  badge.setAttribute('aria-label', provider + ' ' + badge.querySelector('b').textContent);
 }

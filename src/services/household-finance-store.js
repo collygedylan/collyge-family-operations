@@ -1,6 +1,7 @@
-import { auth } from '../core/family-auth.js';
+import { savedLegacyLogin } from '../core/family-auth.js';
 import { resolveRoute } from '../core/module-registry.js';
 import { privateVaultSync } from './private-vault-sync.js';
+import { accountRows, familySession } from './family-session.js';
 
 const context = 'Household_Finance:v1';
 const encoder = new TextEncoder();
@@ -9,6 +10,8 @@ const binary = text => Uint8Array.from(atob(text), char => char.charCodeAt(0));
 const base64 = bytes => btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''));
 
 export function canOpen(username) {
+  const family = familySession(username);
+  if (family && !family.rights.vault) return false;
   return ['dylan_collyge', 'clarissa_collyge'].includes(username) && Boolean(resolveRoute('#private-finance', username));
 }
 
@@ -173,7 +176,7 @@ async function readRecord(transport) {
   if (!Array.isArray(rows) || rows.length > 1) throw Error('Unexpected household rows.');
   const row = rows[0];
   if (rows.length && (row?.id !== recordId || !row.payload)) throw Error('Unknown household record.');
-  if (!row && offline) throw Error('Connect to Sheets to set up this vault.');
+  if (!row && offline) throw Error('Connect to verify the encrypted vault.');
   return { payload: row?.payload, offline, cacheError };
 }
 
@@ -187,7 +190,7 @@ async function publish(transport, previous, payload, check) {
   check();
   const receipt = await readRecord(transport);
   check();
-  if (receipt.offline || receipt.payload !== payload) throw Error('Save not confirmed. Reload from Sheets.');
+  if (receipt.offline || receipt.payload !== payload) throw Error('Save not confirmed. Reload the vault.');
   return receipt;
 }
 
@@ -221,7 +224,85 @@ function editPlan(plan, field, value) {
   return next;
 }
 
-export function createVault(ctx, transport = privateVaultSync(auth)) {
+const vaultFields = 'id,ciphertext_payload,iv,salt,kdf_iterations,format_version';
+
+export function vaultEnvelope(payload) {
+  const { v, data, iv, salt } = JSON.parse(payload);
+  if (v !== 1 || binary(iv).length !== 12 || binary(salt).length !== 16 || binary(data).length <= 16) {
+    throw Error('Invalid encrypted household record.');
+  }
+  return { id: recordId, ciphertext_payload: data, iv, salt, format_version: v, kdf_iterations: 600000 };
+}
+
+export function vaultPayload(row) {
+  if (row.id !== recordId || row.format_version !== 1 || row.kdf_iterations !== 600000) {
+    throw Error('Unsupported vault format.');
+  }
+  const payload = JSON.stringify({ v: row.format_version, salt: row.salt, iv: row.iv, data: row.ciphertext_payload });
+  vaultEnvelope(payload);
+  return payload;
+}
+
+function familyVault(scope) {
+  function active() {
+    if (familySession(scope.username) !== scope || !scope.rights.vault) {
+      throw Object.assign(Error('Vault access changed.'), { code: 403 });
+    }
+    return scope;
+  }
+  async function authorize() {
+    active();
+    const { rights } = await accountRows(scope.client, scope.username);
+    if (!rights.vault) throw Object.assign(Error('Vault access changed.'), { code: 403 });
+    active();
+  }
+  async function write(name, [record]) {
+    if (name !== tab || record.id !== recordId) throw Error('Unexpected household record.');
+    await authorize();
+    const target = scope.client.from('cfo_household_vault');
+    const row = vaultEnvelope(record.payload);
+    const mutation = record.previous
+      ? target.update(row).eq('id', recordId).eq('iv', record.previous)
+      : target.insert(row);
+    const { data } = await mutation.select(vaultFields).single().throwOnError();
+    active();
+    if (vaultPayload(data) !== record.payload) throw Error('Encrypted write not confirmed.');
+  }
+  const read = () => readFamilyVault({ scope, active, authorize, write });
+  return { active, read, write };
+}
+
+async function readFamilyVault({ scope, active, authorize, write }) {
+  await authorize();
+  const { data } = await scope.client.from('cfo_household_vault').select(vaultFields)
+    .eq('id', recordId).maybeSingle().throwOnError();
+  active();
+  let payload = data && vaultPayload(data);
+  if (!payload) {
+    const rows = await localHousehold(scope.username);
+    const cached = rows.find(row => row.id === recordId)?.payload;
+    if (!cached) return { rows: [], offline: false };
+    payload = vaultPayload(vaultEnvelope(cached));
+    await write(tab, [{ id: recordId, payload }]);
+  }
+  active();
+  return { rows: [{ id: recordId, payload }], offline: false };
+}
+
+async function localHousehold(username) {
+  if (!sessionStorage.getItem(['cfo_private_v1', username, tab].join(':'))) return [];
+  const prior = savedLegacyLogin();
+  if (prior?.user.username !== username) throw Error('Verify the previous account to import this vault.');
+  return privateVaultSync({ session: () => prior }).cached(tab);
+}
+
+function vaultTransport(username) {
+  const scope = familySession(username);
+  if (!scope?.rights.vault) throw Object.assign(Error('Connect your family account first.'), { code: 403 });
+  return familyVault(scope);
+}
+
+export function createVault(ctx, transport = vaultTransport(ctx.state.username)) {
   const username = ctx.state.username;
   const session = transport.active();
   let record, plan, activeKey;
@@ -242,7 +323,7 @@ export function createVault(ctx, transport = privateVaultSync(auth)) {
   }
   async function save(next, key) {
     const payload = await seal(next, key);
-    if (payload.length > 48000) throw new PlanInputError('This plan exceeds the encrypted Sheets cell limit.');
+    if (payload.length > 48000) throw new PlanInputError('This plan exceeds the encrypted record limit.');
     check();
     record = await publish(transport, record.payload, payload, check);
     return next;

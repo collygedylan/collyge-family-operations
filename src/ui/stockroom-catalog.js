@@ -6,10 +6,11 @@ import { stockTabs as tabs } from '../core/stockroom-overview.js';
 import { format, matchingItems, footage, visibleItems, singularUnit } from '../engine/inventory-catalog.js';
 import { escapeHtml as h, icon } from './stockroom-icons.js';
 import { showStoredPhotos } from '../services/intake-media.js';
-import { inventoryAdapter } from '../services/inventory-persistence.js';
+import { hasFamilyStock, inventoryAdapter } from '../services/inventory-persistence.js';
 import { connectInventory } from '../services/intake-client.js';
 
 export async function openStockroomAdapter(signal, refresh, report) {
+  if (hasFamilyStock()) return inventoryAdapter(signal, refresh);
   try {
     const server = await connectInventory(signal, refresh);
     if (server) return server;
@@ -194,6 +195,7 @@ export function photoFallback(event) {
 
 function subtitle(item) {
   const parts = [];
+  if (Number.isFinite(item.unit_price)) parts.push('$' + item.unit_price.toFixed(2));
   if (item.length_ft_each) {
     const unit = singularUnit(item.unit_label);
     parts.push(format(item.length_ft_each) + ' ft/' + unit, format(item.total_length_ft) + ' ft total');

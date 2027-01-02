@@ -99,12 +99,15 @@ function notice(tag, title, route = 'comms', ringing = false) {
 export function callNotice(call) {
   if (call.incoming && call.state === 'RINGING') {
     notice('cfo-CALL-' + call.callId, 'Incoming call from ' + familyName(call.toUser), 'comms', true);
-  } else if (registration?.getNotifications) {
-    registration.getNotifications().then(items => {
-      const tags = ['cfo-CALL-' + call.callId, 'cfo-CALL'];
-      items.filter(item => tags.includes(item.tag)).forEach(item => item.close());
-    }).catch(warning);
+    return;
   }
+  if (!registration?.getNotifications) return;
+  registration.getNotifications().then(items => {
+    const tags = ['cfo-CALL-' + call.callId, 'cfo-CALL'];
+    for (const item of items) {
+      if (tags.includes(item.tag)) item.close();
+    }
+  }).catch(warning);
 }
 
 function messageNotice(message) {
@@ -193,7 +196,7 @@ function delta({ detail }) {
 }
 
 function setSession(user, preview, isPublic) {
-  const key = preview ? 'preview' : user;
+  const key = preview ? 'preview' : savedLogin()?.cloud ? 'family:' + user : user;
   if (session === key) return;
   const previous = family.user;
   session = key;
@@ -214,8 +217,8 @@ function setSession(user, preview, isPublic) {
   family.status = preview ? 'Offline preview' : 'Sign in to connect';
   if (user) {
     configureFamilyComms(savedLogin);
-    family.status = 'Connecting…';
-    if (moduleAccess(user, 'comms') !== 'HIDDEN') poller = startCommsPoller();
+    family.status = savedLogin()?.cloud ? 'Family sync active' : 'Connecting…';
+    if (!savedLogin()?.cloud && moduleAccess(user, 'comms') !== 'HIDDEN') poller = startCommsPoller();
   } else resetFamilyComms();
   changed();
 }

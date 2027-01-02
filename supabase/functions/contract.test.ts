@@ -15,6 +15,23 @@ const id = crypto.randomUUID();
 const jwt = (role: string) => "Bearer test." + role + ".invalid";
 const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
 
+Deno.test("All three browser endpoints allow preflight and protect real requests", async () => {
+  for (const handler of [handleMcp, handleBriefing, handleOrder]) {
+    const origin = "https://collygedylan.github.io";
+    const pre = await handler(new Request(base, { method: "OPTIONS", headers: { origin } }));
+    assert.equal(pre.status, 200);
+    assert.equal(pre.headers.get("access-control-allow-origin"), origin);
+    const allowed = pre.headers.get("access-control-allow-headers") ?? "";
+    assert.ok(allowed.includes("authorization, x-client-info, apikey, content-type, x-mcp-key"));
+    const denied = await handler(new Request(base, { method: "POST", headers: { origin } }));
+    assert.equal(denied.status, 401);
+    assert.equal(denied.headers.get("access-control-allow-origin"), origin);
+    const external = await handler(new Request(base, { method: "OPTIONS", headers: { origin: "https://other.invalid" } }));
+    assert.equal(external.status, 403);
+    assert.equal(external.headers.has("access-control-allow-origin"), false);
+  }
+});
+
 function request(auth: string, body: unknown = {}) {
   const identity = new Headers(headers);
   identity.set(auth.startsWith("Bearer ") ? "authorization" : "x-mcp-key", auth);
@@ -233,7 +250,7 @@ Deno.test("Offline boot, durable replay, batch limit and one channel per session
   state.reconnect();
   await Promise.all([restored.refresh(), other.refresh()]);
   assert.equal(stats.opened, 1);
-  assert.equal(new Set(stats.tables).size, 6);
+  assert.equal(new Set(stats.tables).size, 8);
   assert.equal(log.filter(req => req.method === "POST").length, 1);
   assert.equal(state.observations.at(-1), 0);
   assert.deepEqual(state.errors, []);

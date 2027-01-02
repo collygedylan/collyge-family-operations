@@ -1,4 +1,5 @@
 import { allocation, bridge, canOpen, createVault, lockVault, monthly, PlanInputError } from '../services/household-finance-store.js';
+import { familySession } from './family-hub-client.js';
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const money = cents => usd.format(cents / 100);
@@ -117,7 +118,7 @@ function render(root, plan, offline) {
     ${accounts(plan, flow)}${timeline(plan, flow)}${savings(plan)}${farm(plan, flow.posted)}`;
   root.querySelector('details').open = Boolean(expanded);
   if (offline) disable(root, true);
-  report(root, offline ? 'Encrypted cache · read only' : 'Verified in Google Sheets');
+  report(root, offline ? 'Encrypted cache · read only' : 'Encrypted household record verified');
 }
 
 function login(root, mode) {
@@ -130,7 +131,7 @@ function login(root, mode) {
         <textarea name="plan" required rows="6" maxlength="30000" autocomplete="off" spellcheck="false"></textarea></label>` : ''}
     <label>Household passphrase<input type="password" name="code" autocomplete="off" minlength="12" required></label>
     ${first ? '<label>Repeat passphrase<input type="password" name="confirm" autocomplete="off" required></label>' : ''}
-    <button type="submit">${first ? 'Encrypt & save to Sheets' : 'Unlock'}</button>
+    <button type="submit">${first ? 'Encrypt & save' : 'Unlock'}</button>
     ${mode.resume ? '<button type="button" data-resume>Unlock this session</button>' : ''}
     ${status}
   </form>`;
@@ -159,7 +160,7 @@ function wire(root, ctx, vault, mode, close) {
   async function run(task) {
     if (busy || ctx.signal.aborted) return;
     busy = true;
-    report(root, 'Checking Sheets…');
+    report(root, 'Checking the encrypted record…');
     try {
       const result = task();
       disable(root, true);
@@ -167,13 +168,13 @@ function wire(root, ctx, vault, mode, close) {
       vault.check();
       plan = next;
       render(root, plan, mode.offline);
-      if (vault.cacheError()) report(root, 'Verified in Sheets · offline cache unavailable', true);
+      if (vault.cacheError()) report(root, 'Record verified · device cache unavailable', true);
     } catch (error) {
       if (ctx.signal.aborted) return;
       if (error.code === 403 || !canOpen(ctx.state.username) || ctx.state.username !== ctx.route.viewer) return close();
       if (plan) render(root, plan, mode.offline);
       else disable(root, false);
-      const message = plan ? 'Save failed. Reload to check Sheets before retrying.' : 'Check the passphrase, seed and Sheets connection.';
+      const message = plan ? 'Save failed. Reload the vault before retrying.' : 'Check the passphrase, seed and connection.';
       report(root, error instanceof PlanInputError ? error.message : message, true);
       root.querySelector('[role=status]').scrollIntoView({ block: 'nearest' });
     } finally {
@@ -202,6 +203,7 @@ function wire(root, ctx, vault, mode, close) {
 
 function watchSession(root, ctx, close) {
   const options = { signal: ctx.signal };
+  familySession(ctx.state.username).signal.addEventListener('abort', close, options);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) close();
   }, options);
@@ -241,6 +243,6 @@ export async function mountView(root, ctx) {
   } catch (error) {
     if (signal.aborted) return;
     if (!canOpen(ctx.state.username) || ctx.route.viewer !== ctx.state.username) return close();
-    root.textContent = 'Cannot verify Household_Finance in Sheets. Vault locked (' + error.name + ').';
+    root.textContent = 'Cannot verify the household record. Vault locked (' + error.name + ').';
   }
 }

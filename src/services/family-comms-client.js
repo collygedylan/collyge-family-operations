@@ -62,52 +62,37 @@ export function setCallSetup(active) {
   poller?.wake();
 }
 
-function interval(failures) {
-  const normal = document.hidden ? 15000 : callSetup ? 1200 : 3500;
-  return Math.min(60000, normal * 2 ** failures);
-}
-
 export function startCommsPoller() {
+  if (credentials?.()?.cloud) throw Error('This call requires a legacy communications account.');
   if (poller) return poller;
   const owner = commsUser();
   const controller = new AbortController();
   const { signal } = controller;
-  let flight, timer, cursor, since, failures = 0;
+  let flight, cursor, since;
   async function read() {
     if (owner !== commsUser()) throw new Error('session_changed');
     const delta = await request('comms_poll', { cursor, since }, signal);
     if (signal.aborted) return;
     cursor = delta.cursor;
     since = delta.serverTime;
-    failures = 0;
     notify('delta', delta);
     return delta;
   }
   function failed(error) {
     if (signal.aborted) return;
-    failures = Math.min(6, failures + 1);
     if (['unauthorized', 'session_changed', 'sign_in_required', 'invalid_member'].includes(error.message)) stop();
     notify('error', error);
   }
-  function schedule() {
-    flight = undefined;
-    if (!signal.aborted) timer = setTimeout(wake, interval(failures));
-  }
   function wake() {
     if (signal.aborted || flight) return flight;
-    clearTimeout(timer);
-    flight = read().catch(failed).finally(schedule);
+    flight = read().catch(failed).finally(() => { flight = undefined; });
     return flight;
   }
   function stop() {
     if (signal.aborted) return;
     controller.abort();
-    clearTimeout(timer);
     poller = undefined;
   }
-  document.addEventListener('visibilitychange', wake, { signal });
-  window.addEventListener('focus', wake, { signal });
-  window.addEventListener('pageshow', wake, { signal });
   window.addEventListener('pagehide', event => {
     cancelPttRecording();
     if (!event.persisted) stop();

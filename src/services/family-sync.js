@@ -1,18 +1,12 @@
+import { familySession } from './family-session.js';
 import { auth, requireWrite, moduleAccess } from '../core/family-auth.js';
 
-export function watchFamilyFeed(refresh, signal, page = document, clock = window) {
-  let timer, flight, failures = 0;
-  function schedule() {
-    flight = null;
-    if (signal.aborted || page.visibilityState !== 'visible') return;
-    timer = clock.setTimeout(wake, Math.min(200000, 25000 * 2 ** failures));
-  }
+export function watchFamilyFeed(refresh, signal, page = document) {
+  let flight;
   function wake() {
-    clock.clearTimeout(timer);
     if (signal.aborted || flight || page.visibilityState !== 'visible') return;
-    flight = refresh().then(ok => { failures = ok ? 0 : Math.min(3, failures + 1); }).finally(schedule);
+    flight = refresh().finally(() => { flight = undefined; });
   }
-  signal.addEventListener('abort', () => clock.clearTimeout(timer), { once: true });
   page.addEventListener('visibilitychange', wake, { signal });
   wake();
 }
@@ -52,6 +46,7 @@ export function connectFamily(ctx, render, status) {
   const { publish, fail } = familyCache(key, render, status, current);
   async function read(start) {
     try {
+      if (familySession()) throw Error('Legacy family records require legacy sign-in.');
       const result = await auth.request('family_read', { area });
       if (current() && revision === start) publish(result);
       return true;
@@ -71,6 +66,7 @@ export function connectFamily(ctx, render, status) {
     revision++;
     status('Saving…');
     try {
+      if (familySession()) throw Error('Legacy family records require legacy sign-in.');
       requireWrite(area);
       const result = await auth.request('family_save', { area, tab, rows, photo });
       if (!current()) return false;

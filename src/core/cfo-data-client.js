@@ -1,3 +1,6 @@
+import { keyFor, requireValid, validateRows, workspaceTabs } from '../services/workspace-records.js';
+import { familySession } from '../services/family-session.js';
+import { bindWorkspace, saveWorkspace } from '../services/family-workspace.js';
 import { newId } from './uuid.js';
 import { state } from './state.js';
 import { sharedRead, invalidateReads, sessionDenied } from '../services/sheets-auth-client.js';
@@ -6,18 +9,6 @@ import { blueprint, hydratePlan, sheetRow } from './seed-blueprint-data.js';
 
 const namespace = 'collyge.data.v1.';
 const subscribers = new Set();
-const columns = {
-  Zones: 'id name description photo_url',
-  Crop_Blocks: 'id zone_id crop variety planted_on status photo_url',
-  Irrigation_Zones: 'id zone_id name schedule notes photo_url',
-  Schedule_Tasks: 'id title zone_id assigned_to due_on status notes photo_url',
-  Containers_Supplies: 'id name quantity unit location photo_url',
-  Woodshop_SKUs: 'id name description price published cost notes photo_url',
-  Labor_Logs: 'id username task_id date hours notes photo_url',
-  Finance_Ledger: 'id date category amount description photo_url',
-  App_Settings: 'key value',
-  Store_Orders: 'id sku_id customer quantity total status notes photo_url'
-};
 const photoFolders = {
   tax: 'Finance_Ledger', product: 'Woodshop_SKUs', field: 'Crop_Blocks',
   '01_Zone_Photos': 'Zones', '02_Crop_Block_Photos': 'Crop_Blocks', '03_Irrigation_Photos': 'Irrigation_Zones',
@@ -30,9 +21,6 @@ let scope;
 let pending = [];
 let flight;
 let switching = false;
-function requireValid(valid, code) {
-  if (!valid) throw new Error(code);
-}
 
 export function subscribe(listener, includeStatus = false) {
   let tables = state.tables;
@@ -47,10 +35,11 @@ export function subscribe(listener, includeStatus = false) {
   return () => subscribers.delete(update);
 }
 function notify() {
-  state.pending = pending.length;
+  state.pending = familySession()?.pending ?? pending.length;
   for (const listener of subscribers) listener();
 }
 
+bindWorkspace(state, prepareTables, validateRows, notify);
 export function getSnapshot() {
   return state.tables;
 }
@@ -95,7 +84,7 @@ async function post(login, action, payload = {}) {
 async function pull(login) {
   const { username, tables, permissions } = await post(login, 'bootstrap');
   requireValid(username === login.username && tables, 'invalid_snapshot');
-  for (const tab of ['Family_Users', ...Object.keys(columns)]) {
+  for (const tab of ['Family_Users', ...workspaceTabs]) {
     requireValid(Array.isArray(tables[tab]), 'invalid_snapshot');
   }
   if (!switching) {
@@ -116,28 +105,6 @@ async function populate(login) {
     changed = true;
   }
   return changed ? pull(login) : tables;
-}
-function keyFor(tab) {
-  return tab === 'App_Settings' ? 'key' : 'id';
-}
-function validateRows(tab, rows) {
-  requireValid(Object.hasOwn(columns, tab), 'invalid_tab');
-  requireValid(Array.isArray(rows) && rows.length > 0 && rows.length <= 200, 'invalid_rows');
-  const fields = columns[tab].split(' ');
-  const seen = new Set();
-  for (const row of rows) {
-    requireValid(row && typeof row === 'object' && !Array.isArray(row), 'invalid_row');
-    const key = row[keyFor(tab)];
-    requireValid(typeof key === 'string' && /^[\w-]{1,128}$/.test(key) && !seen.has(key), 'invalid_key');
-    seen.add(key);
-    for (const [field, value] of Object.entries(row)) validateCell(fields, field, value);
-  }
-}
-
-function validateCell(fields, field, value) {
-  requireValid(fields.includes(field), 'invalid_field');
-  if (Number.isFinite(value) || typeof value === 'boolean') return;
-  requireValid(typeof value === 'string' && value.length <= 49000 && !/^\s*=/.test(value), 'invalid_value');
 }
 function merge(tables, { tab, rows }) {
   const key = keyFor(tab);
@@ -218,6 +185,7 @@ function activate(login, tables, lastSync, online) {
 }
 
 export function restoreDevice() {
+  if (familySession()) return;
   requireValid(!flight, 'busy');
   drain();
   const login = savedLogin();
@@ -249,10 +217,12 @@ export function signOut() {
 function enqueue(tab, records, action) {
   requireValid(!switching, 'busy');
   if (state.workspace) requireWrite(state.workspace);
-  const login = session();
   requireValid(Array.isArray(records), 'invalid_rows');
   const rows = records.map(record => sheetRow(tab, record));
   validateRows(tab, rows);
+  const family = familySession();
+  if (family) return saveWorkspace(family, tab, rows, state);
+  const login = session();
   const job = { tab, rows, action };
   const snapshot = merge(state.tables, job);
   if (login.preview) {
@@ -357,16 +327,23 @@ export async function signIn(input) {
 }
 
 export function revalidate() {
+  if (familySession()) return syncNow();
   if (flight) return flight;
   const login = remoteSession();
   if (pending.length) return syncNow();
   return sharedRead(login, 'bootstrap', () => syncNow().then(() => state.lastSync));
 }
 export async function syncNow() {
+  const family = familySession();
+  if (family) {
+    await family.sync.refresh();
+    return getSnapshot();
+  }
   return flight || startSync(remoteSession(), 'refresh');
 }
 
 export function resumeQueue() {
+  if (familySession()) return;
   if (flight || !pending.length || globalThis.navigator?.onLine === false) return;
   try {
     startSync(remoteSession(), 'background');

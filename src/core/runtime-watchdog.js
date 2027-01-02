@@ -1,3 +1,4 @@
+import { familySession } from '../services/family-session.js';
 import { commsEvents, watchdogHealth } from '../services/family-comms-client.js';
 import { cameraActive } from './version-check.js';
 import { workspaces } from './module-registry.js';
@@ -150,7 +151,9 @@ function session(state) {
   }
   const previous = health;
   const allowed = checkAllowed;
-  checkAllowed = Boolean(actor && online && !document.hidden);
+  const family = familySession(actor);
+  checkAllowed = Boolean(actor && !family && online && !document.hidden);
+  if (family && online) health = state.online ? 'Family records synced' : 'Waiting for family sync';
   if (!online && health !== 'Offline') {
     generation++;
     health = 'Offline';

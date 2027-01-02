@@ -11,10 +11,10 @@ test('weeks start Monday and flash is excluded at the 24 hour boundary', () => {
   assert(!isActive(snap, Date.parse(snap.expires_at)));
 });
 
-test('feed refresh is visible-only, single flight, with backoff, recovery and teardown', async () => {
+test('feed refresh is visible-only, single flight, event-driven without polling and stops on teardown', async () => {
   const controller = new AbortController();
   const page = new EventTarget();
-  let reads = 0, resolve, timer;
+  let reads = 0, resolve, timer = null;
   const clock = {
     setTimeout(fn, delay) { timer = { fn, delay }; },
     clearTimeout() { timer = null; }
@@ -31,11 +31,11 @@ test('feed refresh is visible-only, single flight, with backoff, recovery and te
   assert.equal(reads, 1);
   resolve(false);
   await setImmediate();
-  assert.equal(timer.delay, 50000);
-  timer.fn();
+  assert.equal(timer, null);
+  page.dispatchEvent(new Event('visibilitychange'));
   resolve(true);
   await setImmediate();
-  assert.equal(timer.delay, 25000);
+  assert.equal(timer, null);
   page.visibilityState = 'hidden';
   page.dispatchEvent(new Event('visibilitychange'));
   assert.equal(timer, null);

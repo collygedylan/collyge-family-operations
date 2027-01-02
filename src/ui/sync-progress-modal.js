@@ -68,7 +68,7 @@ function modal() {
   dialog.className = 'cfo-glass-dialog';
   dialog.setAttribute('aria-labelledby', 'sync-title');
   const lines = stages.map(([label], index) => `<li><i>${index + 1}</i><span>${label}</span><b>${20 * (index + 1)}%</b></li>`);
-  dialog.innerHTML = `<div class="sync-head"><h2 id="sync-title">Sheets sync</h2><output>0%</output></div>
+  dialog.innerHTML = `<div class="sync-head"><h2 id="sync-title">Family sync</h2><output>0%</output></div>
     <progress class="cfo-progress-bar" aria-label="Sync progress" max="100" value="0"></progress>
     <ol>${lines.join('')}</ol><p role="status"></p>
     <div class="sync-foot"><button data-close>Hide</button><button class="primary" data-retry hidden>Retry</button></div>`;
@@ -138,7 +138,7 @@ async function sequence(dialog) {
   progress(dialog, 0);
   try {
     for (const [index] of stages.entries()) {
-      message.textContent = index ? 'Checking synced records…' : 'Saving local changes and loading Sheets…';
+      message.textContent = index ? 'Checking synced records…' : 'Saving local changes and loading family records…';
       context.tables = await step(index, context, message);
       progress(dialog, index + 1);
     }

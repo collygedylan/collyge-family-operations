@@ -10,7 +10,6 @@ const addSchema = z.strictObject({
 });
 const purchaseSchema = z.strictObject({ item_ids: z.array(z.uuid()).min(1).max(500) });
 const empty = z.strictObject({});
-const origins = new Set(["https://collyge.com", "https://collygedylan.github.io", "https://gemini.google.com"]);
 
 async function addItem(actor: Actor, input: z.infer<typeof addSchema>) {
   const item = {
@@ -91,8 +90,6 @@ function serverFor(actor: Actor) {
 }
 
 async function respond(request: Request, actor: Actor) {
-  const origin = request.headers.get("origin");
-  if (origin && !origins.has(origin)) return new Response(null, { status: 403 });
   if (Number(request.headers.get("content-length")) > 65536) return new Response(null, { status: 413 });
   const server = serverFor(actor);
   const transport = new WebStandardStreamableHTTPServerTransport({

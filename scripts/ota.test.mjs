@@ -37,7 +37,10 @@ test('ZIP has the complete native site at root, a matching digest and no nested 
   const files = unzipSync(bytes);
   const paths = Object.keys(files);
   assert(files['index.html'] && files['src/ui/ota-header.js']);
-  assert.equal(paths.filter(name => name.endsWith('.webp')).length, 111);
+  assert.equal(paths.filter(name => name.endsWith('.webp')).length, 114);
+  for (const name of ['kobalt-9023832', 'project-source-6565079', 'general-atc12-2416790']) {
+    assert(files['assets/inventory-stock/' + name + '.webp']);
+  }
   assert(!paths.some(name => /(^dist\/|\.zip$|\.apk$|\.jks$|\.env|\.keystore$|\.\.\/)/i.test(name)));
   const expected = readdirSync('dist', { recursive: true, withFileTypes: true })
     .filter(item => item.isFile() && includeInOta(item.name))

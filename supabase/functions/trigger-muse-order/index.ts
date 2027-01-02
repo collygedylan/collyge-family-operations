@@ -80,7 +80,7 @@ async function authenticate(req: Request, mode: Mode): Promise<Actor | undefined
   return findActor(db, data.user.id);
 }
 
-export async function authorized(req: Request, mode: Mode, run: (actor: Actor) => Promise<Response>) {
+async function dispatch(req: Request, mode: Mode, run: (actor: Actor) => Promise<Response>) {
   try {
     const actor = await authenticate(req, mode);
     if (!actor) return response("unauthorized", 401);
@@ -91,6 +91,26 @@ export async function authorized(req: Request, mode: Mode, run: (actor: Actor) =
     console.error(mode, "request failed", error instanceof Error ? error.name : "database");
     return response("request_failed", 500);
   }
+}
+
+const appOrigin = "https://collygedylan.github.io";
+const trusted = new Set([appOrigin, "https://collyge.com", "https://gemini.google.com", "capacitor://localhost"]);
+
+export async function authorized(req: Request, mode: Mode, run: (actor: Actor) => Promise<Response>) {
+  const origin = req.headers.get("origin") ?? appOrigin;
+  if (!trusted.has(origin) && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(origin)) {
+    return response("origin_forbidden", 403);
+  }
+  const preflight = req.method === "OPTIONS";
+  const result = preflight ? new Response(null, { status: 200 }) : await dispatch(req, mode, run);
+  const headers = new Headers(result.headers);
+  headers.set("Access-Control-Allow-Origin", origin);
+  headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+  const allowed = "authorization, x-client-info, apikey, content-type, x-mcp-key";
+  headers.set("Access-Control-Allow-Headers", mode === "mcp" ? allowed + ", mcp-protocol-version, mcp-session-id" : allowed);
+  headers.set("Access-Control-Max-Age", "600");
+  headers.append("Vary", "Origin");
+  return new Response(result.body, { headers, status: result.status });
 }
 
 export async function approvedItems(db: SupabaseClient) {

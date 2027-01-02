@@ -1,3 +1,4 @@
+import { familySession, resumeFamily } from '../services/family-session.js';
 import { warmPrivateView } from '../services/private-vault-sync.js';
 import { watchAccess } from './workspace-access.js';
 import { initRuntimeWatchdog, reportIncident } from '../core/runtime-watchdog.js';
@@ -8,7 +9,7 @@ import { plantTotals } from '../core/zone-code-registry.js';
 import { serviceLogs } from '../views/ops-equipment-view.js';
 import { syncCard, updateTiles, wireCustomControls } from './cfo-custom-controls.js';
 import { getSnapshot, restoreDevice, subscribe, revalidate } from '../core/cfo-data-client.js';
-import { createLoginModal, syncMessage } from './login-modal.js';
+import { createLoginModal, syncMessage, renderConnection } from './login-modal.js';
 import { loadView, resolveRoute } from '../core/module-registry.js';
 import { openKeypad } from './fast-keypad.js';
 import { renderVision } from '../views/property-media-hub.js';
@@ -48,7 +49,7 @@ function renderRelease({ live, message, busy, capturing, update }) {
   byId('update-now').disabled = byId('reload-version').disabled = busy || capturing;
 }
 async function refreshFamilyViews() {
-  if (shellRoute()?.public) return;
+  if (shellRoute()?.public || familySession()) return;
   if (document.hidden || !navigator.onLine || !state.username || state.preview || state.syncing || cameraActive(state.cameraCaptureInFlight)) return;
   try {
     await revalidate();
@@ -81,7 +82,6 @@ function wireRelease() {
     else if (state.username && !activeUser()) expireLogin();
     else {
       release.check();
-      refreshFamilyViews();
     }
   });
 }
@@ -90,11 +90,11 @@ function showSyncNote(note) {
   byId('sync-note').title = note;
 }
 function connectionNote() {
-  if (state.syncing) return 'Syncing Sheets…';
+  if (state.syncing) return 'Syncing…';
   if (state.pending) return state.pending + ' edits pending · Run sync to retry';
   if (state.syncError) return syncMessage(state.syncError);
   const time = state.lastSync?.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  return time ? 'Last sync · ' + time : 'Sign in to sync Google Sheets';
+  return time ? 'Last sync · ' + time : 'Sign in to sync';
 }
 function shellRoute() {
   return resolveRoute(location.hash.replace(/^#table-mgmt(?=\?|$)/, '#table-management'), activeUser());
@@ -140,11 +140,7 @@ function renderSummary() {
     watchdog();
   }
   if (!route) showOperations();
-  const live = state.online && !state.syncError && !state.pending && !state.syncing;
-  badge.classList.toggle('live', live);
-  const status = live ? 'Live' : state.pending ? 'Pending' : 'Offline';
-  badge.querySelector('b').textContent = state.syncing ? 'Syncing' : status;
-  badge.setAttribute('aria-label', 'Google Sheets ' + badge.querySelector('b').textContent);
+  renderConnection(badge);
   const account = accounts.find(item => item.username === state.username);
   const fallback = state.preview ? 'Preview' : 'Sign in';
   member.querySelector('span').textContent = account?.display_name ?? fallback;
@@ -152,7 +148,7 @@ function renderSummary() {
 }
 function wireSync() {
   showLogin = createLoginModal(byId('signin'), member, () => {
-    if (state.username) return location.reload();
+    if (state.username && !familySession()) return location.reload();
     restoreDevice();
     renderRoute();
     afterPaint(startSession);
@@ -259,7 +255,6 @@ function renderRoute() {
   const readonly = state.workspace && !route.public && moduleAccess(username, state.workspace) === 'VIEW_ONLY';
   panel.toggleAttribute('data-readonly', Boolean(readonly));
   if (!route && location.hash && location.hash.split('?', 1)[0] !== '#home') history.replaceState(null, '', '#home');
-  if (painted && (!route || route.refreshOnOpen)) afterPaint(refreshFamilyViews);
   for (const dialog of document.querySelectorAll('dialog[open]:not([data-incoming])')) dialog.close();
   document.title = route ? route.title + ' · ' + APP_NAME : APP_NAME;
   home.hidden = Boolean(route);
@@ -356,7 +351,7 @@ function startSession() {
     loadView(route).then(mount => {
       if (mount && username === activeUser()) prepared.set(route.load, mount);
     }).catch(() => reportIncident('mount'));
-    if (['boston-tracker', 'personal-finance'].includes(id)) {
+    if (!familySession() && ['boston-tracker', 'personal-finance'].includes(id)) {
       warmPrivateView(id, username).catch(error => showSyncNote(syncMessage(error.message)));
     }
   }
@@ -396,4 +391,4 @@ function start() {
   requestAnimationFrame(renderRoute);
 }
 
-start();
+resumeFamily().catch(() => { state.syncError = 'sign_in'; }).finally(start);
