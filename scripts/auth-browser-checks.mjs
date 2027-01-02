@@ -124,11 +124,16 @@ export async function loginScreen(username, first, biometric) {
     }
     throw Error('Sign-in stalled ' + get('#signin-title').textContent + ' ' + get('#sync-error').textContent);
   }
-  await until(() => get('#signin[open] select'));
+  await until(() => get('#signin[open] [data-account]'));
   const form = get('#credentials');
   if (get('#member').offsetWidth || get('#home-modules a') || get('#workspace').childElementCount) throw Error('Gate exposed workspaces');
   if (form.scrollWidth > form.clientWidth + 1) throw Error('Sign-in overflow');
-  form.elements.username.value = username;
+  get('[data-account]').click();
+  const options = [...document.querySelectorAll('.cfo-picker[open] button')];
+  const option = options.find(button => button.textContent.toLowerCase().replace(' ', '_') === username);
+  if (!option) throw Error('Missing family account');
+  option.click();
+  if (form.elements.username.value !== username) throw Error('Incorrect account selected');
   if (biometric) get('[data-biometric]').click();
   else {
     form.elements.password.value = first ? 'fixture-initial' : 'fixture-login';
@@ -164,14 +169,17 @@ export async function switchAccount(run, name, first = false, biometric = false)
   await run(() => {
     document.querySelector('#member').click();
     const buttons = document.querySelectorAll('.cfo-picker[open] button');
-    if (buttons.length !== 2 || buttons[0].textContent !== 'Passkey & Password' || buttons[1].textContent !== 'Sign Out') {
+    if (buttons.length !== 2 || buttons[0].textContent !== 'Change Password' || buttons[1].textContent !== 'Sign Out') {
       throw Error('Open profile switcher');
     }
     buttons[1].click();
+    const dialog = document.querySelector('dialog[open][aria-label="Sign out of Collyge?"]');
+    if (dialog?.querySelector('.primary')?.textContent !== 'Sign Out') throw Error('Missing sign out confirmation');
+    dialog.querySelector('.primary').click();
   });
   for (let n = 0; n < 100; n++) {
     await wait(35);
-    if (await run(() => !!document.querySelector('#signin[open] select'))) break;
+    if (await run(() => !!document.querySelector('#signin[open] [data-account]'))) break;
   }
   await run(loginScreen, name, first, biometric);
 }

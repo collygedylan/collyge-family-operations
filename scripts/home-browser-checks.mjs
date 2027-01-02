@@ -6,12 +6,14 @@ export function signedInHome(device) {
   const home = document.querySelector('#view-home');
   const manager = home.querySelector('[data-module=table-management]');
   if (manager.hash !== '#table-management') throw Error('Missing manager route');
-  const pulses = [...home.querySelectorAll('.pulse')].map(link => link.hash);
-  if (pulses.join() !== '#drive-mode,#av,#que,#storefront') throw Error('KPI links changed');
-  if (device !== 'laptop') return;
+  const pulses = [...home.querySelectorAll('.command-link')].map(link => link.hash);
+  if (pulses.join() !== '#drive-mode,#stockroom,#hub?find=shopping,#wall') throw Error('KPI links changed');
+  const vault = home.querySelector('.finance-bar [aria-label=Vault]');
+  if (!vault?.offsetWidth || !document.querySelector('#mobile-nav a[href="#personal-finance"]')) throw Error('Missing Vault');
+  if (device !== 'laptop' && document.querySelector('#mobile-nav').children.length !== 7) throw Error('Admin dock');
   const hero = home.querySelector('.hero');
   if (hero.querySelector('[href="#stockroom"]')) throw Error('Redundant Inventory header button');
-  for (const selector of ['h1', '#sync-note', '#sync', '#print', '[data-brain]', '[aria-label=Vault]']) {
+  for (const selector of ['h1', '#sync-note', '#sync', '#print']) {
     const control = hero.querySelector(selector);
     if (!control?.offsetWidth || control.getBoundingClientRect().right > hero.getBoundingClientRect().right) {
       throw Error('Missing or clipped Home control ' + selector);
@@ -36,8 +38,15 @@ function geometry(device) {
     check(cards.every(card => rect(card).top === rect(cards[0]).top), 'KPI alignment');
     check(home.querySelector('.hero h1').offsetWidth && home.querySelector('#sync').offsetWidth, 'header');
   }
-  if (device === 'phone') check(footer.offsetHeight && footer.children.length === 5, 'footer');
-  const bottom = device === 'phone' ? rect(footer).top : innerHeight;
+  if (device !== 'laptop') {
+    check(footer.offsetHeight && footer.children.length === 6, 'family dock');
+    check(cards.every((card, i) => rect(card).top === rect(cards[i < 2 ? 0 : 2]).top), 'KPI rows');
+    check(rect(cards[2]).top > rect(cards[0]).bottom, 'KPI spacing');
+    const targets = [...footer.children];
+    check(targets.every(tab => rect(tab).width >= 44 && rect(tab).height >= 44), 'dock touch targets');
+    check(targets.every(tab => rect(tab.querySelector('svg')).width === 18), 'dock icons');
+  }
+  const bottom = device !== 'laptop' ? rect(footer).top : innerHeight;
   check(rect(pager).top >= bounds.bottom && rect(pager).bottom <= bottom + 1, 'pager placement');
   check(home.scrollHeight <= home.clientHeight + 1 && track.scrollHeight <= track.clientHeight + 1, 'vertical scroll');
   check(buttons.length === 5 && track.children.length === 5, 'page count');
@@ -148,7 +157,39 @@ async function verifyReload(send, run, index) {
   throw Error('Cached Home and its background request did not start');
 }
 
+async function checkCommands() {
+  const get = selector => document.querySelector(selector);
+  if (get('.bar').offsetHeight !== 56 || get('#global-header-inline-back').offsetWidth) throw Error('Home header');
+  if (get('#sync').offsetHeight !== 36 || get('#print svg').getBoundingClientRect().width !== 16) throw Error('Action geometry');
+  if (get('#refresh-briefing').offsetWidth) throw Error('Admin refresh leaked');
+  const shortcut = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true });
+  document.dispatchEvent(shortcut);
+  const dialog = get('#quick-find[open]');
+  if (!dialog || document.activeElement !== dialog.querySelector('input')) throw Error('Shortcut or focus failed');
+  const search = text => {
+    const field = dialog.querySelector('input');
+    field.value = text;
+    const start = performance.now();
+    field.dispatchEvent(new Event('input'));
+    if (performance.now() - start >= 50) throw Error('Slow in-memory search');
+    return dialog.querySelector('.find-results').textContent;
+  };
+  if (!search('Avanti').includes('Avanti')) throw Error('Quick Find inventory');
+  if (!search('B1-R01').includes('B1-R01')) throw Error('Quick Find row');
+  if (!search('lemon').includes('Lemon')) throw Error('Quick Find variety');
+  if (search('missing tool').length) throw Error('Stale results');
+  dialog.close();
+  get('#print').click();
+  const sheet = get('.cut-sheet[open]');
+  if (!sheet?.querySelector('tbody tr') || getComputedStyle(sheet).colorScheme !== 'dark') throw Error('Dark cut sheets');
+  sheet.querySelector('select').click();
+  if (!get('.cfo-picker[open] button')) throw Error('Custom print area picker');
+  get('.cfo-picker').close();
+  sheet.close();
+}
+
 export async function checkHome(device, send, run) {
+  await run(checkCommands);
   const page = index => run(n => document.querySelector('#home-pages').children[n].click(), index);
   await page(0);
   await run(settled, 0);

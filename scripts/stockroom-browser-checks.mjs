@@ -180,10 +180,10 @@ export async function studioChecks(device) {
     throw Error('Missing inventory navigation');
   }
   for (const selector of ['.sr-pills', '.sr-depts', '.sr-chips']) {
-    background(selector + ' [aria-pressed=true]', 'rgb(200, 30, 43)');
+    background(selector + ' [aria-pressed=true]', 'rgb(185, 28, 28)');
   }
-  background('[data-intake]', 'rgb(200, 30, 43)');
-  background('.sr-product', 'rgb(26, 20, 22)');
+  background('[data-intake]', 'rgb(185, 28, 28)');
+  background('.sr-product', 'rgba(22, 11, 14, 0.84)');
   background('.sr-photo', 'rgb(248, 250, 252)');
   const photos = () => [...root.querySelectorAll('.sr-grid .sr-photo img')];
   for (let n = 0; n < 60 && root.querySelector('.sr-grid template'); n++) await new Promise(resolve => requestAnimationFrame(resolve));
@@ -204,10 +204,10 @@ export async function studioChecks(device) {
     if (!img.complete || img.naturalWidth !== 480 || img.naturalHeight !== 480) throw Error('Invalid studio raster');
   }
   images[0].scrollIntoView({ block: 'center' });
-  background('.sr-search', 'rgb(34, 25, 28)');
-  background('.sr-bottom', 'rgb(26, 20, 22)');
+  background('.sr-search', 'rgba(31, 15, 19, 0.9)');
+  background('.sr-bottom', 'rgba(22, 11, 14, 0.84)');
   const border = getComputedStyle(get('.sr-step button'));
-  if (!parseInt(border.borderWidth) || border.borderColor !== 'rgb(200, 30, 43)') throw Error('Quantity button border');
+  if (!parseInt(border.borderWidth) || border.borderColor !== 'rgb(185, 28, 28)') throw Error('Quantity button border');
   get('[data-options]').click();
   const button = get('[data-backfill]');
   if (!button.offsetWidth || !button.textContent.includes('Generate Missing Photos (')) throw Error('Missing photo action');
@@ -225,7 +225,7 @@ export function catalogChecks(device) {
   };
   const columns = getComputedStyle(get('.sr-grid')).gridTemplateColumns.split(' ').length;
   verify(columns === (device === 'phone' ? 1 : 2), 'card columns');
-  verify(!document.querySelector('#workspace-menu').offsetWidth && !document.querySelector('#mobile-nav').offsetWidth, 'shell overlap');
+  verify(!document.querySelector('#workspace-menu').offsetWidth, 'workspace drawer overlap');
   verify(get('.sr-bottom').children.length === 7 && get('.sr-bottom').offsetHeight > 0, 'bottom navigation');
   verify(get('.sr-pills').scrollWidth <= get('.sr-pills').clientWidth + 1, 'clipped top pills');
   click('[data-page=HOLIDAY_DECOR]');

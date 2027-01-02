@@ -1,7 +1,9 @@
-const CACHE_VERSION = 'cfo-v01.02.27.01';
+const CACHE_VERSION = 'cfo-v01.02.27.02';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
+  './src/styles/theme-obsidian.css', './src/styles/shell-glass.css', './src/styles/home-bento.css',
+  './src/ui/home-dashboard.js', './src/ui/quick-find.js',
   './src/services/family-session.js', './src/services/family-commands.js', './src/services/ops-sync.js',
   './src/services/family-workspace.js', './src/services/workspace-records.js', './src/views/family-hub-client.js',
   './assets/inventory-stock/kobalt-9023832.webp', './assets/inventory-stock/project-source-6565079.webp',

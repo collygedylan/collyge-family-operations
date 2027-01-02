@@ -1,0 +1,179 @@
+@media screen {
+  html:root[data-route=home] body { padding: 0 }
+  html:root #view-home {
+    --space: clamp(10px, 1.45dvh, 18px);
+    --hero-size: clamp(138px, 20dvh, 198px);
+    --pulse-size: clamp(135px, 19dvh, 185px);
+    --finance-size: 48px;
+    --sections: var(--hero-size) var(--pulse-size);
+    width: min(100%, 1536px); margin: auto;
+    height: calc(var(--cfo-vvh,100dvh) - 56px - var(--tabs) - env(safe-area-inset-top) - var(--banner-height,0px));
+    display: grid; grid-template-rows: var(--sections) auto minmax(250px,1fr);
+    grid-template-columns: minmax(0,1fr); gap: var(--space); padding-block: var(--space);
+    overflow: auto; scrollbar-width: thin; scrollbar-color: var(--cfo-border) transparent;
+  }
+  html:root #view-home:has(.finance-bar) {
+    grid-template-rows: var(--sections) var(--finance-size) auto minmax(250px,1fr);
+  }
+  #view-home .hero {
+    position: relative; isolation: isolate; overflow: hidden;
+    border-radius: 20px; border: 1px solid var(--cfo-border);
+    background: linear-gradient(105deg,#250d12,#4a1019);
+    padding: 16px 24px; display: grid; align-content: center;
+    grid-template-columns: minmax(0,1fr) auto; gap: 10px;
+  }
+  #view-home .hero .landscape, #view-home .hero [data-vision] {
+    position: absolute; inset: 0 0 0 auto; width: 100%; height: 100%;
+    z-index: -2; pointer-events: none; mask-image: linear-gradient(90deg, transparent 20%, black 100%);
+  }
+  #view-home .hero::before {
+    content: ""; position: absolute; inset: 0; z-index: -1;
+    background: linear-gradient(100deg, #17090dec 0%, #240c12bc 37%, #160b0e10 90%);
+  }
+  #view-home .sync-name { display: grid; gap: 4px; min-width: 0 }
+  #view-home .date {
+    gap: 6px; font-size: 11px; line-height: 1.3; font-weight: 700; color: var(--cfo-highlight);
+    letter-spacing: .09em; text-transform: uppercase;
+  }
+  #view-home .hero h1 {
+    margin: 0; color: var(--cfo-text); font-weight: 675; font-size: clamp(24px,2.5vw,36px); letter-spacing: -.04em;
+  }
+  #view-home #briefing, #view-home #sync-note {
+    font-size: 14px; line-height: 1.35; color: var(--cfo-secondary);
+    text-shadow: 0 1px 5px #000; overflow-wrap: anywhere; overflow: auto; max-height: 2.7em;
+  }
+  #view-home #briefing { max-width: 82ch; scrollbar-width: thin }
+  #view-home #sync-note {
+    background: #08080ab0; border: 1px solid #ffffff21; border-radius: 22px;
+    align-self: start; padding: 6px 12px; font-size: 12px; max-width: 300px;
+    max-height: 4em; color: var(--cfo-text); backdrop-filter: var(--cfo-blur);
+  }
+  #view-home .actions { gap: 8px; grid-column: 1/-1 }
+  #view-home .actions button {
+    flex: none; min-height: 36px; height: 36px; padding: 0 16px;
+    border-radius: 999px; white-space: nowrap; background: #1f0f13dc;
+    border-color: var(--cfo-cta-edge); font-size: 13px;
+  }
+  #view-home .actions svg { display: block; width: 16px; height: 16px; flex: 0 0 16px }
+  #view-home .metrics { grid-template-columns: repeat(4,minmax(0,1fr)) }
+  #view-home .pulse {
+    position: relative; display: grid; align-content: space-between; align-items: start;
+    padding: clamp(15px,1.5vw,24px); min-width: 0; grid-template-columns: minmax(0,1fr) auto;
+    background: radial-gradient(ellipse at 0 0,#88233132,transparent 82%), var(--cfo-surface-1);
+    border-radius: 18px; border: 1px solid var(--cfo-border);
+    box-shadow: inset 0 1px #ffffff08; backdrop-filter: var(--cfo-blur);
+  }
+  #view-home .pulse:has(.command-link:is(:focus-visible,:hover)) { border-color: var(--cfo-cta-edge) }
+  #view-home .command-link { grid-column: 1/-1; display: grid; gap: clamp(6px,1.5dvh,14px) }
+  #view-home .command-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit }
+  #view-home .command-link > svg {
+    position: absolute; right: 16px; top: 21px; color: var(--cfo-muted); width: 15px; height: 15px;
+  }
+  #view-home .pulse-name {
+    display: flex; align-items: center; gap: 10px; font-size: clamp(14px,1.19vw,18px);
+    font-weight: 650; line-height: 1.2; letter-spacing: -.02em;
+  }
+  #view-home .pulse-name svg {
+    width: 30px; height: 30px; padding: 5px; background: #b91c1c25;
+    border: 1px solid var(--cfo-border); border-radius: 9px; color: var(--cfo-highlight);
+  }
+  #view-home .command-value { line-height: 1.05; color: var(--cfo-secondary); font-size: 15px; font-weight: 500 }
+  #view-home .pulse strong {
+    font-size: clamp(27px,2.7vw,41px); font-weight: 650; color: var(--cfo-text); letter-spacing: -.04em;
+  }
+  #view-home .pulse small { font-size: 13px; color: var(--cfo-secondary); align-self: center }
+  #view-home .pulse .waiting { color: var(--cfo-warning) }
+  #view-home .pulse progress {
+    grid-column: 1/-1; background: #ffffff14; border-radius: 4px; border: 0;
+    width: 100%; height: 5px; appearance: none; overflow: hidden;
+  }
+  #view-home progress::-webkit-progress-bar { background: transparent }
+  #view-home progress::-webkit-progress-value { background: linear-gradient(90deg, #b91c1c, #fb7185) }
+  #view-home progress::-moz-progress-bar { background: var(--cfo-hover) }
+  #view-home .command-extra {
+    position: relative; align-self: center; color: var(--cfo-highlight); background: #b91c1c14;
+    border: 1px solid var(--cfo-border); padding: 3px 10px; font-size: 12px; border-radius: 20px; font-weight: 600;
+  }
+  #view-home .command-extra:hover { border-color: var(--cfo-cta-edge) }
+  #view-home .finance-bar {
+    display: flex; align-items: center; gap: 8px; padding: 0 15px;
+    border-radius: 14px; background: var(--cfo-surface-2); border: 1px solid var(--cfo-border);
+  }
+  #view-home .finance-bar a:first-child {
+    flex: 1; display: flex; height: 100%; gap: 10px; align-items: center; font-size: 14px; font-weight: 650;
+  }
+  #view-home .finance-bar svg { font-size: 19px; color: var(--cfo-highlight) }
+  #view-home .section-title {
+    font-size: 13px; line-height: 1.3; text-transform: uppercase; color: var(--cfo-secondary); letter-spacing: .09em;
+  }
+  #view-home #workspaces:not(.organizing) .home-slot a {
+    flex-direction: row; justify-content: start; text-align: left; gap: 14px;
+    padding: 6px 20px; background: linear-gradient(110deg,#ffffff07,transparent),var(--cfo-surface-1);
+    font-size: clamp(14px,1.22vw,18px); border-color: var(--cfo-border-subtle);
+  }
+  #view-home #workspaces:not(.organizing) .home-slot a:hover { border-color: var(--cfo-border) }
+  #view-home #workspaces .home-slot a > svg { display: block; margin-left: auto; color: var(--cfo-muted) }
+  #view-home #workspaces .home-slot small { color: var(--cfo-muted); margin: 4px 0 0 }
+  #view-home #workspaces .glyph { color: var(--cfo-highlight) }
+  #view-home #workspaces.organizing .home-slot a > svg { display: none }
+  #view-home #workspaces.organizing .home-slot a { flex-direction: row; gap: 6px; font-size: 14px }
+  #view-home #workspaces.organizing .glyph { display: none }
+}
+@media screen and (max-width: 1100px) {
+  #view-home .command-link > svg { display: none }
+  #view-home .pulse-name { gap: 5px }
+  #view-home .pulse { padding: 12px }
+  #view-home .pulse small { font-size: 12px }
+  #view-home .command-extra { font-size: 11px; padding: 3px 7px }
+}
+@media screen and (max-width: 900px) {
+  html:root #view-home { --pulse-size: clamp(216px, 27dvh, 316px); --hero-size: clamp(134px, 16dvh, 184px) }
+  #view-home .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: repeat(2,minmax(0,1fr)) }
+  #view-home .hero { padding: 12px 16px; gap: 7px }
+  #view-home .command-link { gap: 6px }
+  #view-home .pulse-name { font-size: 15px; gap: 7px }
+  #view-home .pulse-name svg { width: 23px; height: 23px; padding: 3px }
+  #view-home .pulse strong { font-size: 26px }
+  #view-home #briefing { max-height: 1.35em }
+  #view-home #workspaces:not(.organizing) .home-slot a { padding: 6px 10px; gap: 10px }
+}
+@media screen and (max-width: 650px) {
+  html:root #view-home { --space: 8px; --finance-size: 41px; --hero-size: 141px; --pulse-size: 224px }
+  #view-home .hero { border-radius: 16px; display: flex; flex-direction: column; justify-content: center; align-items: start; gap: 6px; padding: 10px 12px }
+  #view-home .sync-name { gap: 4px; width: 100% }
+  #view-home .date { font-size: 10px }
+  #view-home .hero h1 { font-size: clamp(18px,5vw,23px) }
+  #view-home #briefing { font-size: 12px; max-height: 2.7em }
+  #view-home #sync-note { position: absolute; right: 10px; top: 9px; max-width: 57%; font-size: 10px; padding: 2px 7px; max-height: 2em }
+  #view-home .actions { gap: 4px; min-height: 36px; width: 100%; overflow-x: auto; scrollbar-width: thin }
+  #view-home .actions button { font-size: clamp(10px,2.7vw,12px); padding: 0 7px; gap: 3px }
+  #view-home .pulse { padding: 10px; border-radius: 14px }
+  #view-home .pulse-name { font-size: clamp(11px,3.1vw,14px); gap: 5px }
+  #view-home .pulse-name svg { width: 18px; height: 18px; padding: 0; background: none; border: 0 }
+  #view-home .command-value { font-size: 12px }
+  #view-home .pulse small { font-size: 11px }
+  #view-home .finance-bar { padding: 0 9px; border-radius: 11px }
+  #view-home .finance-bar a:first-child { gap: 5px; font-size: 12px }
+  #view-home .section-title { font-size: 11px }
+  #view-home #workspaces:not(.organizing) .home-slot a { gap: 7px; padding: 4px 7px; font-size: 13px }
+  #view-home #workspaces .home-slot a > svg { display: none }
+  #view-home #workspaces .home-slot small { font-size: 10px; margin: 2px 0 0 }
+  #view-home #workspaces .glyph { width: 26px; height: 26px; font-size: 15px; border-radius: 8px }
+}
+@media screen and (max-height: 819px) {
+  html:root #view-home { --space: 8px }
+  #view-home #workspaces .home-slot a .glyph { width: 30px; height: 30px; font-size: 18px }
+  #view-home .pulse { padding-block: 12px }
+  #view-home .command-link { gap: 5px }
+  #view-home .hero { padding-block: 8px; gap: 5px }
+}
+@media screen and (max-height: 730px) {
+  html:root #view-home { --space: 6px; --hero-size: 128px; --finance-size: 40px }
+  #view-home .pulse { padding-block: 8px }
+  #view-home .hero h1 { font-size: 19px }
+  #view-home #briefing { max-height: 1.35em }
+}
+@media screen and (max-height: 610px) {
+  html:root #view-home:has(.organizing) { grid-template-rows: minmax(248px,1fr) }
+  #view-home:has(.organizing) > :not(#workspaces) { display: none }
+}

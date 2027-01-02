@@ -8,20 +8,11 @@ html[data-route=stockroom] {
   background:var(--sr-base); color-scheme:dark;
 }
 html[data-route=stockroom] body { background:var(--sr-base); padding:0 }
-html:root[data-route=stockroom] body :is(#mobile-nav,#farm-brain-launch,#workspace>h1),
-html[data-route=stockroom] .bar > :not(#workspace-toggle,#global-header-inline-back,.stock-brand,#version-pill,#member,#connection) {
-  display:none;
-}
+html:root[data-route=stockroom] #workspace>h1 { display:none }
 html[data-route=stockroom] #app { padding:0; margin:0; max-width:none }
-[data-route=stockroom] header { background:var(--sr-top); box-shadow:none; position:relative }
 [data-route=stockroom] .bar,.sr-wrap {
   width:100%; max-width:none; padding-inline:var(--sr-pad);
 }
-[data-route=stockroom] .bar { height:65px }
-[data-route=stockroom] .stock-brand {
-  display:flex; align-items:center; gap:10px; font-size:22px; font-weight:750; letter-spacing:-.7px; color:white;
-}
-.stock-brand svg { width:36px; height:36px; color:var(--sr-highlight) }
 [data-route=stockroom] #version-pill span { background:var(--sr-raised); color:var(--sr-muted); border-color:var(--sr-line); font-size:10px }
 [data-route=stockroom] #connection { color:var(--sr-muted) }
 [data-route=stockroom] #member { border-color:var(--sr-line); background:var(--sr-raised) }
@@ -269,7 +260,6 @@ html[data-route=stockroom] #app { padding:0; margin:0; max-width:none }
 }
 @media(max-width:700px) {
   [data-route=stockroom] .bar { height:56px; gap:5px }
-  [data-route=stockroom] .stock-brand { font-size:17px; gap:6px; letter-spacing:-.45px }
   [data-route=stockroom] :is(#connection,#member) { display:none }
   [data-route=stockroom] #version-pill { margin-left:auto; margin-right:0 }
   [data-route=stockroom] #version-pill span { font-size:9px; padding:3px 5px }
@@ -314,8 +304,7 @@ html[data-route=stockroom] #app { padding:0; margin:0; max-width:none }
 }
 @media(max-width:375px) {
   #app .stockroom .sr-pills button { padding-inline:2px }
-  .sr-split [data-intake] svg,.sr-banner>div>svg,.stock-brand svg { display:none }
-  [data-route=stockroom] .stock-brand { font-size:15px }
+  .sr-split [data-intake] svg,.sr-banner>div>svg { display:none }
 }
 @media(prefers-reduced-motion:reduce) {
   .sr-photo small { animation:none }

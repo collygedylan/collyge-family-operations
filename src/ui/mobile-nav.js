@@ -1,4 +1,6 @@
 import { launcherModules } from '../core/module-registry.js';
+import { familySession } from '../services/family-session.js';
+import { mountCommands, paintStock } from './home-dashboard.js';
 import { arrangeHome } from './home-layout.js';
 import { catalogFor, footage, format } from '../engine/inventory-catalog.js';
 
@@ -6,8 +8,11 @@ export function quickTabs() {
   return [
     { id: 'home', label: 'Home', icon: 'house' },
     { id: 'drive-mode', label: 'Drive', icon: 'sprout' },
-    { id: 'que', label: 'Que', icon: 'calendar' },
-    { id: 'map-zones', label: 'Map', icon: 'map' }
+    { id: 'stockroom', label: 'Stock', icon: 'box' },
+    { id: 'que', label: 'Shop/Que', icon: 'basket' },
+    { id: 'wall', label: 'Wall', icon: 'people' },
+    { id: 'snap', label: 'Snap', icon: 'camera' },
+    { id: 'personal-finance', label: 'Vault', icon: 'shield' }
   ];
 }
 
@@ -87,7 +92,7 @@ export function homeStockLabels(data) {
   };
 }
 
-async function watchHomeStock(home, signal) {
+async function watchHomeStock(home, signal, onStock) {
   const tiles = home.querySelectorAll('[data-stock-tab]');
   if (!tiles.length) return;
   const report = message => {
@@ -96,7 +101,9 @@ async function watchHomeStock(home, signal) {
   function refresh() {
     if (signal.aborted) return;
     try {
-      const labels = homeStockLabels(adapter.read());
+      const data = adapter.read();
+      const labels = homeStockLabels(data);
+      onStock(data.items);
       for (const tile of tiles) {
         const badge = tile.querySelector('small');
         const value = labels[tile.dataset.stockTab];
@@ -104,6 +111,7 @@ async function watchHomeStock(home, signal) {
       }
     } catch (error) {
       report(error.message);
+      onStock([]);
       for (const tile of tiles) tile.querySelector('small').textContent = 'Inventory unavailable';
     }
   }
@@ -117,12 +125,16 @@ async function watchHomeStock(home, signal) {
   refresh();
 }
 
-function mountLauncher(home, menu, items, username, signal) {
+function mountLauncher(home, menu, items, username, signal, onStock) {
   const links = new Map(items.map(item => [item.id, workspaceLink(item)]));
   const tiles = new Map(items.map(item => [item.id, homeTile(item)]));
   const reorderMenu = ids => menu.replaceChildren(...ids.map(id => links.get(id)));
   arrangeHome(home, tiles, username, reorderMenu, true, signal);
-  if (username) watchHomeStock(home, signal);
+  if (username) watchHomeStock(home, signal, onStock).catch(error => {
+    if (signal.aborted) return;
+    onStock([]);
+    home.querySelector('#tile-feedback').textContent = error.message;
+  });
 }
 
 function quickLink({ id, label, icon }) {
@@ -130,6 +142,7 @@ function quickLink({ id, label, icon }) {
   link.href = '#' + id;
   link.title = label;
   link.innerHTML = '<svg aria-hidden="true"><use href="#' + icon + '"/></svg>';
+  if (symbols[icon]) link.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + symbols[icon] + '"/></svg>';
   link.append(label);
   return link;
 }
@@ -248,7 +261,6 @@ export function progressiveMarkup(rows, render, appended) {
 function listStyles() {
   const style = document.createElement('style');
   style.textContent = `@media screen {
-    header, #workspace-menu, #workspace-menu::backdrop { backdrop-filter:none }
     [data-route=drive-mode] body, [data-route=schedule] body { background-size:100% 525px; background-repeat:no-repeat }
     :root, #workspace :is(.stockroom,.drive,.bt), #app #workspace :is(.stockroom,.drive,.bt) :is(button,a,input,select,dd,dt) {
       font-family:"Segoe UI", "Segoe UI Emoji", "Segoe UI Symbol", system-ui, sans-serif;
@@ -270,23 +282,35 @@ function listStyles() {
 
 function navigate(event) {
   if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-  const link = event.target.closest('#menu-links a, #view-home a, #mobile-nav a, .bar a, .sr-bottom a, .drive-switch a');
+  const link = event.target.closest('#workspace-menu a, #view-home a, #mobile-nav a, .bar a, .sr-bottom a, .drive-switch a, .social nav a');
   if (!link?.matches('a[href^="#"]:not([target],[download])') || !link.hash || link.hash === location.hash) return;
   event.preventDefault();
+  navigateTo(link.hash);
+}
+
+export function navigateTo(hash) {
   const oldURL = location.href;
-  history.pushState(null, '', link.hash);
+  history.pushState({ previousView: location.hash || '#home' }, '', hash);
   window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL, newURL: location.href }));
 }
 
-export function wireNavigation() {
+function dockLinks(nav, ids, session) {
+  const links = quickTabs().filter(tab => tab.id === 'home' || ids.has(tab.id === 'snap' ? 'flash' : tab.id)).map(quickLink);
+  const vault = links.find(link => link.hash === '#personal-finance');
+  if (vault && session?.rights.vault) vault.href = '#hub?tab=household-finance';
+  nav.replaceChildren(...links);
+  nav.style.setProperty('--tab-count', links.length);
+  return links;
+}
+
+export function wireNavigation(onStock) {
   listStyles();
   document.addEventListener('click', navigate);
   window.addEventListener('keydown', laptopKeys);
   const home = document.getElementById('workspaces');
   const menu = document.getElementById('menu-links');
-  const open = document.getElementById('open-menu');
-  const tabs = quickTabs().map(quickLink);
-  open.before(...tabs);
+  const dock = document.getElementById('mobile-nav');
+  let tabs;
   wireDrawer(menu);
   let last, launcher;
   let session;
@@ -296,27 +320,29 @@ export function wireNavigation() {
     const active = route?.id ?? 'home';
     const hash = route?.mode === 'av' ? '#av' : '#' + active;
     const selected = ids.has(location.hash.slice(1)) ? location.hash : hash;
-    const identity = [username, ...ids].join('|');
-    const key = [identity, active, selected].join('|');
+    const scope = familySession(username);
+    const identity = [username, scope?.person.role, scope?.rights.vault, ...ids].join('|');
+    const key = [identity, active, selected, location.hash].join('|');
     if (key === last) return;
     last = key;
     document.documentElement.dataset.route = active;
     document.documentElement.toggleAttribute('data-public', Boolean(route?.public));
-    const pulses = document.querySelectorAll('#view-home .pulse');
-    for (const link of [...pulses, ...tabs]) {
-      link.hidden = link.hash !== '#home' && !ids.has(link.hash.slice(1));
-    }
-    const count = tabs.filter(tab => !tab.hidden).length + 1;
-    open.parentElement.style.setProperty('--tab-count', count);
     if (launcher !== identity) {
       launcher = identity;
       session?.abort();
       session = new AbortController();
-      mountLauncher(home, menu, visible, username, session.signal);
+      tabs = dockLinks(dock, ids, scope);
+      mountCommands(ids, scope, session.signal);
+      onStock();
+      mountLauncher(home, menu, visible, username, session.signal, items => {
+        onStock(items);
+        paintStock(items);
+      });
     }
     if (active !== 'home' && home.classList.contains('organizing')) home.querySelector('#organize').click();
-    highlight(tabs, hash);
+    const related = { flash: '#snap', hub: '#que', 'household-banking': '#personal-finance', 'private-finance': '#personal-finance' };
+    const selectedTab = location.hash === '#hub?tab=household-finance' ? location.hash : related[active] ?? '#' + active;
+    highlight(tabs, selectedTab);
     highlight(menu.children, selected);
-    open.classList.toggle('current', Boolean(route && !route.public && !tabs.some(link => link.hash === hash)));
   };
 }

@@ -5,9 +5,9 @@ import { initRuntimeWatchdog, reportIncident } from '../core/runtime-watchdog.js
 import { APP_NAME } from '../core/env-config.js';
 import { setOffline, state } from '../core/state.js';
 import { accounts, getVaultPin, savedLogin, storageKey, isHouseholdFinanceAuthorized, moduleAccess, expireLogin } from '../core/family-auth.js';
-import { plantTotals } from '../core/zone-code-registry.js';
+import { syncCard, paintFamily, paintOperations, watchUnread } from './home-dashboard.js';
 import { serviceLogs } from '../views/ops-equipment-view.js';
-import { syncCard, updateTiles, wireCustomControls } from './cfo-custom-controls.js';
+import { updateTiles, wireCustomControls } from './cfo-custom-controls.js';
 import { getSnapshot, restoreDevice, subscribe, revalidate } from '../core/cfo-data-client.js';
 import { createLoginModal, syncMessage, renderConnection } from './login-modal.js';
 import { loadView, resolveRoute } from '../core/module-registry.js';
@@ -18,7 +18,7 @@ import { cameraActive, createVersionCheck, runningVersion } from '../core/versio
 import { wireNavigation, describeHomeTiles } from './mobile-nav.js';
 import { initDeviceScreenDetector } from './device-screen-detector.js';
 import { initIncomingCallOverlay } from './incoming-call-overlay.js';
-import { wireBrain } from '../views/farm-brain-assistant.js';
+import { applyQuickFind, wireQuickFind } from './quick-find.js';
 
 const syncTools = () => import('./sync-progress-modal.js');
 const byId = id => document.getElementById(id);
@@ -28,10 +28,9 @@ const back = byId('global-header-inline-back');
 const member = byId('member');
 const badge = byId('connection');
 const release = createVersionCheck(() => state.cameraCaptureInFlight, renderRelease);
-const markRoute = wireNavigation();
+let markRoute;
 const watchdog = initRuntimeWatchdog(state, () => release.refresh());
 let updateComms;
-const vault = document.createElement('a');
 let active, painted, metrics, metricsPermissions, operationalSummary;
 const prepared = new Map();
 
@@ -100,6 +99,7 @@ function shellRoute() {
   return resolveRoute(location.hash.replace(/^#table-mgmt(?=\?|$)/, '#table-management'), activeUser());
 }
 function showOperations() {
+  paintFamily(familySession());
   const tables = getSnapshot();
   if (!operationalSummary || (metrics === tables && metricsPermissions === state.permissions)) return showSyncNote(connectionNote());
   metrics = tables;
@@ -116,9 +116,8 @@ function showOperations() {
     label.textContent = data.photos ? data.pending + ' Pending Review · ' + data.approved + ' Live' : 'Review unavailable';
   }
   const authorized = isHouseholdFinanceAuthorized(activeUser());
-  if (!authorized) vault.remove();
-  else if (!vault.isConnected) home.querySelector('.actions').append(vault);
-  updateTiles(home, data, plantTotals.all, Boolean(authorized && getVaultPin()));
+  paintOperations(data);
+  updateTiles(home, data, Boolean(authorized && getVaultPin()));
   describeHomeTiles();
   renderVision(home.querySelector('.hero'), data.photos ?? []);
 }
@@ -142,9 +141,12 @@ function renderSummary() {
   if (!route) showOperations();
   renderConnection(badge);
   const account = accounts.find(item => item.username === state.username);
-  const fallback = state.preview ? 'Preview' : 'Sign in';
-  member.querySelector('span').textContent = account?.display_name ?? fallback;
-  member.setAttribute('aria-label', (account?.display_name ?? fallback) + ' account menu');
+  const name = account?.display_name.split(' ')[0] ?? (state.preview ? 'Preview' : 'Sign in');
+  const role = familySession()?.person.role ?? (account?.role === 'SUPER_ADMIN' ? 'Admin' : 'Family');
+  member.querySelector('span').textContent = name;
+  member.querySelector('small').textContent = role;
+  member.querySelector('b').textContent = name[0];
+  member.setAttribute('aria-label', name + ' · ' + role + ' account menu');
 }
 function wireSync() {
   showLogin = createLoginModal(byId('signin'), member, () => {
@@ -232,6 +234,7 @@ async function mountRoute(route, signal) {
     await mount(container, ctx);
     if (signal.aborted) return;
     if (document.activeElement === document.body) panel.focus({ preventScroll: true });
+    applyQuickFind(panel, route);
     panel.dataset.mounted = route.id;
   } catch (error) {
     if (!signal.aborted) reportIncident('mount');
@@ -265,6 +268,7 @@ function renderRoute() {
   if (!route) panel.replaceChildren();
   renderSummary();
   if (route) return mountRoute(route, active.signal);
+  watchUnread(active.signal);
 }
 async function registerWorker() {
   if (!('serviceWorker' in navigator)) return;
@@ -303,6 +307,7 @@ function goBack() {
     first.scrollIntoView({ block: 'center', inline: 'nearest' });
     return;
   }
+  if (history.state?.previousView) return history.back();
   if (route?.zoneCode || route?.plantId || route?.tagId) return location.replace('#' + route.id);
   if (route?.sku && state.username) return location.replace('#woodshop');
   location.replace('#home');
@@ -320,17 +325,16 @@ function wireBack() {
   window.addEventListener('hashchange', () => brand.before(back));
 }
 function wireShell() {
-  initDeviceScreenDetector();
+  initDeviceScreenDetector(({ keyboardOpen }) => document.documentElement.toggleAttribute('data-keyboard', keyboardOpen));
   document.querySelector('main').id = 'app';
   syncCard(home);
-  home.querySelector('.section-title').remove();
   byId('menu-links').before(byId('install'));
-  const actions = home.querySelector('.actions');
-  wireBrain(state, actions);
+  back.append('Back');
+  member.querySelector('svg').replaceWith(document.createElement('b'));
+  member.querySelector('span').after(document.createElement('small'));
+  markRoute = wireNavigation(wireQuickFind(state));
   updateComms = initIncomingCallOverlay(state);
-  vault.href = '#personal-finance';
-  vault.innerHTML = '🔐 <span>Vault</span>';
-  vault.setAttribute('aria-label', 'Vault');
+  byId('menu-links').before(byId('comms-link'), byId('family-bell'));
 }
 function afterPaint(callback) {
   requestAnimationFrame(() => {
@@ -365,7 +369,6 @@ function start() {
   policy.content = 'no-referrer';
   document.head.append(policy);
   wireBack();
-  byId('print').onclick = () => window.print();
   for (const button of document.querySelectorAll('.dismiss')) {
     button.onclick = () => button.closest('dialog').close();
   }

@@ -52,7 +52,8 @@ import { contracts } from './workspace-contracts.mjs';
 import { verifyHomeLinks } from './home-smoke.mjs';
 const withGlobals = (test, keys, before = Object.getOwnPropertyDescriptors(globalThis)) => test().finally(() => keys.forEach(k => before[k] ? Object.defineProperty(globalThis, k, before[k]) : delete globalThis[k]));
 async function checkUpdates() {
-  assert.deepEqual([runningVersion, ...(await import('../src/ui/mobile-nav.js')).quickTabs().map(tab => tab.id)], [checkRelease(), 'home', 'drive-mode', 'que', 'map-zones']);
+  assert.deepEqual([runningVersion, ...(await import('../src/ui/mobile-nav.js')).quickTabs().map(tab => tab.id)],
+    [checkRelease(), 'home', 'drive-mode', 'stockroom', 'que', 'wall', 'snap', 'personal-finance']);
   const actions = [], owned = 'collyge-family-operations-1.0.0';
   let capturing = true, status;
   const release = createVersionCheck(() => capturing, value => { status = value; });

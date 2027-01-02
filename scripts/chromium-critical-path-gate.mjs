@@ -224,7 +224,7 @@ async function openDevice(device, host) {
   await send('Storage.clearDataForOrigin', { origin: new URL(url).origin, storageTypes: 'all' });
   await send('Page.navigate', { url });
   for (let n = 0; n < 100; n++) {
-    if (await run(target => location.href.startsWith(target) && !!document.querySelector('#signin[open] select'), url)) {
+    if (await run(target => location.href.startsWith(target) && !!document.querySelector('#signin[open] [data-account]'), url)) {
       return run(loginScreen, 'karen_collyge', false, false);
     }
     await wait(50);

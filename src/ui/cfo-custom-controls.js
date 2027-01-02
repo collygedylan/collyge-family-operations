@@ -14,7 +14,8 @@ function popup(anchor, title) {
   dialog.addEventListener('close', () => {
     dialog.remove();
     anchor.setAttribute('aria-expanded', 'false');
-    if (anchor.isConnected && !anchor.closest('[inert]') && !document.querySelector('dialog[open]:not(.cfo-picker)')) {
+    const modal = document.querySelector('dialog[open]:not(.cfo-picker)');
+    if (anchor.isConnected && !anchor.closest('[inert]') && (!modal || modal.contains(anchor))) {
       anchor.focus({ preventScroll: true });
     }
   }, { once: true });
@@ -143,46 +144,6 @@ export function wireCustomControls() {
   for (const type of ['mousedown', 'click', 'keydown']) document.addEventListener(type, selectMenu, true);
 }
 
-const pulses = [
-  ['drive-mode', 'Drive Mode', 'map', 'plants'],
-  ['av', 'Crop & Stand AV', 'sprout', 'ready matches'],
-  ['que', 'Action Que', 'calendar', 'requests & holds'],
-  ['storefront', 'Docks & Orders', 'store', 'open orders']
-];
-
-function link(hash, title, style) {
-  const node = element('a', style, title);
-  node.href = '#' + hash;
-  return node;
-}
-
-export function syncCard(home) {
-  const card = home.querySelector('.hero');
-  card.querySelector('.landscape').remove();
-  const heading = card.querySelector('h1');
-  heading.textContent = 'Farm operations';
-  const actions = card.querySelector('.actions');
-  for (const [id, title] of [['sync', 'RUN SYNC'], ['print', 'Print'], ['install', 'Install App']]) {
-    const button = document.getElementById(id);
-    button.replaceChildren(button.querySelector('svg'), title);
-    actions.append(button);
-  }
-  const title = element('div', 'sync-name');
-  title.append(heading, card.querySelector('.date'));
-  card.prepend(title);
-  title.after(document.getElementById('sync-note'));
-  const shortcut = link('map-zones/27.PH-POOL', '27.PH-POOL ↗', 'pool-shortcut');
-  home.querySelector('.section-title').append(shortcut);
-  const grid = home.querySelector('.metrics');
-  grid.setAttribute('aria-label', 'Operational pulse');
-  grid.replaceChildren(...pulses.map(([id, name, icon, caption]) => {
-    const tile = link(id, '', 'pulse');
-    tile.innerHTML = `<span class="pulse-name"><svg aria-hidden="true"><use href="#${icon}"/></svg>${name}</span>
-      <span><strong>—</strong> <small>${caption}</small></span><svg aria-hidden="true"><use href="#next"/></svg>`;
-    return tile;
-  }));
-}
-
 const format = n => n == null ? '—' : n.toLocaleString('en-US');
 
 function countLabel(count, unit) {
@@ -217,13 +178,7 @@ function updateBadge(node, data, stats, vaultOpen) {
   if (!pill.parentNode) title.append(pill);
 }
 
-export function updateTiles(home, data, total, vaultOpen) {
+export function updateTiles(home, data, vaultOpen) {
   const stats = workspaceStats(data);
-  const values = [total, data.ready, data.queue, data.orders?.length];
-  const singular = ['plant', 'ready match', 'request or hold', 'open order'];
-  home.querySelectorAll('.pulse strong').forEach((node, i) => {
-    node.textContent = format(values[i]);
-    node.nextElementSibling.textContent = values[i] === 1 ? singular[i] : pulses[i][3];
-  });
   for (const node of home.querySelectorAll('#workspaces a:not([data-stock-tab])')) updateBadge(node, data, stats, vaultOpen);
 }

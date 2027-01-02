@@ -37,6 +37,11 @@ async function closed() {
 }
 
 function stockRoomBack() {
+  const dock = document.querySelector('#mobile-nav');
+  const bottom = document.querySelector('.sr-bottom').getBoundingClientRect();
+  const boundary = innerWidth <= 900 ? dock.getBoundingClientRect().top : innerHeight;
+  if (bottom.bottom > boundary + 1) throw Error('Inventory navigation overlaps dock');
+  if (Boolean(dock.offsetWidth) !== (innerWidth <= 900)) throw Error('Mobile dock breakpoint');
   const bar = document.querySelector('.bar');
   const back = bar.querySelector('#global-header-inline-back');
   const toggle = bar.querySelector('#workspace-toggle');

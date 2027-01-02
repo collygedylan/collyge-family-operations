@@ -1,0 +1,93 @@
+:root {
+  --cfo-bg-base: #08080A;
+  --cfo-canvas: radial-gradient(ellipse 95% 570px at 50% 0, rgba(153, 27, 27, 0.18), var(--cfo-bg-base));
+  --cfo-surface-1: rgba(22, 11, 14, 0.84);
+  --cfo-surface-2: rgba(31, 15, 19, 0.90);
+  --cfo-blur: blur(16px) saturate(140%);
+  --cfo-border: rgba(239, 68, 68, 0.22);
+  --cfo-border-subtle: rgba(255, 255, 255, 0.08);
+  --cfo-primary: #B91C1C;
+  --cfo-hover: #DC2626;
+  --cfo-cta-edge: rgba(252, 165, 165, 0.28);
+  --cfo-text: #F8FAFC;
+  --cfo-secondary: #CBD5E1;
+  --cfo-muted: #94A3B8;
+  --cfo-live: #10B981;
+  --cfo-warning: #F59E0B;
+  --cfo-motion: 175ms cubic-bezier(.2, .75, .2, 1);
+  --cfo-highlight: #fca5a5;
+}
+
+@media screen {
+  html:root body { background: var(--cfo-canvas); color: var(--cfo-text) }
+  html:root[data-route=stockroom] {
+    --sr-base: var(--cfo-bg-base);
+    --sr-ink: var(--cfo-text);
+    --sr-muted: var(--cfo-secondary);
+    --sr-accent: var(--cfo-primary);
+    --sr-line: var(--cfo-border);
+    --sr-top: var(--cfo-surface-1);
+    --sr-card: var(--cfo-surface-1);
+    --sr-raised: var(--cfo-surface-2);
+  }
+  html:root body, html:root body :is(button,input,textarea,select,output,time,table,dd,dt,small,strong,span,b,li,label,p,div) {
+    font-variant-numeric: tabular-nums;
+  }
+  html:root body :is(dialog,.cfo-modal-dark,[role=dialog],[role=alertdialog],.shell-sheet,.zone-drawer,.sr-options) {
+    color-scheme: dark;
+    background: var(--cfo-surface-2) !important;
+    color: var(--cfo-text) !important;
+    border: 1px solid var(--cfo-border) !important;
+    box-shadow: inset 0 1px var(--cfo-border-subtle), 0 24px 90px #0009;
+    -webkit-backdrop-filter: var(--cfo-blur);
+    backdrop-filter: var(--cfo-blur);
+  }
+  html:root body dialog::backdrop { background: rgba(0, 0, 0, .67) }
+  html:root body dialog.cfo-picker::backdrop { background: rgba(0, 0, 0, .35) }
+  html:root body #signin::backdrop { background: var(--cfo-canvas) }
+  #signin [data-account] { justify-content: space-between; font-size: 16px }
+  #signin [data-account]::after { content: '⌄'; color: var(--cfo-highlight) }
+  #app #workspace :is(article,.cfo-panel,.cfo-op-card,.brain-box,.cfo-card,.hub-grid > *),
+  html body #workspace-menu #menu-links a, html body dialog :is(article,form,fieldset,.card) {
+    background: var(--cfo-surface-1);
+    color: var(--cfo-text);
+    border-color: var(--cfo-border-subtle);
+  }
+  html body :is(#app,dialog) :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),textarea,select,option) {
+    background-color: var(--cfo-bg-base) !important;
+    color: var(--cfo-text) !important;
+    border-color: var(--cfo-cta-edge) !important;
+    color-scheme: dark;
+    caret-color: var(--cfo-highlight);
+  }
+  html body :is(button.primary,.cfo-btn-primary,.fb-primary,.sr-primary,button[type=submit]:not(.secondary)) {
+    background: var(--cfo-primary) !important;
+    border: 1px solid var(--cfo-cta-edge) !important;
+    color: var(--cfo-text) !important;
+  }
+  html body :is(button.primary,.cfo-btn-primary,.fb-primary,.sr-primary,button[type=submit]):enabled:hover {
+    background: var(--cfo-hover) !important;
+    filter: none;
+  }
+  html body :is(button,a,input,select,textarea):focus-visible { outline: 2px solid var(--cfo-highlight) }
+  html body .cfo-picker button { min-height: 44px }
+  html body .cfo-picker button:is(:hover,[aria-current=true]) { background: var(--cfo-primary); color: var(--cfo-text) }
+  html body .cut-sheet :is(.saw-tools,header,th,tfoot td,tbody td:nth-child(-n+2)) {
+    background: var(--cfo-bg-base); color: var(--cfo-text);
+  }
+  html body .cut-sheet .saw-tools button { background: var(--cfo-primary); color: var(--cfo-text) }
+  html body .cut-sheet .saw-page td::before { color: var(--cfo-secondary) }
+  html body .cut-sheet .saw-page header { position: static }
+  html body #workspace-menu #menu-links a:is(:hover,[aria-current]) { border-color: var(--cfo-highlight) }
+}
+
+@media screen and (prefers-reduced-motion:no-preference) {
+  body dialog[open]:not(#workspace-menu) { animation: glass-in var(--cfo-motion) }
+  body :is(button,a,input,select,textarea) {
+    transition: background-color var(--cfo-motion), border-color var(--cfo-motion), color var(--cfo-motion);
+  }
+  @keyframes glass-in {
+    from { opacity: 0; translate: 0 5px }
+    to { opacity: 1; translate: 0 0 }
+  }
+}

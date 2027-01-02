@@ -1,7 +1,8 @@
 import { state } from '../core/state.js';
 import { connectFamily, familySession } from '../services/family-session.js';
 import { accounts, accountName, auth, rememberLogin, expireLogin } from '../core/family-auth.js';
-import { renderCustomDropdown } from './cfo-custom-controls.js';
+import { changeFamilyPassword } from '../views/family-hub-client.js';
+import { openConfirmModal, renderCustomDropdown } from './cfo-custom-controls.js';
 
 export function syncMessage(code) {
   const messages = {
@@ -23,10 +24,10 @@ const password = '<label>New password<input name="next" autocomplete="new-passwo
 
 function fields(mode) {
   if (mode === 'login') {
-    const options = accounts.map(user => '<option>' + accountName(user.username) + '</option>').join('');
     const biometric = '<button type="button" data-biometric>Sign in with Face ID / Biometric Passkey</button>';
     return ['Sign in', 'Choose your family account to continue.',
-      '<label>Username<select name="username" autocomplete="username">' + options + '</select></label>' +
+      '<label>Family member<button type="button" data-account aria-haspopup="dialog"></button></label>' +
+      '<input type="hidden" name="username" autocomplete="username">' +
       '<label>Family email<input type="email" name="email" autocomplete="username" placeholder="Leave blank for legacy sign-in"></label>' +
       '<label>Password<input name="password" type="password" required autocomplete="current-password"></label>' +
       '<button class="primary">Sign in</button>' + (passkeys() ? biometric : '')];
@@ -37,18 +38,31 @@ function fields(mode) {
   return [reset ? 'Choose your password' : 'Passkey & Password', 'Use at least 8 characters.',
     password + '<button class="primary">Save password</button>' +
     (reset ? '<button type="button" data-back>Back to sign in</button>' :
-      (passkeys() ? enable : '') + '<button type="button" data-close>Done</button>')];
+      (passkeys() && !familySession() ? enable : '') + '<button type="button" data-close>Done</button>')];
+}
+
+function accountPicker(form) {
+  const picker = form.querySelector('[data-account]');
+  const choices = accounts.map(user => ({ label: user.display_name, value: accountName(user.username) }));
+  const field = form.elements.username;
+  const choose = value => {
+    field.value = value;
+    picker.textContent = choices.find(item => item.value === value).label;
+  };
+  choose(choices[0].value);
+  picker.onclick = () => renderCustomDropdown(picker, choices, choose, field.value, 'Family member');
 }
 
 function show(view, mode) {
   view.mode = mode;
   const [title, intro, controls] = fields(mode);
   view.form.innerHTML = controls;
-  view.dialog.querySelector('h2').textContent = title;
+  if (mode === 'login') accountPicker(view.form);
+  view.dialog.querySelector('h2').textContent = mode === 'settings' && familySession() ? 'Change Password' : title;
   view.dialog.querySelector('#auth-intro').textContent = intro;
   view.notice.textContent = '';
   if (!view.dialog.open) view.dialog.showModal();
-  view.form.querySelector('input,select,button').focus();
+  view.form.querySelector('input,button').focus();
 }
 
 function finish(view) {
@@ -73,6 +87,13 @@ async function submit(view, biometric) {
     return finish(view);
   }
   if (values.next.value !== values.confirm.value) throw Error('mismatch');
+  const scope = familySession();
+  if (scope) {
+    await changeFamilyPassword(scope, values.next.value);
+    view.form.reset();
+    view.notice.textContent = 'Password changed.';
+    return;
+  }
   const session = await auth.changePassword(values.next.value);
   rememberLogin(session);
   if (view.mode === 'reset') history.replaceState(null, '', '#home');
@@ -105,6 +126,7 @@ async function perform(view, button) {
     await action(view, button);
   } catch (error) {
     const messages = {
+      password_failed: 'Password change failed. Sign in again and check the new password.',
       mismatch: 'The passwords do not match.', invalid_password: 'Choose a different password with at least 8 characters.',
       FORBIDDEN: 'Check your username and password.', offline: 'Connect to the internet and try again.',
       auth_unavailable: 'Sign-in service unavailable. Ask the owner to check the web app deployment and Google permissions.',
@@ -131,22 +153,42 @@ export function createLoginModal(dialog, member, enter) {
   };
   form.onclick = event => {
     const button = event.target.closest('button[type=button]');
-    if (button) perform(view, button);
+    if (button && !button.hasAttribute('data-account')) perform(view, button);
   };
   member.onclick = () => renderCustomDropdown(member, [
-    ...(familySession() ? [] : [{ label: 'Passkey & Password', value: 'settings' }]), { label: 'Sign Out', value: 'logout' }
-  ], value => value === 'logout' ? expireLogin() : show(view, 'settings'), null, 'Account menu');
+    { label: 'Change Password', value: 'settings' }, { label: 'Sign Out', value: 'logout' }
+  ], async value => {
+    if (value === 'settings') return show(view, 'settings');
+    const yes = await openConfirmModal('You’ll need to sign in again on this device.', {
+      title: 'Sign out of Collyge?', confirm: 'Sign Out'
+    });
+    if (yes) expireLogin();
+  }, null, 'Account menu');
   return () => {
     if (!dialog.open) show(view, 'login');
   };
 }
 
+export function connectionStatus(session, current, online) {
+  const provider = session?.provider ?? 'Sheets';
+  const pending = session?.pending ?? current.pending;
+  const joined = session?.client.getChannels().some(channel =>
+    channel.topic.endsWith(':cfo-ops-sync') && channel.state === 'joined');
+  const reachable = online && current.online && !current.syncError;
+  const live = reachable && (!session || joined) && !pending && !current.syncing;
+  let label = live ? 'Live' : 'Offline';
+  if (session && reachable && !joined) label = 'Reconnecting';
+  if (online && current.syncing) label = 'Syncing';
+  if (pending) label = (online && reachable ? '' : 'Offline · ') + pending + ' queued';
+  const detail = session && online && joined ? ' · Realtime connected' : '';
+  return { provider, live, label, description: provider + ' ' + label + detail };
+}
+
 export function renderConnection(badge) {
-  const provider = familySession()?.provider ?? 'Sheets';
-  badge.querySelector('span').textContent = provider;
-  const live = state.online && !state.syncError && !state.pending && !state.syncing;
-  badge.classList.toggle('live', live);
-  const status = live ? 'Live' : state.pending ? 'Pending' : 'Offline';
-  badge.querySelector('b').textContent = state.syncing ? 'Syncing' : status;
-  badge.setAttribute('aria-label', provider + ' ' + badge.querySelector('b').textContent);
+  const status = connectionStatus(familySession(), state, navigator.onLine);
+  badge.querySelector('span').textContent = status.provider;
+  badge.classList.toggle('live', status.live);
+  badge.querySelector('b').textContent = status.label;
+  badge.title = status.description;
+  badge.setAttribute('aria-label', status.description);
 }
