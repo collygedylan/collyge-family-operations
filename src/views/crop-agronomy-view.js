@@ -1,3 +1,4 @@
+import { icon, chromeLabel } from '../ui/icons.js';
 import { farmPhotos } from '../core/farm-photos-catalog.js';
 import { placePhoto } from './property-media-hub.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
@@ -43,14 +44,14 @@ function layout() {
     <details class="cfo-card"><summary>Field notes</summary>
       <p><span data-alerts></span> pH alerts · <span data-jobs></span> feed reviews</p>
       <p data-session></p><p>Westville · Zone 7a. Confirm stake positions on site. Review crop stage, test results and product labels before feeding.
-        <a href="https://extension.okstate.edu/fact-sheets/soil-testing" target="_blank" rel="noopener">OSU soil testing ↗</a></p>
-      <a href="#map-zones/27.PH-POOL">📍 27.PH-POOL · Sunken terrace build</a>
+        <a href="https://extension.okstate.edu/fact-sheets/soil-testing" target="_blank" rel="noopener">OSU soil testing ${icon('external')}</a></p>
+      <a href="#map-zones/27.PH-POOL">${icon('pin')} 27.PH-POOL · Sunken terrace build</a>
       <details data-archive hidden><summary>Previous group records</summary><p style="white-space:pre-line"></p></details>
     </details></div>
     <div class="tools">
       <select data-group aria-label="View"><option value="">All varieties</option>${options.join('')}</select>
       <input type="search" aria-label="Find a plant or area" placeholder="Search" data-search>
-      <span class="cfo-pill" data-count></span><button class="cfo-btn-primary" data-sync hidden>⚡ Sync Sheets</button>
+      <span class="cfo-pill" data-count></span><button class="cfo-btn-primary" data-sync hidden>${icon('bolt')} Sync Sheets</button>
     </div>
     <div role="status" aria-live="polite"></div><p data-heading></p><div data-list></div>`;
 }
@@ -102,8 +103,8 @@ function cardFor(plant) {
   card.className = 'cfo-card';
   card.innerHTML = `<summary>Field log · pH, fertility &amp; checklist</summary>
   <div class="body">
-    <span class="stake"><b>📍 Where to Plant on Property</b><br><span data-placement></span></span>
-    <a class="cfo-btn-primary" href="#map-zones/${plant.blockCode}">📍 Highlight Zone on Map</a>
+    <span class="stake"><b>${icon('pin')} Where to Plant on Property</b><br><span data-placement></span></span>
+    <a class="cfo-btn-primary" href="#map-zones/${plant.blockCode}">${icon('pin')} Highlight Zone on Map</a>
     <span class="meta"><span class="cfo-pill" data-ph></span><small>Target pH ${targetRange(plant)}</small><small data-progress></small></span>
     <span class="week"><b data-action></b><span data-season></span><span data-guidance></span></span>
     <div data-placed hidden></div>
@@ -157,7 +158,7 @@ function previewPh(card, plant, value) {
     marker.style.left = status.ph * 100 / 14 + '%';
     marker.hidden = false;
     result.classList.toggle('alert', !status.inRange);
-    result.textContent = status.message;
+    result.textContent = chromeLabel(status.message);
   } catch (error) {
     result.textContent = error.message;
   }
@@ -170,7 +171,7 @@ function patchWeek(card, plant, { ph, week }) {
   action.textContent = week.action;
   action.classList.toggle('review', week.due);
   card.querySelector('[data-season]').textContent = week.task;
-  card.querySelector('[data-guidance]').textContent = ph?.message ?? 'Test pH before amending.';
+  card.querySelector('[data-guidance]').textContent = chromeLabel(ph?.message ?? 'Test pH before amending.');
   previewPh(card, plant, card.querySelector('[name=ph]').value || (ph?.ph ?? ''));
   for (const row of card.querySelectorAll('[data-program]')) {
     row.setAttribute('aria-current', String(week.programs.has(row.dataset.program)));

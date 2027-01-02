@@ -1,3 +1,4 @@
+import { chromeLabel } from '../ui/icons.js';
 import { selfFundingPlan } from '../engine/self-funding-phase-engine.js';
 import { getSnapshot } from '../core/cfo-data-client.js';
 import { baseline, fillEstimate, itemIds, phases, readProgress, saveProgress, slope } from '../core/pool-hangout-plan.js';
@@ -93,7 +94,7 @@ function funding(root, snapshot) {
   const plan = selfFundingPlan(snapshot);
   const stage = plan.stages[4];
   const status = root.querySelector('[data-funding]');
-  status.textContent = plan.warning || 'Stage 4 · 64×32 lumber terrace, stairs & pavilion · ' + stage.badge;
+  status.textContent = plan.warning || 'Stage 4 · 64×32 lumber terrace, stairs & pavilion · ' + chromeLabel(stage.badge);
   status.style.color = stage.status === 'FUNDED_READY' ? '#99efda' : '#ffd49a';
   if (stage.status !== 'FUNDED_READY') {
     for (const input of root.querySelectorAll('[data-check]:not(:checked)')) input.disabled = true;

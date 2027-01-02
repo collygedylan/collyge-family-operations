@@ -1,10 +1,11 @@
+import { iconLabel } from '../ui/icons.js';
 import { cashSummary, money } from '../engine/inventory-par-engine.js';
 
 const badges = {
-  UNSET: '⚪ SET COUNT / PAR',
-  HOLD: '🟢 HOLD CASH',
-  WATCH: '🟡 WATCH (21-DAY BUFFER)',
-  REORDER: '🔴 REORDER NOW'
+  UNSET: 'SET COUNT / PAR',
+  HOLD: 'HOLD CASH',
+  WATCH: 'WATCH (21-DAY BUFFER)',
+  REORDER: 'REORDER NOW'
 };
 
 function guidance(item) {
@@ -68,7 +69,7 @@ export function patchPar(container, report) {
   for (const node of nodes.values()) node.remove();
   const copy = container.querySelector('[data-copy]');
   copy.disabled = !report.orders.length;
-  copy.textContent = `📋 Copy Lean Shopping List (${report.orders.length})`;
+  iconLabel(copy, 'list', `Copy Lean Shopping List (${report.orders.length})`);
   container.querySelector('textarea').hidden = true;
 }
 

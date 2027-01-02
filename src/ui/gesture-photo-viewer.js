@@ -1,3 +1,4 @@
+import { iconLabel } from './icons.js';
 import { driveId } from '../core/farm-photos-catalog.js';
 
 function encode(image, limit, quality) {
@@ -69,10 +70,10 @@ export function showPhotos(host, photos, compact = false) {
     image.referrerPolicy = 'no-referrer';
     image.loading = 'lazy';
     image.alt = '';
-    image.onerror = () => { button.textContent = '📷 ' + (index + 1); };
+    image.onerror = () => { iconLabel(button, 'camera', String(index + 1)); };
     image.src = photo.thumb;
     button.append(image);
-    if (!compact) button.append('✓ UPLOADED');
+    if (!compact) button.append('UPLOADED');
     button.onclick = event => {
       event.stopPropagation();
       openGesturePhotoViewer(photos, index);

@@ -1,3 +1,4 @@
+import { icon, iconLabel } from './icons.js';
 import { moduleAccess } from '../core/family-auth.js';
 import { commsEvents } from '../services/family-comms-client.js';
 import { acceptIncomingCall, declineOrHangupCall, toggleMute, toggleVideo } from '../services/webrtc-call-engine.js';
@@ -52,11 +53,18 @@ function headerControls() {
   document.head.append(style);
   const member = document.getElementById('member');
   member.insertAdjacentHTML('beforebegin', `
-    <a id="comms-link" href="#comms" aria-label="Family Comms">📻 <span>Comms</span><b hidden></b></a>
-    <button id="family-bell" aria-label="Toggle family notifications">🔔</button>`);
+    <a id="comms-link" href="#comms" aria-label="Family Comms">${icon('comms')} <span>Comms</span><b hidden></b></a>
+    <button id="family-bell" aria-label="Toggle family notifications">${icon('bell')}</button>`);
   const link = document.getElementById('comms-link');
   const badge = link.querySelector('b');
   const bell = document.getElementById('family-bell');
+  const desktop = matchMedia('(min-width: 1100px)');
+  const place = () => {
+    const target = desktop.matches ? member : document.getElementById('menu-links');
+    target.before(link, bell);
+  };
+  desktop.addEventListener('change', place);
+  place();
   const feedback = document.createElement('div');
   feedback.id = 'family-feedback';
   feedback.setAttribute('role', 'status');
@@ -80,7 +88,8 @@ function headerControls() {
     bell.setAttribute('aria-pressed', String(family.enabled));
     bell.title = family.enabled ? 'Turn notifications off' : 'Turn notifications on';
     badge.hidden = !calling && !family.unread.size;
-    badge.textContent = calling ? '☎' : String(family.unread.size);
+    if (calling) iconLabel(badge, 'phone');
+    else badge.textContent = String(family.unread.size);
     link.setAttribute('aria-label', 'Family Comms, ' + (calling ? 'call active' : family.unread.size + ' unread'));
   };
 }
@@ -90,7 +99,7 @@ function callElements() {
   modal.dataset.incoming = '';
   modal.setAttribute('aria-labelledby', 'caller');
   modal.innerHTML = `<strong></strong><h2 id="caller"></h2>
-    <button data-answer>✓ Answer</button> <button data-end>✕ Decline</button><p role="status"></p>`;
+    <button data-answer>${icon('check')} Answer</button> <button data-end>${icon('close')} Decline</button><p role="status"></p>`;
   const bar = document.createElement('aside');
   bar.id = 'family-call';
   bar.hidden = true;

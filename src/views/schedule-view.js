@@ -1,3 +1,4 @@
+import { icon, iconLabel, chromeLabel } from '../ui/icons.js';
 import { renderRouteList } from '../ui/mobile-nav.js';
 import { monthlyRoadmap, roadmapDone, setRoadmapTask } from '../core/monthly-ops-roadmap.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
@@ -102,14 +103,14 @@ function layout() {
       </div>
       <p data-total></p><p>${harvest}.</p>
     </div>
-    <button type="button" data-fast aria-pressed="false">⚡ 2027 Fast-Start Wave 1 · 1,050 plants + terrace</button>
+    <button type="button" data-fast aria-pressed="false">${icon('bolt')} 2027 Fast-Start Wave 1 · 1,050 plants + terrace</button>
     <details data-prior hidden><summary>Earlier field records · excluded from new targets</summary><p></p></details>
     <div class="sf-filters cfo-card">
       ${['Year', 'Season', 'Zone', 'Status'].map(name => `<label class="cfo-field">${name}<select name="${name.toLowerCase()}"></select></label>`).join('')}
       <div class="sf-feedback" role="status"></div>
     </div>
     <div class="sf-tools"><strong class="cfo-pill" data-count></strong>
-      <button type="button" class="cfo-btn-secondary" data-print>🖨️ Print Field Staking Sheet</button>
+      <button type="button" class="cfo-btn-secondary" data-print>${icon('printer')} Print Field Staking Sheet</button>
     </div>
     <div class="sf-paper">
       <h2>Field staking sheet · Westville</h2><strong data-heading></strong>
@@ -172,12 +173,13 @@ function showJobs(root, visible) {
     return node;
   };
   const content = [];
-  const categories = [['PRODUCTION', '🌱 Production'], ['LANDSCAPE', '🌸 Landscape'], ['FIELD', 'Field work']];
+  const categories = [['PRODUCTION', 'Production'], ['LANDSCAPE', 'Landscape'], ['FIELD', 'Field work']];
   for (const [type, label] of categories) {
     const jobs = visible.filter(task => task.plantingType === type);
     if (!jobs.length) continue;
     const title = document.createElement('h2');
-    title.textContent = label + ' · ' + jobs.length + ' jobs';
+    const symbol = { PRODUCTION: 'leaf', LANDSCAPE: 'tree', FIELD: 'list' }[type];
+    iconLabel(title, symbol, label + ' · ' + jobs.length + ' jobs');
     content.push(title, ...(type === 'FIELD' ? jobs.map(render) : groupedCards(jobs, render)));
   }
   renderRouteList(list, content);
@@ -275,12 +277,12 @@ function mulchStrip({ mulch, staging, fillCapacity }) {
   const { items, options, total } = mulch;
   const caption = staging ? 'Stage November mulch once' : 'Mulch needed at full capacity';
   const reference = fillCapacity ? `<div>Fill-in blocks already budgeted in 2027<b>${volume(fillCapacity)}</b></div>` : '';
-  return `<div class="sf-mulch"><strong>🪵 ${caption} · ${options ? 'choose one' : volume(total)}</strong>
+  return `<div class="sf-mulch"><strong>${icon('box')} ${caption} · ${options ? 'choose one' : volume(total)}</strong>
     ${items.map(([label, amount]) => `<div>${label}<b>${volume(amount)}</b></div>`).join('')}${reference}</div>`;
 }
 
 function planGroup({ label, tasks }) {
-  return `<section><h3>${label}</h3>${tasks.map(task =>
+  return `<section><h3>${chromeLabel(label)}</h3>${tasks.map(task =>
     `<label><input type="checkbox" data-road-task="${task.id}"><span>${task.text}</span></label>`).join('')}</section>`;
 }
 
@@ -320,8 +322,8 @@ function refreshPlan(plan) {
 
 function scheduleLayout() {
   return `<div class="sf-tabs">
-      <button type="button" data-tab="plan" aria-pressed="true">📅 Month-by-Month Plan (2027–2031)</button>
-      <button type="button" data-tab="jobs" aria-pressed="false">🌱 Planting Jobs & Staking Sheet</button>
+      <button type="button" data-tab="plan" aria-pressed="true">${icon('calendar')} Month-by-Month Plan (2027–2031)</button>
+      <button type="button" data-tab="jobs" aria-pressed="false">${icon('leaf')} Planting Jobs & Staking Sheet</button>
     </div>
     <section class="sf-plan">
       <div class="sf-lead cfo-card">

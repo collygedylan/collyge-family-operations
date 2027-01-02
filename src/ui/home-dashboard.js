@@ -1,10 +1,10 @@
+import { icon as glyph } from './icons.js';
 import { familyAccount, familyAction, familySession, shoppingLists, todayBriefing, unreadFamily } from '../views/family-hub-client.js';
 import { openCutSheet } from './drive-cut-sheet.js';
 import { plantTotals } from '../core/zone-code-registry.js';
 
 const get = selector => document.querySelector('#view-home ' + selector);
 const format = n => n == null ? '—' : n.toLocaleString('en-US');
-const glyph = icon => '<svg aria-hidden="true"><use href="#' + icon + '"/></svg>';
 
 export function syncCard(home) {
   const hero = home.querySelector('.hero');
@@ -19,13 +19,12 @@ export function syncCard(home) {
   summary.append(date, heading, text);
   const sync = get('#sync');
   const print = get('#print');
-  sync.replaceChildren(sync.querySelector('svg'), 'Sync Now');
-  print.replaceChildren(print.querySelector('svg'), 'Print Cut Sheets');
+  sync.innerHTML = glyph('bolt') + 'Sync Now';
+  print.innerHTML = glyph('printer') + 'Print Cut Sheets';
   const refresh = document.createElement('button');
   refresh.id = 'refresh-briefing';
   refresh.hidden = true;
-  refresh.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M10 3q1 9 9 10-8 1-9 9-1-8-8-9 7-1 8-10m9-2v7m-3-3h6"/></svg>Refresh Briefing`;
+  refresh.innerHTML = glyph('sparkle') + 'Refresh Briefing';
   actions.append(refresh);
   hero.prepend(summary);
   actions.before(get('#sync-note'));
@@ -38,7 +37,7 @@ function tile(key, title, icon, href, unit) {
   const card = document.createElement('article');
   card.dataset.command = key;
   card.className = 'pulse';
-  card.innerHTML = `<a class="command-link" href="${href}"><span class="pulse-name">${glyph(icon)}${title}</span>
+  card.innerHTML = `<a class="command-link" href="${href}"><span class="pulse-name">${glyph(icon, 20)}${title}</span>
     ${glyph('next')}<span class="command-value"><strong>—</strong> ${unit}</span></a>
     <small></small><progress max="100" hidden></progress>`;
   return card;
@@ -55,7 +54,7 @@ function secondary(card, href, label) {
 function commands(ids) {
   const grid = get('.metrics');
   grid.replaceChildren();
-  if (ids.has('drive-mode')) grid.append(tile('drive', 'Drive Mode', 'sprout', '#drive-mode', 'Plants'));
+  if (ids.has('drive-mode')) grid.append(tile('drive', 'Drive Mode', 'route', '#drive-mode', 'Plants'));
   if (ids.has('stockroom')) grid.append(tile('stock', 'Stock Room', 'box', '#stockroom', 'SKUs'));
   if (ids.has('que') || ids.has('hub')) {
     const main = ids.has('hub') ? '#hub?find=shopping' : '#que';
@@ -64,7 +63,7 @@ function commands(ids) {
     grid.append(shopping);
   }
   if (ids.has('wall') || ids.has('flash')) {
-    const wall = tile('social', 'Collyge Wall & Snap', 'people', ids.has('wall') ? '#wall' : '#snap', 'unread');
+    const wall = tile('social', 'Collyge Wall & Snap', 'wall', ids.has('wall') ? '#wall' : '#snap', 'unread');
     if (ids.has('wall') && ids.has('flash')) secondary(wall, '#snap', 'Snap');
     grid.append(wall);
   }
@@ -77,7 +76,7 @@ function finance(ids, scope) {
   bar.className = 'finance-bar';
   bar.setAttribute('aria-label', 'Household Finance & Admin');
   const href = scope?.rights.vault ? '#hub?tab=household-finance' : '#personal-finance';
-  bar.innerHTML = `<a href="${href}" aria-label="Vault">${glyph('shield')}Household Finance &amp; Admin</a>`;
+  bar.innerHTML = `<a href="${href}" aria-label="Vault">${glyph('vault')}Household Finance &amp; Admin</a>`;
   if (ids.has('table-management')) secondary(bar, '#table-management', 'Manage access');
   get('.metrics').after(bar);
 }

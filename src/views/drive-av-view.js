@@ -1,3 +1,4 @@
+import { icon, iconLabel } from '../ui/icons.js';
 import { bindTools, decorateCard, driveTools, matchesField, openPlantLog, scopedHeading, syncTools, zoneOptions } from '../ui/drive-planting.js';
 import { addBuildParts, updateBuildBanner } from '../ui/drive-build.js';
 import { renderRouteList } from '../ui/mobile-nav.js';
@@ -18,7 +19,7 @@ import { areaRows, blocks } from '../engine/drive-build.js';
 export { rowMetrics };
 
 const zones = [...zoneOptions, ['BLD-SHP', 'Wood Shop SKUs']];
-const statuses = [['', 'All statuses'], ['open', 'Open'], ['locked', '✅ Completed'],
+const statuses = [['', 'All statuses'], ['open', 'Open'], ['locked', 'Completed'],
   ['alert', 'pH Alert'], ['stale', 'Fresh Photo Needed']];
 const members = accounts.map(user => ({ label: user.display_name, value: user.username }));
 const owners = [['', 'All Family'], ['mine', 'My Blocks'], ...members.map(user => [user.value, user.label])];
@@ -30,10 +31,10 @@ function layout(av, catalog) {
   const active = 'aria-current="page"';
   return `${av ? '' : fieldStyles('drive-workspace')}
     <nav class="drive-switch cfo-tab-bar" aria-label="Field mode">
-      <a href="#drive-mode" ${av ? '' : active}>🚜 Drive Mode</a>
-      <a href="#av" ${av ? active : ''}>📦 Crop &amp; Stand AV</a>
+      <a href="#drive-mode" ${av ? '' : active}>${icon('route')} Drive Mode</a>
+      <a href="#av" ${av ? active : ''}>${icon('layers')} Crop &amp; Stand AV</a>
     </nav>
-    ${plantingControls([['WOODSHOP', '🪚 Shop', shop], ['', 'All', catalog.length]])}
+    ${plantingControls([['WOODSHOP', icon('saw') + ' Shop', shop], ['', 'All', catalog.length]])}
     <div data-build></div>${av ? '' : driveTools()}
     <div class="drive-filters">
       <input type="search" autocomplete="off" placeholder="Search" aria-label="Search zone, crop, SKU or note">
@@ -130,10 +131,10 @@ function cardFor(row, av) {
   return card;
 }
 function statusText(row, alerts, tags) {
-  if (alerts) return '🩺 ' + alerts;
-  if (row.progressPlan.isComplete100) return '✅ 100%';
-  if (tags) return '🏷️ ' + tags;
-  return row.completedLock.locked ? '🔒' : '';
+  if (alerts) return icon('alert') + ' ' + Number(alerts);
+  if (row.progressPlan.isComplete100) return icon('check') + ' 100%';
+  if (tags) return icon('tag') + ' ' + Number(tags);
+  return row.completedLock.locked ? icon('lock') : '';
 }
 export function renderFarmCards(list, cards, immediate = false, filters) {
   const elements = new Map(cards.map(card => [card.row, card]));
@@ -166,7 +167,7 @@ export function farmCards(rows, snapshot, view) {
       if (view.chooseZone && row.allocations.length) decorateCard(card, view);
       if (view.filters && row.allocations.length && (view.av || view.chooseZone)) addBuildParts(card, view.filters);
       if (view.chooseZone && row.allocations.length) buildCounters(card, view);
-      card.querySelector('.op-state').textContent = status;
+      card.querySelector('.op-state').innerHTML = status;
       card.querySelector('.op-owner').disabled = disabled;
       return card;
     };
@@ -319,8 +320,8 @@ function selector(key, label, all, options) {
 }
 export function plantingControls(extra = []) {
   const types = [
-    ['PRODUCTION', '🌱 Production', quantity('PRODUCTION')],
-    ['LANDSCAPE', '🌸 Landscape', quantity('LANDSCAPE')], ...extra
+    ['PRODUCTION', icon('leaf') + ' Production', quantity('PRODUCTION')],
+    ['LANDSCAPE', icon('tree') + ' Landscape', quantity('LANDSCAPE')], ...extra
   ];
   const buttons = types.map(([key, name, count]) => `<button type="button" data-plant-type="${key}" aria-pressed="${key === 'PRODUCTION'}">
     ${name}${count == null ? '' : '<small> (' + number(count) + ')</small>'}</button>`);
@@ -369,7 +370,7 @@ function heading(rows) {
   const name = document.createElement('b');
   const count = document.createElement('span');
   if (first.plantingType === 'WOODSHOP') {
-    name.textContent = '🪚 Wood Shop';
+    iconLabel(name, 'saw', 'Wood Shop');
     count.textContent = rows.length + ' SKUs';
   } else {
     const total = rows.reduce((sum, row) => sum + (row.fullProdGoalQty ?? row.targetQty ?? row.qty ?? row.quantity), 0);

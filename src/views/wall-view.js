@@ -1,3 +1,4 @@
+import { icon, reactionIcon } from '../ui/icons.js';
 import { mountFeed, loadPhotos, escapeText as esc } from '../ui/family-feed.js';
 import { reactionFor } from '../core/family-board.js';
 import { newId } from '../core/uuid.js';
@@ -21,10 +22,10 @@ function thread(post, comments) {
 function postCard(post, data, actor) {
   const matches = row => row.post_id === post.id;
   const reactions = data.wall_reactions.filter(matches);
-  const buttons = ['❤️', '👍', '😂'].map(emoji => {
-    const rows = reactions.filter(row => row.reaction === emoji);
+  const buttons = ['love', 'like', 'haha'].map(key => {
+    const rows = reactions.filter(row => row.reaction === reactions[key]);
     const pressed = rows.some(row => row.author_id === actor);
-    return `<button data-emoji="${emoji}" aria-pressed="${pressed}">${emoji} ${rows.length}</button>`;
+    return `<button data-vote="${key}" aria-label="${key}, ${rows.length}" aria-pressed="${pressed}">${reactionIcon(key)} ${rows.length}</button>`;
   });
   const media = post.media_drive_id ? '<img data-photo="' + esc(post.id) + '" alt="Family photo">' : '';
   return `<article data-id="${esc(post.id)}"><h3>${esc(post.author_name)}</h3>
@@ -75,7 +76,8 @@ function wall(root, ctx, { controls, list, save, status }) {
     paint();
   };
   list.onclick = event => {
-    const emoji = event.target.dataset.emoji;
+    const key = event.target.closest('[data-vote]')?.dataset.vote;
+    const emoji = reactions[key];
     if (!emoji) return;
     const post = event.target.closest('article').dataset.id;
     save('wall_reactions', [reactionFor(post, actor, emoji, data.wall_reactions)]);
@@ -159,10 +161,10 @@ function commentTree(post, comments, people) {
 }
 
 function dock(rows, me) {
-  const buttons = Object.entries(reactions).map(([key, emoji]) => {
+  const buttons = Object.keys(reactions).map(key => {
     const votes = rows.filter(row => row.reaction === key);
     const active = votes.some(row => row.user_id === me);
-    const html = `<button data-react="${key}" aria-label="${key}" aria-pressed="${active}">${emoji}`;
+    const html = `<button data-react="${key}" aria-label="${key}" aria-pressed="${active}">${reactionIcon(key)}`;
     return { choice: html + '</button>', count: votes.length ? html + ' ' + votes.length + '</button>' : '' };
   });
   return `<div class="react"><button data-dock>React</button>
@@ -175,7 +177,7 @@ function feedCard(post, data) {
   const gallery = post.media_items.map((path, index) =>
     `<button data-photo-index="${index}">${mediaTag(path)}</button>`).join('');
   return `<article data-id="${post.id}"><header><strong>${esc(data.people.get(post.author_id))}</strong>
-    <small>${post.is_pinned ? '📌 ' : ''}${esc(post.location_tag)} · ${new Date(post.created_at).toLocaleDateString()}</small>
+    <small>${post.is_pinned ? icon('pin') + ' ' : ''}${esc(post.location_tag)} · ${new Date(post.created_at).toLocaleDateString()}</small>
     </header><p>${highlighted(post.body)}</p><div class="gallery">${gallery}</div>
     ${dock(data.votes.filter(match), data.me)}
     ${commentTree(post.id, data.comments.filter(match), data.people)}</article>`;

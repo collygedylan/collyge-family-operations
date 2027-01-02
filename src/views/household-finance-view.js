@@ -1,3 +1,4 @@
+import { icon } from '../ui/icons.js';
 import { allocation, bridge, canOpen, createVault, lockVault, monthly, PlanInputError } from '../services/household-finance-store.js';
 import { familySession } from './family-hub-client.js';
 
@@ -32,7 +33,7 @@ function accounts(p, flow) {
     <div class="hf-grid">
       <div class="hf-tile">${field(p, 'checking', 'Arvest ••2435 · Bills vault')}
         <small>Opening · ${money(p.floor)} floor</small>
-        <button data-field="schedule:0" aria-pressed="${payroll}">${payroll ? 'Dec 30 posted ✓' : 'Mark Dec 30 payroll posted'}</button>
+        <button data-field="schedule:0" aria-pressed="${payroll}">${payroll ? icon('check') + ' Dec 30 posted' : 'Mark Dec 30 payroll posted'}</button>
       </div>
       <div class="hf-tile">${field(p, 'weekly', 'Arvest ••9464 · Weekly spend & farm')}
         <small>Opening · combined Dylan checking</small><strong>${money(p.checking + p.weekly)}</strong></div>
@@ -59,7 +60,7 @@ function entry(row, i) {
     <div><b>${safe(row.date)}</b><br>${safe(row.title)}<small>${safe(row.detail)}</small></div>
     <div class="hf-amount">${money(row.amount)}
       <small class="${row.balance < 0 ? 'hf-danger' : ''}">${money(row.balance)} left</small></div>
-    <button data-field="schedule:${i}" aria-pressed="${row.done}">${row.done ? '✓ Undo' : verb}</button>
+    <button data-field="schedule:${i}" aria-pressed="${row.done}">${row.done ? icon('refresh') + ' Undo' : verb}</button>
   </div>`;
 }
 

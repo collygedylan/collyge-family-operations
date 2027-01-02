@@ -182,24 +182,26 @@ export function createLoginModal(dialog, member, enter) {
 
 export function connectionStatus(session, current, online) {
   const provider = session?.provider ?? 'Sheets';
-  const pending = session?.pending ?? current.pending;
+  const pending = session?.pending ?? current.pending ?? 0;
   const joined = session?.client.getChannels().some(channel =>
     channel.topic.endsWith(':cfo-ops-sync') && channel.state === 'joined');
-  const reachable = online && current.online && !current.syncError;
-  const live = reachable && (!session || joined) && !pending && !current.syncing;
+  const reachable = online && current.online && !current.syncError && !session?.failure;
+  const live = Boolean(reachable && joined && session.provider && !pending && !session.signal?.aborted);
   let label = live ? 'Live' : 'Offline';
   if (session && reachable && !joined) label = 'Reconnecting';
   if (online && current.syncing) label = 'Syncing';
   if (pending) label = (online && reachable ? '' : 'Offline · ') + pending + ' queued';
-  const detail = session && online && joined ? ' · Realtime connected' : '';
-  return { provider, live, label, description: provider + ' ' + label + detail };
+  const heading = live ? provider + ' Live' : 'Offline Cache';
+  const description = heading + (live ? ' · Realtime connected' : pending ? ' · ' + pending + ' queued' : '');
+  return { provider, live, label, heading, description, pending };
 }
 
 export function renderConnection(badge) {
   const status = connectionStatus(familySession(), state, navigator.onLine);
-  badge.querySelector('span').textContent = status.provider;
+  const [name, mode] = status.heading.split(' ');
+  badge.querySelector('span').textContent = name;
   badge.classList.toggle('live', status.live);
-  badge.querySelector('b').textContent = status.label;
+  badge.querySelector('b').textContent = status.pending ? mode + ' · ' + status.pending + ' queued' : mode;
   badge.title = status.description;
   badge.setAttribute('aria-label', status.description);
 }

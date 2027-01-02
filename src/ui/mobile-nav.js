@@ -1,3 +1,4 @@
+import { icon, workspaceIcon, chromeLabel } from './icons.js';
 import { launcherModules } from '../core/module-registry.js';
 import { familySession } from '../services/family-session.js';
 import { mountCommands, paintStock } from './home-dashboard.js';
@@ -7,26 +8,21 @@ import { catalogFor, footage, format } from '../engine/inventory-catalog.js';
 export function quickTabs() {
   return [
     { id: 'home', label: 'Home', icon: 'house' },
-    { id: 'drive-mode', label: 'Drive', icon: 'sprout' },
+    { id: 'drive-mode', label: 'Drive', icon: 'route' },
     { id: 'stockroom', label: 'Stock', icon: 'box' },
     { id: 'que', label: 'Shop/Que', icon: 'basket' },
-    { id: 'wall', label: 'Wall', icon: 'people' },
+    { id: 'wall', label: 'Wall', icon: 'wall' },
     { id: 'snap', label: 'Snap', icon: 'camera' },
-    { id: 'personal-finance', label: 'Vault', icon: 'shield' }
+    { id: 'personal-finance', label: 'Vault', icon: 'vault' }
   ];
 }
 
-function workspaceLink({ id, icon, title }) {
+function workspaceLink({ id, title }) {
   const link = document.createElement('a');
   link.href = '#' + id;
-  link.innerHTML = '<span class="glyph"><svg aria-hidden="true"><use href="#' + icon
-    + '"/></svg></span><span></span><svg aria-hidden="true"><use href="#next"/></svg>';
-  link.children[1].textContent = title;
+  link.innerHTML = '<span class="glyph">' + workspaceIcon(id) + '</span><span></span>' + icon('next');
+  link.children[1].textContent = chromeLabel(title);
   link.dataset.module = id;
-  const symbol = symbols[icon];
-  if (symbol) {
-    link.querySelector('.glyph').innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + symbol + '"/></svg>';
-  }
   if (id === 'farm-photos') {
     const stats = document.createElement('small');
     stats.dataset.photoStats = '';
@@ -35,13 +31,6 @@ function workspaceLink({ id, icon, title }) {
   }
   return link;
 }
-
-const symbols = {
-  waves: 'M2 9q2-3 5 0t5 0 5 0 5 0M2 15q2-3 5 0t5 0 5 0 5 0M2 21q2-3 5 0t5 0 5 0 5 0',
-  tree: 'M12 2 5 11h3l-5 7h18l-5-7h3zM12 18v4',
-  camera: 'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
-  table: 'M3 4h18v16H3zM3 10h18M3 15h18M10 10v10'
-};
 
 export function describeHomeTiles() {
   const hints = {
@@ -137,12 +126,11 @@ function mountLauncher(home, menu, items, username, signal, onStock) {
   });
 }
 
-function quickLink({ id, label, icon }) {
+function quickLink({ id, label, icon: name }) {
   const link = document.createElement('a');
   link.href = '#' + id;
   link.title = label;
-  link.innerHTML = '<svg aria-hidden="true"><use href="#' + icon + '"/></svg>';
-  if (symbols[icon]) link.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + symbols[icon] + '"/></svg>';
+  link.innerHTML = icon(name, 18);
   link.append(label);
   return link;
 }

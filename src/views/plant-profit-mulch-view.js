@@ -1,3 +1,4 @@
+import { buttonIcons, icon, iconLabel } from '../ui/icons.js';
 import { mountTagStudio } from '../services/tag-print-studio.js';
 import { harvestEstimate } from '../core/plant-tag-registry.js';
 import { listCanonicalFarmRows } from '../engine/canonical-farm-row.js';
@@ -8,7 +9,6 @@ import { phases } from '../engine/planting-schedule-engine.js';
 import {
   laborTypes, inputTypes, channels, createStopwatch, profitSnapshot, saveCropLog
 } from '../engine/plant-profitability-engine.js';
-
 const styles = `
 .profit-hub{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;color:#f8eff3;font-size:14px}.profit-hub :is(form,article,details,section,div,label,select,input){min-width:0}
 .profit-hub :is(button,input,select){margin:0;min-height:43px;width:100%;padding:8px;font-size:14px}.profit-hub :is(input,select){font-size:16px;text-overflow:ellipsis}
@@ -28,7 +28,7 @@ const styles = `
 .takeoff thead{background:#39222d;color:#ffdbe2}.takeoff tbody tr:nth-child(odd){background:#ffffff05}.takeoff td{font-weight:650;color:#f9e2b9}.takeoff small{display:block;font-weight:450;color:#d1c4ce}
 @media(max-width:520px){.profit-hub .takeoff{font-size:12px}.takeoff :is(th,td){padding:7px 3px}.takeoff th:first-child{width:29%}.profit-hub .takeoff small{font-size:11px}}
 `;
-const tabs = ['⏱️ Field Stopwatch & Log', '📈 Plant & Cultivar P&L', '🪵 Mulch Spec & Application', '🏷️ Tag Inventory & Print'];
+const tabs = ['Field Stopwatch & Log', 'Plant & Cultivar P&L', 'Mulch Spec & Application', 'Tag Inventory & Print'];
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const money = value => value == null ? '—' : usd.format(value);
 const decimal = n => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -56,7 +56,7 @@ function laborForm(worker) {
   return `<form data-log="labor" class="cfo-card">
     <h2>Field stopwatch</h2>${select('Task', 'type', laborTypes)}
     <div class="clock"><small data-clock-state>Ready</small><output data-time>00:00:00</output></div>
-    <div class="pairs"><button type="button" data-start class="primary">▶ Start</button>
+    <div class="pairs"><button type="button" data-start class="primary">${icon('play')} Start</button>
       <button type="button" data-pause disabled>Pause</button></div>
     <div class="pairs">${field('Worker', 'worker', worker, 'text')}${field('Hourly rate ($)', 'hourlyRate', 18)}</div>
     ${field('Notes', 'notes', '', 'text', false)}
@@ -91,7 +91,7 @@ function layout(actor) {
     ['weedingMin', 'Lowest weeding time'], ['costPerPlant', 'Cost / plant']];
   const stage = [['', 'All phases'], ...phases.map((label, i) => [i, label])];
   return `<style>${styles}</style><nav class="tabs" aria-label="Plant operations">
-    ${tabs.map((name, i) => `<button data-tab="${i}" aria-pressed="${i === 0}">${name}</button>`).join('')}</nav>
+    ${tabs.map((name, i) => `<button data-tab="${i}" aria-pressed="${i === 0}">${icon(['clock', 'chart', 'box', 'tag'][i])} ${name}</button>`).join('')}</nav>
     <div data-message aria-live="polite"></div>${logPanel(actor.username ?? 'Offline preview')}
     <section class="stack" data-panel="1" hidden>
       <div data-summary></div><div class="pairs">${select('Rank by', 'sort', sorting)}${field('Find a cultivar or block', 'search', '', 'search', false)}</div>
@@ -99,7 +99,7 @@ function layout(actor) {
         Undated tag revenue counts this year. A dash means insufficient data or no positive margin.</p>
       <div class="stack" data-score></div></section>
     <section class="stack" data-panel="2" hidden>
-      <article class="cfo-card stack" data-citrus hidden><h3>🪴 25-Gal Potted Citrus Media</h3><b></b><small></small></article>
+      <article class="cfo-card stack" data-citrus hidden><h3>${icon('leaf')} 25-Gal Potted Citrus Media</h3><b></b><small></small></article>
       <div class="cfo-card stack" data-plan>${select('Planting phase', 'phase', stage)}
         ${select('Conifer coverage', 'conifers', [['strip', '3′ continuous strip'], ['ring', '3.5′ tree rings']])}
         <div class="pairs">${field('Price per cu yd ($)', 'pricePerYard', 0)}${field('Depth override (in)', 'depthIn', '', 'number', false)}</div>
@@ -162,6 +162,7 @@ function inventory({ groups, find }) {
     return { ...tag, cultivar: group.name, cropGroup: catalog.get(group.itemCode)?.[0].cropGroup, phaseStage: group.phaseStage, estHarvestYear: year };
   }));
   mountTagStudio(find('#tag-print-studio'), tags, phases);
+  buttonIcons(find('#tag-print-studio'), { '[data-output=thermal]': 'printer', '[data-output=laser]': 'book', '[data-output=csv]': 'download' });
   const count = crops.reduce((sum, row) => sum + row.tagged.length, 0);
   const missing = crops.reduce((sum, row) => sum + row.untagged, 0);
   const rows = crops.map(row => {
@@ -170,7 +171,7 @@ function inventory({ groups, find }) {
       ${row.untagged} untagged · Avg planted height ${height}</small></article>`;
   });
   find('[data-inventory]').innerHTML = figures([['Tagged', decimal(count)], ['Untagged target', decimal(missing)]])
-    + '<a href="#drive-mode">Open Drive Mode for tag intake ↗</a>' + rows.join('');
+    + '<a href="#drive-mode">Open Drive Mode for tag intake</a>' + rows.join('');
 }
 function citrusMedia(host, rows) {
   const media = summarizeMulchByBlockAndPhase(rows.filter(row => row.isPottedContainerCrop)).byBlock['27.CIT-GH'];
@@ -303,7 +304,7 @@ function timerState(view) {
   view.frozen = running || timer.elapsed() > 0;
   for (const field of root.querySelectorAll('[data-target] :is(select,input),[data-log=labor] select')) field.disabled = view.frozen;
   find('[data-start]').disabled = running;
-  find('[data-start]').textContent = view.frozen ? '▶ Resume' : '▶ Start';
+  iconLabel(find('[data-start]'), 'play', view.frozen ? 'Resume' : 'Start');
   find('[data-clock-state]').textContent = running ? 'Timing' : view.frozen ? 'Paused' : 'Ready';
   find('[data-pause]').disabled = !running;
   find('[data-reset]').disabled = !view.frozen;

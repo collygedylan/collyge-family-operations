@@ -1,3 +1,4 @@
+import { icon, chromeLabel } from '../ui/icons.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import { mountView as mountDrawer } from './map-zone-drawer.js';
 import { areas, filters, matchesFilter, parcel, resolveZone } from '../core/zone-code-registry.js';
@@ -6,7 +7,7 @@ import { mountView as mountWater, patchWater } from './irrigation-diagram-svg.js
 import { mountView as mountHub } from './property-media-hub.js';
 import { mountView as mountEditor } from './map-zone-editor.js';
 
-const tabs = ['🛰️ Live GPS Satellite', '🗺️ Full Property Blueprint', '💧 Well & 2" Layflat Diagram', '🖼️ Vision & Blueprints'];
+const tabs = ['Live GPS Satellite', 'Full Property Blueprint', 'Well & 2" Layflat Diagram', 'Vision & Blueprints'];
 const mobile = () => window.matchMedia('(max-width: 640px), (pointer: coarse)').matches;
 const css = `
 .field-map .field-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
@@ -39,21 +40,21 @@ function zoneChoices(item) {
 
 function layout() {
   return `<style>${css}</style>
-    <b>${parcel.address.replace('&', '&amp;')}</b> <a href="https://earth.google.com/web/@${parcel.earth.join(',')},0a,900d,35y,0h,0t,0r" target="_blank" rel="noopener noreferrer">Google Earth ↗</a>
-    <nav class="cfo-tab-bar" aria-label="Property views">${tabs.map((name, i) => `<button data-tab="${i}">${name}</button>`).join('')}</nav>
+    <b>${parcel.address.replace('&', '&amp;')}</b> <a href="https://earth.google.com/web/@${parcel.earth.join(',')},0a,900d,35y,0h,0t,0r" target="_blank" rel="noopener noreferrer">Google Earth ${icon('external')}</a>
+    <nav class="cfo-tab-bar" aria-label="Property views">${tabs.map((name, i) => `<button data-tab="${i}">${icon(['pin', 'map', 'drop', 'aperture'][i])} ${name}</button>`).join('')}</nav>
     <div role="status" data-message></div>
     <div class="cfo-card" data-ground>
       <small>Planning boundaries · unsurveyed. Landscape, well and mist bench outlines are estimated.</small>
       <div data-filters role="group" aria-label="Filter zones">${filters.map(([id, title]) =>
-        `<button data-filter="${id}">${title}</button>`).join('')}</div>
-      <div class="field-line"><button data-fit>🎯 Fit Whole Parcel</button>
+        `<button data-filter="${id}">${chromeLabel(title)}</button>`).join('')}</div>
+      <div class="field-line"><button data-fit>${icon('tracker')} Fit Whole Parcel</button>
         <select aria-label="Zoom to zone or planting lot" data-jump style="min-width:0;max-width:100%;flex:1 1 180px">
           <option value="">Zoom to zone or planting lot…</option>${areas.map(zoneChoices).join('')}
         </select>
       </div>
       <b data-focus></b>
       <div data-live>
-        <div class="field-line"><button data-track>📍 Track My Phone GPS</button><button data-gestures hidden></button>
+        <div class="field-line"><button data-track>${icon('pin')} Track My Phone GPS</button><button data-gestures hidden></button>
           <span data-gps role="status"></span></div>
         <div data-editor></div>
         <div data-map aria-label="Satellite imagery of the property"></div>
@@ -104,7 +105,7 @@ function leaflet() {
 
 function imagery(state, map, L) {
   const tiles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-    maxNativeZoom: 19, maxZoom: parcel.maxZoom, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics, GIS User Community'
+    maxNativeZoom: 19, maxZoom: parcel.maxZoom, attribution: 'Imagery (c) Esri, Maxar, Earthstar Geographics, GIS User Community'
   });
   let loaded = false;
   tiles.on('loading', () => { loaded = false; });
@@ -185,7 +186,7 @@ function drawSatellite(state) {
   if (state.camera) {
     map.setView(state.camera, 19, { animate: false });
     const icon = L.divIcon({ className: 'camera-pin', iconSize: [38, 42], iconAnchor: [19, 42],
-      html: '<span style="display:grid;place-items:center;background:#9f1239;border:2px solid white;border-radius:50% 50% 50% 5%;width:36px;height:36px;transform:rotate(-45deg)"><b style="transform:rotate(45deg);font-size:18px">📸</b></span>' });
+      html: '<span style="display:grid;place-items:center;background:#9f1239;border:2px solid white;border-radius:50% 50% 50% 5%;width:36px;height:36px;transform:rotate(-45deg)"><b style="transform:rotate(45deg);font-size:18px">' + icon('camera') + '</b></span>' });
     state.pin = L.marker(state.camera, { icon, title: 'Camera position', zIndexOffset: 1500 }).addTo(map);
     state.pin.bindPopup('Camera · ' + state.camera.join(', '));
   }
@@ -310,7 +311,7 @@ function selectGroup(state, filter, target = null) {
     stop.hidden = !state.visible.some(item => item.id === stop.dataset.stop);
   }
   const label = target?.lot ? target.lot.code + ' · ' + target.lot.quantity : target?.areas.map(item => item.label).join(' / ');
-  const pin = state.camera ? '📸 ' + state.camera.join(', ') : '';
+  const pin = state.camera ? 'Camera · ' + state.camera.join(', ') : '';
   state.root.querySelector('[data-focus]').textContent = [label, pin].filter(Boolean).join(' · ');
   const single = target?.areas.length === 1 ? target.areas[0].code : '';
   state.root.querySelector('[data-jump]').value = target?.lot?.code ?? single;

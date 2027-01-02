@@ -1,3 +1,4 @@
+import { icon } from '../ui/icons.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import { savedLogin } from '../core/family-auth.js';
 import {
@@ -7,8 +8,8 @@ import { pastedPoint, resolveZone } from '../core/zone-code-registry.js';
 import { bindPhotoPicker, photoPreview, uploadPhoto } from './property-media-hub.js';
 
 const filters = {
-  pending: '⏳ Pending Approval', live: '✓ Approved & Placed', all: 'All Photos',
-  trees: '🌲 27.CT–31.CT', beds: '🌸 27.LS', pool: '🏊 27.PH-POOL'
+  pending: 'Pending Approval', live: 'Approved & Placed', all: 'All Photos',
+  trees: '27.CT–31.CT', beds: '27.LS', pool: '27.PH-POOL'
 };
 
 const css = `
@@ -52,7 +53,7 @@ function layout() {
       <label class="cfo-field">Image source<select name="source"><option value="">Phone or computer</option></select></label>
       <input type="file" name="photo" accept="image/*" aria-label="Select or take a photo">
       <label class="cfo-field">Google Earth · Lat, Lng<input class="fp-gps" name="pin" required placeholder="Latitude, longitude"></label>
-      <div class="fp-line"><button type="button" data-gps>📍 Use phone GPS</button><small data-location></small></div>
+      <div class="fp-line"><button type="button" data-gps>${icon('pin')} Use phone GPS</button><small data-location></small></div>
       <div class="fp-line"><button class="cfo-btn-primary">Stage for review</button><button type="button" data-cancel>Cancel</button></div>
     </form>
     <nav class="fp-filters" aria-label="Filter farm photos">${buttons.join('')}</nav>
@@ -104,13 +105,13 @@ function pinFields(photo, edit) {
     <input name="pin" class="fp-gps" value="${pin}" required></label>
     <button>Save pin &amp; return to review</button></form>`;
   return `${edit ? input : `<span class="fp-gps">Google Earth · ${pin}</span>`}
-    <a href="${url}">🗺️ Fly to Pin on Satellite Map</a>`;
+    <a href="${url}">${icon('map')} Fly to Pin on Satellite Map</a>`;
 }
 
 function actions(photo, edit) {
   if (!edit) return '<small>Read only · Dylan and Clarissa review placements.</small>';
-  const approve = '<button class="cfo-btn-primary" disabled data-review="approve">✓ Approve &amp; Place in Zone</button>';
-  const undo = '<button data-review="unpublish">↩ Unpublish / Back to Review</button>';
+  const approve = '<button class="cfo-btn-primary" disabled data-review="approve">Approve &amp; Place in Zone</button>';
+  const undo = '<button data-review="unpublish">Unpublish / Back to Review</button>';
   return `<div class="fp-actions">${photo.status === 'APPROVED' ? undo : approve}</div>`;
 }
 
@@ -118,10 +119,10 @@ function card(view, photo, edit) {
   const article = document.createElement('article');
   article.className = 'cfo-card';
   article.photo = photo;
-  const upload = edit ? '<button data-upload>📷 Upload / Replace Photo</button><input type="file" accept="image/*" hidden>' : '';
+  const upload = edit ? '<button data-upload>' + icon('camera') + ' Upload / Replace Photo</button><input type="file" accept="image/*" hidden>' : '';
   const live = photo.status === 'APPROVED';
   const labels = photo.blockCodes.map(code => `<span class="fp-label">${badge(code)}</span>`);
-  article.innerHTML = `<div class="fp-line"><span class="fp-label" data-state="${photo.status}">${live ? '✓ Approved &amp; placed' : 'Pending Review'}</span>
+  article.innerHTML = `<div class="fp-line"><span class="fp-label" data-state="${photo.status}">${live ? 'Approved &amp; placed' : 'Pending Review'}</span>
     <small>${photo.driveUrl ? 'Drive upload' : photo.id}</small></div>
     <h3></h3><button data-preview disabled></button>${upload}<small data-detail></small><p></p>
     <div class="fp-line">${labels.join('')}</div><div><b>Places Into:</b> ${places(photo)}</div>

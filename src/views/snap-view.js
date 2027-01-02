@@ -1,3 +1,4 @@
+import { icon } from '../ui/icons.js';
 import { socialFrame } from './wall-view.js';
 import { socialSession, activeStreak, webp, recordClip } from '../services/social-media.js';
 import { escapeText as esc } from '../ui/family-feed.js';
@@ -284,7 +285,7 @@ function paintInbox(root, session, presence) {
     const online = presence[id]?.some(entry => entry.status === 'Opening...') ? 'Opening...' : 'Online';
     const status = presence[id]?.length ? online : 'Offline';
     return `<label><input type="checkbox" name="peer" value="${id}" ${selected.has(id) ? 'checked' : ''}>
-      ${esc(name)} ${streak ? '🔥 ' + streak : ''}<small>${status}</small></label>`;
+      ${esc(name)} ${streak ? '<span class="snap-streak" aria-label="' + streak + ' day streak">' + icon('flame') + streak + '</span>' : ''}<small>${status}</small></label>`;
   }
   target.innerHTML = '<label><input type="checkbox" name="everyone">Whole Family</label>' +
     [...people].filter(([id]) => id !== me).map(peer).join('');

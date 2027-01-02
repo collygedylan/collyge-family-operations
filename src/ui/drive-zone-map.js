@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 import { clusters, hydraulics, landmarks, shapes } from '../core/farm-survey.js';
 import { plantingZones } from '../core/planting-zones.js';
 import { centerSpec } from './drive-cut-sheet.js';
@@ -78,7 +79,7 @@ export function staking(part, spacings) {
 
 function badge([n, cluster, name, count, flow, start, end, inlet, regulator, last]) {
   const outlet = n === 1 ? 'nozzles' : regulator === 30 ? 'Orbit 12-ft risers @ 10 ft' : '2-GPH risers';
-  return `<div class="valve"><b>✓ PASS · Z${n} · Cluster ${cluster} · ${flow.toFixed(1)} GPM</b><br>
+  return `<div class="valve"><b>${icon('check')} PASS · Z${n} · Cluster ${cluster} · ${flow.toFixed(1)} GPM</b><br>
     ${name} · ${count} ${outlet}<br>Inlet ${inlet.toFixed(1)} → Reg ${regulator} → Last ${last.toFixed(1)} PSI
     · ${start.toFixed(2)} → ${end.toFixed(2)} m</div>`;
 }

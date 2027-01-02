@@ -1,3 +1,4 @@
+import { icon, iconLabel } from '../ui/icons.js';
 import { resolveRoute } from '../core/module-registry.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import { moduleAccess, isManager } from '../core/family-auth.js';
@@ -41,16 +42,16 @@ const examples = ['Duke Blueberry cuttings', 'Wave 1 mulch cubic feet', 'Growth'
 function askBox() {
   return `<section class="brain-box brain-ask">
     <div class="brain-head"><div><small class="brain-caption">AURA-CFO · Local answers</small><h2>Ask COL-BRAIN</h2></div>
-      <button type="button" data-mic aria-pressed="false">🎙️ Speak</button></div>
+      <button type="button" data-mic aria-pressed="false">${icon('mic')} Speak</button></div>
     <form data-ask><label>Farm question<input name="question" maxlength="480" required autocomplete="off" placeholder="Which plants need cuttings?"></label>
     <button type="submit">Ask COL-BRAIN</button></form>
     <div class="brain-flex">${examples.map(q => '<button data-example>' + q + '</button>').join('')}</div>
     <div role="status" data-message></div>
     <section class="brain-col" data-reply hidden><h3></h3><ul></ul><div class="brain-flex"></div></section>
-    <details data-deep><summary>✨ Deep Gemini Vision / AI</summary>
+    <details data-deep><summary>${icon('sparkle')} Deep Gemini Vision / AI</summary>
       <form data-vision><small>Optional. Sends the question, selected farm facts and your chosen photo to Gemini via the farm service.</small>
         <label>Plant photo (optional)<input type="file" name="plant" accept="image/*"></label>
-        <button type="submit">✨ Deep Gemini Vision / AI</button></form></details>
+        <button type="submit">${icon('sparkle')} Deep Gemini Vision / AI</button></form></details>
     <div class="brain-lines" data-result></div>
   </section>`;
 }
@@ -119,7 +120,7 @@ function stopMic() {
   if (!owner) return;
   mic = null;
   owner.button.setAttribute('aria-pressed', 'false');
-  owner.button.textContent = '🎙️ Speak';
+  iconLabel(owner.button, 'mic', 'Speak');
   owner.recognition.abort();
 }
 
@@ -136,7 +137,7 @@ function listen(button, submit, status) {
   const end = () => {
     if (mic?.recognition !== recognition) return;
     mic = null;
-    button.textContent = '🎙️ Speak';
+    iconLabel(button, 'mic', 'Speak');
     button.setAttribute('aria-pressed', 'false');
   };
   recognition.lang = 'en-US';
@@ -280,7 +281,7 @@ function openDrawer(state) {
   dialog.className = 'brain-drawer';
   dialog.setAttribute('aria-label', 'COL-BRAIN');
   dialog.innerHTML = `<div class="brain-ui">
-    <div class="brain-head"><a href="#farm-brain">🧠 Learning hub</a><button aria-label="Close Brain">✕</button></div>
+    <div class="brain-head"><a href="#farm-brain">${icon('brain')} Learning hub</a><button aria-label="Close Brain">${icon('close')}</button></div>
     ${askBox()}</div>`;
   const controller = new AbortController();
   const close = () => dialog.close();
@@ -302,7 +303,7 @@ function brainButton() {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.brain = '';
-  button.innerHTML = '🧠 <span>Brain</span>';
+  button.innerHTML = icon('brain') + '<span>Brain</span>';
   button.setAttribute('aria-label', 'Brain');
   button.setAttribute('aria-haspopup', 'dialog');
   button.onclick = () => {

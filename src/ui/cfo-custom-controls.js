@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -54,7 +55,10 @@ export function renderCustomDropdown(anchor, options, onSelect, current, title =
     const button = element('button', '', item.label);
     button.type = 'button';
     button.disabled = Boolean(item.disabled);
-    if (item.value === current) button.setAttribute('aria-current', 'true');
+    if (item.value === current) {
+      button.setAttribute('aria-current', 'true');
+      button.insertAdjacentHTML('beforeend', icon('check'));
+    }
     button.onclick = () => {
       dialog.close();
       onSelect(item.value);

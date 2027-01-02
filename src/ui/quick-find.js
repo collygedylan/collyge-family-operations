@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 import { familySession, requestItem } from '../views/family-hub-client.js';
 import { resolveRoute } from '../core/module-registry.js';
 import { listCanonicalFarmRows } from '../engine/canonical-farm-row.js';
@@ -227,8 +228,8 @@ export function wireQuickFind(state) {
   trigger.setAttribute('aria-label', 'Brain · Quick Command (Ctrl+K)');
   trigger.setAttribute('aria-keyshortcuts', 'Control+k Meta+k');
   trigger.setAttribute('aria-haspopup', 'dialog');
-  trigger.innerHTML = view.dialog.querySelector('svg').outerHTML + '<span>Quick Command</span><kbd>Ctrl K</kbd>' +
-    view.mic.innerHTML;
+  trigger.innerHTML = icon('brain') + '<span>Quick Command</span><kbd>Ctrl K</kbd>' +
+    icon('mic');
   document.getElementById('member').before(trigger);
   wireBrain(state, view.dialog.querySelector('footer'));
   document.getElementById('menu-links').before(document.querySelector('.bar [data-brain]'));

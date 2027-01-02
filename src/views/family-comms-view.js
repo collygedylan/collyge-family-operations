@@ -1,3 +1,4 @@
+import { icon, iconLabel } from '../ui/icons.js';
 import { accounts } from '../core/family-auth.js';
 import { areas, resolveZone } from '../core/zone-code-registry.js';
 import { getSnapshot } from '../core/cfo-data-client.js';
@@ -56,7 +57,7 @@ function layout(root) {
   root.className = 'radio';
   root.innerHTML = `<style>${css}</style>
     <nav class="radio-tabs" aria-label="Communications">
-      <button data-tab="ptt">📻 Walkie-Talkie PTT</button><button data-tab="chat">💬 Messages</button><button data-tab="calls">📞 Call Family</button>
+      <button data-tab="ptt">${icon('radio')} Walkie-Talkie PTT</button><button data-tab="chat">${icon('comms')} Messages</button><button data-tab="calls">${icon('phone')} Call Family</button>
     </nav>
     <div class="radio-line"><div class="roster"></div><small data-status></small></div>
     <div class="radio-pane"><section class="station">
@@ -69,13 +70,13 @@ function layout(root) {
           <span>HOLD TO TALK</span><small data-time>0.0 / 15 s</small>
         </button>
         <progress value="0" max="15" aria-label="Recording time"></progress>
-        <div class="radio-line"><label class="switch"><input type="checkbox" data-auto>🔊 Hands-Free Auto-Play</label>
+        <div class="radio-line"><label class="switch"><input type="checkbox" data-auto>${icon('speaker')} Hands-Free Auto-Play</label>
         <small>Hold space or press and hold</small></div>
       </section>
       <form data-panel="chat" hidden>
         <textarea rows="4" required maxlength="4000" aria-label="Message" placeholder="Write a message…"></textarea>
-        <select aria-label="Tag YY.CODE Block" data-block><option value="">📍 Tag YY.CODE Block</option></select>
-        <div class="radio-line"><label class="switch"><input type="checkbox" data-urgent>🚨 Urgent</label>
+        <select aria-label="Tag YY.CODE Block" data-block><option value="">Tag YY.CODE Block</option></select>
+        <div class="radio-line"><label class="switch"><input type="checkbox" data-urgent>${icon('alert')} Urgent</label>
           <button class="primary" type="submit">Send message</button></div>
       </form>
       <div data-panel="calls" hidden></div>
@@ -111,15 +112,15 @@ function contact(user) {
   const row = item('section', '', 'contact');
   const title = item('div', '', 'radio-line');
   const online = family.online.includes(user.username);
-  title.append(item('strong', user.display_name), item('small', online ? '🟢 Online' : 'Offline'));
+  title.append(item('strong', user.display_name), item('small', online ? 'Online' : 'Offline'));
   row.append(title);
   if (user.username === family.user) {
     title.firstChild.append(' · You');
     return row;
   }
   const actions = item('div', '', 'radio-line');
-  for (const [mode, label] of [['VOICE', '📞 Voice Call'], ['VIDEO', '🎥 Video Call'], ['PTT', '📻 Direct PTT']]) {
-    const button = item('button', label);
+  for (const [mode, label] of [['VOICE', 'Voice Call'], ['VIDEO', 'Video Call'], ['PTT', 'Direct PTT']]) {
+    const button = iconLabel(item('button'), { VOICE: 'phone', VIDEO: 'camera', PTT: 'radio' }[mode], label);
     button.dataset.mode = mode;
     button.dataset.person = user.username;
     button.disabled = !family.live && mode !== 'PTT';
@@ -127,7 +128,7 @@ function contact(user) {
   }
   const phone = getSnapshot()?.App_Settings?.find(setting => setting.key === 'cfo_phone_' + user.username)?.value;
   if (/^\+?\d{7,15}$/.test(phone)) {
-    const link = item('a', '📱 Carrier Dial');
+    const link = iconLabel(item('a'), 'phone', 'Carrier Dial');
     link.href = 'tel:' + phone;
     actions.append(link);
   }
@@ -140,15 +141,15 @@ function entry(message) {
   const head = item('div', '', 'radio-line');
   const peer = message.msg_type === 'CALL_EVENT' && mine ? message.to_user : message.from_user;
   const time = new Date(message.created_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  head.append(item('strong', (message.urgent ? '🚨 ' : '') + familyName(peer)), item('small', time));
+  head.append(item('strong', (message.urgent ? 'Urgent · ' : '') + familyName(peer)), item('small', time));
   row.append(head);
   if (message.msg_type === 'PTT_AUDIO') {
-    const replay = item('button', '▶ Replay · ' + (message.duration_ms / 1000).toFixed(1) + ' s');
+    const replay = iconLabel(item('button'), 'play', 'Replay · ' + (message.duration_ms / 1000).toFixed(1) + ' s');
     replay.dataset.clip = message.msg_id;
     row.append(replay);
   } else row.append(item('p', message.body_text));
   if (message.block_ref && resolveZone(message.block_ref)) {
-    const tag = item('a', '📍 ' + message.block_ref);
+    const tag = iconLabel(item('a'), 'pin', message.block_ref);
     tag.href = '#map-zones/' + encodeURIComponent(message.block_ref);
     row.append(tag);
   }
@@ -176,7 +177,7 @@ function refresh(ui) {
     ui.presence = presence;
     ui.q('.roster').replaceChildren(...accounts.map(person => {
       const live = family.online.includes(person.username);
-      return item('span', familyName(person.username) + (live ? ' 🟢 Online' : ''), live ? 'online' : '');
+      return item('span', familyName(person.username) + (live ? ' Online' : ''), live ? 'online' : '');
     }));
     ui.calls.replaceChildren(...accounts.map(contact));
   }

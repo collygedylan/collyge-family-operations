@@ -1,3 +1,4 @@
+import { icon, iconLabel, keyButton } from '../ui/icons.js';
 import { farmPhotos } from '../core/farm-photos-catalog.js';
 import { placePhoto } from './property-media-hub.js';
 import { mountView as mountPool } from './pool-hangout-panel.js';
@@ -25,10 +26,10 @@ const css = `
 
 function drawer() {
   return `<style>${css}</style>
-    <div class="zone-heading"><strong id="field-title"></strong><button class="cfo-btn-secondary" data-close>✕ Close</button></div>
+    <div class="zone-heading"><strong id="field-title"></strong><button class="cfo-btn-secondary" data-close>${icon('close')} Close</button></div>
     <div data-placed hidden></div><small data-photo-note></small>
     <p data-info></p><p data-capacity style="color:#ffb987"></p><button data-focus-block>Zoom to block</button>
-    <button class="cfo-btn-primary" data-build hidden>🏊 Open 27.PH-POOL Build Plan &amp; Takeoff</button>
+    <button class="cfo-btn-primary" data-build hidden>${icon('waves')} Open 27.PH-POOL Build Plan &amp; Takeoff</button>
     <div data-takeoff hidden></div>
     <div class="cfo-card" data-log>
       <label class="cfo-field">Crop block<select></select></label><p data-variety></p>
@@ -38,7 +39,7 @@ function drawer() {
       <div class="field-line">
         <button data-step="-1">−1</button><output aria-label="New total"></output><button data-step="1">+1</button>
       </div>
-      <div data-keys>${[1,2,3,4,5,6,7,8,9,'Clear',0,'⌫'].map(key => `<button data-key="${key}">${key}</button>`).join('')}</div>
+      <div data-keys>${[1,2,3,4,5,6,7,8,9,'Clear',0,'⌫'].map(keyButton).join('')}</div>
       <button class="cfo-btn-primary" data-save>Set total</button>
       <span role="status"></span>
     </div>`;
@@ -63,7 +64,7 @@ function showGuide(node, id, area) {
     const link = document.createElement('a');
     link.className = 'cfo-btn-primary';
     link.href = '#agronomy/' + plant.id;
-    link.textContent = '🌱 Open Full Plant SOP';
+    iconLabel(link, 'leaf', 'Open Full Plant SOP');
     link.setAttribute('aria-label', 'Open Full Plant SOP for ' + plant.name);
     section.append(title, text, link);
     return section;

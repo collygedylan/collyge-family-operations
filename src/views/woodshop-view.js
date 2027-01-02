@@ -1,3 +1,4 @@
+import { icon } from '../ui/icons.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import {
   designs, materials, parcelCheck, recordCompletedBatch, saveKit, saveManualLink, setPublished, shopData, unitMargin, uploadProductPhoto
@@ -72,7 +73,7 @@ function batchForm() {
       <label class="cfo-field">Kits built<input name="quantity" type="number" min="1" step="1" inputmode="numeric" required></label>
       <div data-stock></div>
       <p>Blank counts stay untracked. One fastener box is one complete kit of hardware.</p>
-      <button class="cfo-btn-primary">🪚 Log Batch Built</button>
+      <button class="cfo-btn-primary">${icon('saw')} Log Batch Built</button>
     </form>
     <p data-last></p>
   </article>`;
@@ -99,9 +100,9 @@ function layout() {
       <article class="cfo-card kit-preview">
         <h3>QR Box Insert Preview</h3>
         <div data-insert></div>
-        <button class="cfo-btn-primary" data-print>🖨️ Print QR Box Insert</button>
-        <a class="cfo-btn-primary" data-guide target="_blank" rel="noopener">📖 Open Customer Guide</a>
-        <a class="cfo-btn-primary" data-pdf>⬇️ Download PDF</a>
+        <button class="cfo-btn-primary" data-print>${icon('printer')} Print QR Box Insert</button>
+        <a class="cfo-btn-primary" data-guide target="_blank" rel="noopener">${icon('book')} Open Customer Guide</a>
+        <a class="cfo-btn-primary" data-pdf>${icon('download')} Download PDF</a>
         <a class="cfo-btn-secondary" data-drive target="_blank" rel="noopener" hidden>Open Drive PDF</a>
       </article>
       ${batchForm()}

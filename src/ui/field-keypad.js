@@ -1,3 +1,4 @@
+import { icon, keyButton } from './icons.js';
 const keys = ['1', '2', '3', '+1', '4', '5', '6', '+5', '7', '8', '9', '+10', 'Clear', '0', '⌫'];
 
 export function fieldStyles(view) {
@@ -29,15 +30,15 @@ function option(label, i) {
 
 function markup(options) {
   const numbers = [...keys, options.decimal ? '.' : 'Save'];
-  const buttons = numbers.map(key => `<button type="button" data-key="${key}">${key}</button>`);
+  const buttons = numbers.map(keyButton);
   const pills = options.labels.map(option);
   return `<div class="field-heading"><div><small></small><strong></strong></div>
-    <button aria-label="Close keypad" data-dismiss>✕</button></div>
+    <button aria-label="Close keypad" data-dismiss>${icon('close')}</button></div>
     <div class="field-values" role="listbox" aria-label="Counts" aria-orientation="horizontal" tabindex="0" autofocus>${pills.join('')}</div>
     <output aria-live="polite"></output>
     <div class="field-digits">${buttons.join('')}</div>
-    <div class="field-actions"><button data-advance>Next Field ➔</button>
-    <button class="cfo-btn-primary" data-commit>✓ ${options.mark ? 'MARK DONE' : 'SAVE'}</button></div>`;
+    <div class="field-actions"><button data-advance>Next Field ${icon('arrow')}</button>
+    <button class="cfo-btn-primary" data-commit>${icon('check')} ${options.mark ? 'MARK DONE' : 'SAVE'}</button></div>`;
 }
 
 function message(pad, error = '') {

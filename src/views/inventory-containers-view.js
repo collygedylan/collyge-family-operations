@@ -1,3 +1,4 @@
+import { icon, keyButton } from '../ui/icons.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import { nextValue } from '../ui/fast-keypad.js';
 import {
@@ -6,7 +7,7 @@ import {
 } from '../engine/inventory-par-engine.js';
 import { mountView as mountPar, patchPar } from './container-par-card.js';
 
-const tabs = ['🍒 Field Picking & Stand', '🌱 30x84 GH Propagation', '📦 Containers & Supplies Par'];
+const tabs = ['Field Picking & Stand', '30x84 GH Propagation', 'Containers & Supplies Par'];
 const css = `
 .cfo-stock input:user-invalid{border-color:var(--crimson-glow)}
 .cfo-stock nav{margin-bottom:12px}
@@ -47,7 +48,7 @@ function tracker(greenhouse) {
       <h3 data-operation></h3>
       <input type="text" inputmode="numeric" autocomplete="off" aria-label="Count" data-value placeholder="Enter count">
       <div class="iv-pad">
-        ${[1,2,3,4,5,6,7,8,9,'Clear',0,'⌫'].map(key => `<button data-key="${key}">${key}</button>`).join('')}
+        ${[1,2,3,4,5,6,7,8,9,'Clear',0,'⌫'].map(keyButton).join('')}
       </div>
       ${greenhouse ? '' : '<div class="iv-grid"><button data-step="-1">−1</button><button data-step="1">+1</button></div>'}
       <button class="cfo-btn-primary" data-save></button>
@@ -62,7 +63,7 @@ function layout() {
       <div class="cfo-kpi-tile"><dt>Reorder</dt><dd data-level="REORDER"></dd></div>
       <div class="cfo-kpi-tile"><dt>Unset</dt><dd data-level="UNSET"></dd></div>
     </dl>
-    <nav class="cfo-tab-bar" aria-label="Inventory views">${tabs.map((name, i) => `<button data-tab="${i}">${name}</button>`).join('')}</nav>
+    <nav class="cfo-tab-bar" aria-label="Inventory views">${tabs.map((name, i) => `<button data-tab="${i}">${icon(['basket', 'leaf', 'box'][i])} ${name}</button>`).join('')}</nav>
     <div role="status"></div>
     <div data-tracker></div>
     <div data-tracker hidden></div>

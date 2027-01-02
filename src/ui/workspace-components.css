@@ -298,7 +298,7 @@ dialog.cfo-picker::backdrop { background:#0004; }
   padding:9px 12px; background:none; text-align:left; border:0; border-radius:9px;
 }
 .cfo-picker button[aria-current=true], .cfo-picker button:enabled:hover { background:#70142777; color:#ffc2c5; }
-.cfo-picker button[aria-current=true]::after { content:"✓"; color:#ff8490; }
+.cfo-picker button[aria-current=true] .cfo-icon { margin-left:auto; color:var(--cfo-highlight) }
 .cfo-picker button:focus-visible { outline-offset:-1px; }
 select:not([multiple]) { cursor:pointer; }
 .cfo-glass-dialog { padding:22px; width:min(420px,94vw); }

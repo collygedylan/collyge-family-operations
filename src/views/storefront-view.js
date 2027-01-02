@@ -1,9 +1,9 @@
+import { icon, iconLabel } from '../ui/icons.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import {
   addPaidOrder, docks, lotOptions, customerCatalog, dimensions, dollars, fulfill, headers, openOrders, parcelDefaults,
   pirateShipCsv, products, required, saveListing, storeLive, toggleStore
 } from '../engine/store-shipping-engine.js';
-
 import { planPill } from '../engine/que-lifecycle-engine.js';
 import { today } from '../engine/inventory-par-engine.js';
 
@@ -50,7 +50,7 @@ function catalogCard(item) {
   if (item.kit) {
     const guide = document.createElement('a');
     guide.href = '#manual/' + item.id;
-    guide.textContent = '📖 View Assembly Manual';
+    iconLabel(guide, 'book', 'View Assembly Manual');
     card.append(guide);
   }
   return card;
@@ -113,7 +113,7 @@ function listingForm() {
       <p>Match the price, shipping or pickup details and reservation dates to the Payment Link in Stripe.</p>
       <button class="cfo-btn-primary">Save listing</button>
     </form>
-    <a class="cfo-btn-secondary" href="#shop" target="_blank" rel="noopener">Open public shop ↗</a>
+    <a class="cfo-btn-secondary" href="#shop" target="_blank" rel="noopener">Open public shop ${icon('external')}</a>
   </article>`;
 }
 
@@ -166,7 +166,7 @@ function adminLayout() {
       <div class="pair"><a class="cfo-btn-secondary" href="#smart-field">Smart Field &amp; GDD Guard →</a>
         <button data-history>Tracking &amp; pickups</button></div>
       <div class="flow" data-docks></div>
-      <button data-export>📦 Export Open Orders CSV for Pirate Ship</button>
+      <button data-export>${icon('download')} Export Open Orders CSV for Pirate Ship</button>
       <div class="cfo-grid-2">${orderForm()}${listingForm()}</div>
     </div>`;
 }
@@ -231,7 +231,7 @@ function orderCard({ row, info }, dock, history) {
   if (lots.length) form.append('Packing deducts each unit from planted and ready stock. LOC MATCH % stays unchanged.');
   const pack = document.createElement('button');
   pack.className = 'cfo-btn-primary';
-  pack.textContent = '✓ Pack & Deduct 1-for-1';
+  iconLabel(pack, 'check', 'Pack & Deduct 1-for-1');
   form.append(pack);
   card.append(form);
   return card;
@@ -289,7 +289,7 @@ function renderDocks(root, snapshot) {
     if (dock.id !== 2 || history) continue;
     const csv = document.createElement('button');
     csv.dataset.export = date;
-    csv.textContent = '📦 Export Batch CSV for Pirate Ship';
+    iconLabel(csv, 'download', 'Export Batch CSV for Pirate Ship');
     host.append(csv);
   }
 }

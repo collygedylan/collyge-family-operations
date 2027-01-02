@@ -1,3 +1,4 @@
+import { iconLabel } from './icons.js';
 const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'];
 
 export function nextValue(value, key) {
@@ -12,8 +13,11 @@ function createKeys(output) {
   grid.className = 'keys';
   for (const key of keys) {
     const button = document.createElement('button');
-    button.textContent = key;
-    if (key === '⌫') button.setAttribute('aria-label', 'Backspace');
+    button.dataset.key = key;
+    if (key === '⌫') {
+      button.setAttribute('aria-label', 'Backspace');
+      iconLabel(button, 'backspace');
+    } else button.textContent = key;
     grid.append(button);
   }
   bindKeys(grid, output);
@@ -22,7 +26,7 @@ function createKeys(output) {
 
 export function bindKeys(grid, output) {
   const press = event => {
-    const key = event.target.textContent;
+    const key = event.target.dataset?.key ?? event.target.textContent;
     if (keys.includes(key)) output.value = nextValue(output.value, key);
   };
   grid.addEventListener('pointerdown', event => {

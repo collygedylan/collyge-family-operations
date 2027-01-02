@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 import { cameraActive } from '../core/version-check.js';
 import { syncNow } from '../core/cfo-data-client.js';
 import { state } from '../core/state.js';
@@ -84,7 +85,7 @@ function progress(dialog, index) {
   dialog.querySelector('output').textContent = percent + '%';
   dialog.querySelectorAll('li').forEach((line, i) => {
     line.dataset.step = i < index ? 'done' : i === index ? 'active' : 'waiting';
-    line.querySelector('i').textContent = i < index ? '✓' : i + 1;
+    line.querySelector('i').innerHTML = i < index ? icon('check') : String(i + 1);
   });
 }
 

@@ -74,8 +74,7 @@
     font-weight: 650; line-height: 1.2; letter-spacing: -.02em;
   }
   #view-home .pulse-name svg {
-    width: 30px; height: 30px; padding: 5px; background: #b91c1c25;
-    border: 1px solid var(--cfo-border); border-radius: 9px; color: var(--cfo-highlight);
+    width: 20px; height: 20px; color: var(--cfo-highlight);
   }
   #view-home .command-value { line-height: 1.05; color: var(--cfo-secondary); font-size: 15px; font-weight: 500 }
   #view-home .pulse strong {
@@ -114,6 +113,7 @@
   #view-home #workspaces:not(.organizing) .home-slot a:hover { border-color: var(--cfo-border) }
   #view-home #workspaces .home-slot a > svg { display: block; margin-left: auto; color: var(--cfo-muted) }
   #view-home #workspaces .home-slot small { color: var(--cfo-muted); margin: 4px 0 0 }
+  #view-home #workspaces .glyph svg { width: 20px; height: 20px }
   #view-home #workspaces .glyph { color: var(--cfo-highlight) }
   #view-home #workspaces.organizing .home-slot a > svg { display: none }
   #view-home #workspaces.organizing .home-slot a { flex-direction: row; gap: 6px; font-size: 14px }
@@ -132,7 +132,6 @@
   #view-home .hero { padding: 12px 16px; gap: 7px }
   #view-home .command-link { gap: 6px }
   #view-home .pulse-name { font-size: 15px; gap: 7px }
-  #view-home .pulse-name svg { width: 23px; height: 23px; padding: 3px }
   #view-home .pulse strong { font-size: 26px }
   #view-home #briefing { max-height: 1.35em }
   #view-home #workspaces:not(.organizing) .home-slot a { padding: 6px 10px; gap: 10px }
@@ -149,7 +148,6 @@
   #view-home .actions button { font-size: clamp(10px,2.7vw,12px); padding: 0 7px; gap: 3px }
   #view-home .pulse { padding: 10px; border-radius: 14px }
   #view-home .pulse-name { font-size: clamp(11px,3.1vw,14px); gap: 5px }
-  #view-home .pulse-name svg { width: 18px; height: 18px; padding: 0; background: none; border: 0 }
   #view-home .command-value { font-size: 12px }
   #view-home .pulse small { font-size: 11px }
   #view-home .finance-bar { padding: 0 9px; border-radius: 11px }

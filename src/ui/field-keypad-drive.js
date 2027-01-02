@@ -1,3 +1,4 @@
+import { iconLabel } from './icons.js';
 import { canAccess, canEditRow } from '../core/family-auth.js';
 import * as client from '../core/cfo-data-client.js';
 import { resolveCanonicalFarmRow } from '../engine/canonical-farm-row.js';
@@ -65,7 +66,7 @@ function lockPill(card, state) {
   const pill = document.createElement('button');
   pill.dataset.unlock = '';
   pill.disabled = state.preview || !canAccess(state.username, 'unlock_any_row');
-  pill.textContent = '✓ COMPLETED';
+  iconLabel(pill, 'check', 'COMPLETED');
   pill.title = pill.disabled ? 'Completed evaluation' : 'Unlock this evaluation';
   card.querySelector('.op-head').append(pill);
 }
@@ -135,7 +136,7 @@ export function phAlert(row) {
   return row.phStatus === 'HIGH_ADD_SULFUR' || row.phStatus === 'LOW_ADD_LIME';
 }
 function goalTile(row) {
-  if (row.progressPlan.isComplete100) return '✓ Done';
+  if (row.progressPlan.isComplete100) return 'Done';
   if (!row.progressPlan.remainingForMax) return 'On site';
   if (row.canPropagate && !row.onSiteQty) return 'Cut ' + row.progressPlan.cuttingsToHarvest;
   return row.toReachGoalShort;

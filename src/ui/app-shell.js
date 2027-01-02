@@ -1,3 +1,4 @@
+import { buttonIcons, chromeLabel } from './icons.js';
 import { familySession, resumeFamily } from '../services/family-session.js';
 import { warmPrivateView } from '../services/private-vault-sync.js';
 import { watchAccess } from './workspace-access.js';
@@ -59,6 +60,7 @@ async function refreshFamilyViews() {
 }
 function wireRelease() {
   const sheet = byId('release-sheet');
+  buttonIcons(sheet, { '#check-version': 'refresh', '#reload-version': 'download' });
   const observer = new ResizeObserver(([entry]) => {
     document.documentElement.style.setProperty('--banner-height', entry.target.offsetHeight + 'px');
   });
@@ -96,7 +98,8 @@ function connectionNote() {
   return time ? 'Last sync · ' + time : 'Sign in to sync';
 }
 function shellRoute() {
-  return resolveRoute(location.hash.replace(/^#table-mgmt(?=\?|$)/, '#table-management'), activeUser());
+  const route = resolveRoute(location.hash.replace(/^#table-mgmt(?=\?|$)/, '#table-management'), activeUser());
+  return route && { ...route, title: chromeLabel(route.title) };
 }
 function showOperations() {
   paintFamily(familySession());
@@ -334,7 +337,6 @@ function wireShell() {
   member.querySelector('span').after(document.createElement('small'));
   markRoute = wireNavigation(wireQuickFind(state));
   updateComms = initIncomingCallOverlay(state);
-  byId('menu-links').before(byId('comms-link'), byId('family-bell'));
 }
 function afterPaint(callback) {
   requestAnimationFrame(() => {

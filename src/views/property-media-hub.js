@@ -1,3 +1,4 @@
+import { icon, iconLabel } from '../ui/icons.js';
 import { mountView as mountPool } from './pool-hangout-panel.js';
 import { getSnapshot, syncNow, uploadPhotoToDrive } from '../core/cfo-data-client.js';
 import { badge, driveId, photoCatalog, plans, farmPhotos, getApprovedPhotoForSlotOrBlock } from '../core/farm-photos-catalog.js';
@@ -267,7 +268,7 @@ function card(photo) {
     link.href = photo.driveUrl;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    link.textContent = 'Open original in Drive ↗';
+    iconLabel(link, 'external', 'Open original in Drive');
     article.append(link);
   }
   return article;
@@ -275,8 +276,8 @@ function card(photo) {
 
 export function mountView(container, ctx) {
   container.innerHTML = `<div class="field-line"><h2>Vision &amp; blueprints</h2>
-    <a class="cfo-btn-primary" href="#farm-photos">📸 Stage &amp; review farm photos</a></div>
-    <details class="cfo-card"><summary>🏊 Open 27.PH-POOL Build Plan &amp; Takeoff</summary>
+    <a class="cfo-btn-primary" href="#farm-photos">${icon('camera')} Stage &amp; review farm photos</a></div>
+    <details class="cfo-card"><summary>${icon('waves')} Open 27.PH-POOL Build Plan &amp; Takeoff</summary>
       <div data-pool-photo></div><div data-build-plan></div></details>
     <div role="status"></div><div class="cfo-grid-2" data-gallery></div>
     <details class="cfo-card"><summary>Compare with interactive plan</summary><div data-vector></div></details>`;

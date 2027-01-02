@@ -1,3 +1,4 @@
+import { icon as glyph } from './icons.js';
 import { projectCoverage } from '../engine/project-readiness.js';
 import { amountLabel, format } from '../engine/inventory-catalog.js';
 import { escapeHtml as h, icon } from './stockroom-icons.js';
@@ -13,7 +14,7 @@ function lineRow(line, editable) {
   const available = editable ? ' • ' + format(line.item.qty_on_hand) + ' on hand' : '';
   const controls = editable ? `<button data-line="${h(line.id)}">Edit</button>
     <button data-remove="${h(line.id)}" aria-label="Remove ${h(line.item.name)}">${icon('Close', 16)}</button>` : '';
-  return `<li><span class="sr-check" data-covered="${!editable || line.covered}">${!editable || line.covered ? '✓' : '–'}</span>
+  return `<li><span class="sr-check" data-covered="${!editable || line.covered}">${!editable || line.covered ? glyph('check') : '–'}</span>
     <div><b>${h(line.item.name)}</b><small>${label} • ${required}${available}</small></div>${controls}</li>`;
 }
 

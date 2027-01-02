@@ -1,3 +1,4 @@
+import { icon, iconLabel, chromeLabel } from '../ui/icons.js';
 import { canAccess, savedLogin } from '../core/family-auth.js';
 import { askGemini } from '../engine/collyge-farm-brain.js';
 import { listCanonicalFarmRows } from '../engine/canonical-farm-row.js';
@@ -133,7 +134,7 @@ function renderIntelligence(view) {
   const jobs = shearJobs(data).map(job => {
     const rows = listCanonicalFarmRows(data, job.blockCode).filter(row => job.scope === 'BLOCK' || row.itemCode === job.itemCode);
     const warning = job.status === '#?' && guardJob(rows, weather, job);
-    return intelligenceCard(shearLine(job, weather), warning || 'Manage from Disease Scout · ' + job.itemCode, Boolean(warning));
+    return intelligenceCard(shearLine(job, weather), chromeLabel(warning || '') || 'Manage from Disease Scout · ' + job.itemCode, Boolean(warning));
   });
   if (!jobs.length) jobs.push(intelligenceCard('#? Needs Shear · #v Sheared', 'No jobs yet. Flag a split from Disease Scout.'));
   const labs = labSamples(data).map(item => intelligenceCard(item.id + ' · ' + item.status,
@@ -142,13 +143,13 @@ function renderIntelligence(view) {
 }
 
 function shearControls() {
-  return `<div class="pc-group" data-shear><h3>✂️ Shear plan</h3>
+  return `<div class="pc-group" data-shear><h3>${icon('shear')} Shear plan</h3>
     <div class="pc-pair"><label>Scope<select data-scope><option>CULTIVAR</option><option>BLOCK</option><option>TAG</option></select></label>
     <label>Planted split %<input data-pct type="number" min="0.01" max="100" value="100" step="0.01"></label></div>
     <label hidden>Plant tag<select data-shear-tag></select></label>
     <label>GDD remaining to harvest, if known<input type="number" data-load-gdd min="0" step="any" placeholder="Optional"></label>
     <small>Checks Westville highs, the harvest window and forecast GDD before flagging and cutting.</small>
-    <button type="button" data-flag>✂️ Flag #? Needs Shear</button><div class="pc-history" data-jobs></div></div>`;
+    <button type="button" data-flag>${icon('shear')} Flag #? Needs Shear</button><div class="pc-history" data-jobs></div></div>`;
 }
 
 function commandButton(ui, host, label, task) {
@@ -183,7 +184,7 @@ export function showShear(ui, tags) {
   for (const job of shearJobs()) {
     if (job.blockCode !== ui.row.blockCode || job.itemCode !== ui.row.itemCode) continue;
     const box = node('div', shearLine(job, ui.weather));
-    const label = job.status === '#?' ? '✓ Flip #v Sheared' : 'Save observed flush GDD';
+    const label = job.status === '#?' ? 'Flip #v Sheared' : 'Save observed flush GDD';
     commandButton(ui, box, label, () => shearCommand(ui, job));
     host.append(box);
   }
@@ -194,7 +195,7 @@ export function scoutTools(ui, box, item) {
   if (reading) box.append(node('small', scoreLine(reading)));
   const ticket = labSamples().find(sample => sample.scoutId === item.id);
   if (!ticket && !item.closed) {
-    commandButton(ui, box, '🧪 Issue CFO-LAB Sample ID', () => createLabSampleTicket(ui.ctx, item.id));
+    commandButton(ui, box, 'Issue CFO-LAB Sample ID', () => createLabSampleTicket(ui.ctx, item.id));
   }
   if (!ticket) return;
   box.append(node('strong', ticket.id + ' · ' + ticket.status));
@@ -308,7 +309,7 @@ export function checkScoutWeather(ui) {
     refreshVision(ui);
     showShear(ui, plantHistory(ui.row).tags);
   }).catch(error => {
-    ui.view.status.textContent = error.message;
+    ui.view.status.textContent = chromeLabel(error.message);
   }).finally(() => { ui.checkingWeather = false; });
 }
 
@@ -316,18 +317,18 @@ function actionCard(view, task) {
   const card = document.createElement('article');
   card.className = 'cfo-card';
   card.dataset.alert = String(task.priority < 3);
-  card.innerHTML = `<div class="g-tools"><span class="g-code"></span><a>Map ↗</a></div>
+  card.innerHTML = `<div class="g-tools"><span class="g-code"></span><a>Map ${icon('external')}</a></div>
     <b></b><small></small><div class="g-tools"><small></small><button></button></div>`;
   card.querySelector('span').textContent = task.block;
   card.querySelector('a').href = '#map-zones/' + task.block;
-  card.querySelector('b').textContent = task.title;
+  card.querySelector('b').textContent = chromeLabel(task.title);
   card.querySelector('small').textContent = task.notes;
   card.querySelector('.g-tools small').textContent = task.priority === 0 ? 'Citrus · All lots' : task.name;
   const button = card.querySelector('button');
   const actor = view.ctx.state.username;
   button.hidden = !canAccess(actor, 'view_que') || !canAccess(actor, 'create_request');
   button.disabled = task.queued || view.ctx.state.preview;
-  button.textContent = task.queued ? '✓ In Que' : '⚡ Send to Que';
+  iconLabel(button, task.queued ? 'check' : 'bolt', task.queued ? 'In Que' : 'Send to Que');
   button.onclick = () => {
     try {
       dispatchFieldAction(task, view.ctx.state);

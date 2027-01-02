@@ -1,3 +1,4 @@
+import { chromeLabel } from '../ui/icons.js';
 import { dueDate, enabled, paid } from '../engine/bill-auto-matcher.js';
 import { openingBalance } from '../engine/cashflow-ledger-engine.js';
 
@@ -52,7 +53,7 @@ function manual(group, id, accounts, suffix) {
 }
 
 function risk(account) {
-  return badge(account.status, !account.shortfall);
+  return badge(chromeLabel(account.status), !account.shortfall);
 }
 
 function accountCard(account) {

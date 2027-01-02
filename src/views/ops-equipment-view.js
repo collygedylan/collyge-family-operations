@@ -1,3 +1,4 @@
+import { iconLabel } from '../ui/icons.js';
 import { getSnapshot, subscribe, syncNow, upsertRow } from '../core/cfo-data-client.js';
 import { bindPhotoPicker, driveId, uploadPhoto } from './property-media-hub.js';
 
@@ -141,7 +142,7 @@ function attachment(url) {
   link.href = url;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
-  link.textContent = 'Open Drive photo ↗';
+  iconLabel(link, 'external', 'Open Drive photo');
   const image = new Image();
   image.loading = 'lazy';
   image.alt = '';

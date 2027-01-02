@@ -1,3 +1,4 @@
+import { icon } from '../ui/icons.js';
 import { portals, openService } from '../services/hub-portals.js';
 import { mountDocs } from '../ui/hub-docs.js';
 import { openInstaller } from '../ui/pwa-install-modal.js';
@@ -35,7 +36,7 @@ export function mountView(root, ctx) {
   root.className = 'hub';
   const labels = { arvest: 'Bank sign-in', home: 'Home controls', amazon: 'Shop online', lowes: 'Home improvement', walmart: 'Groceries & more' };
   const cards = Object.entries(portals).map(([key, portal]) =>
-    `<button data-portal="${key}" data-view><strong>${portal.title}</strong><span>${labels[key]} ↗</span></button>`);
+    `<button data-portal="${key}" data-view><strong>${portal.title}</strong><span>${labels[key]} ${icon('external')}</span></button>`);
   cards.unshift(`<button data-invite data-view aria-haspopup="dialog" aria-controls="installer">
     <strong>Install / Share App</strong><span>Invite family with a QR code</span></button>`);
   if (link) {

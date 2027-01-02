@@ -1,3 +1,4 @@
+import { icon, iconLabel, keyButton } from '../ui/icons.js';
 import { focusPlantTag, mountPlantPanel } from '../core/mulch-calculator-engine.js';
 import { savePlantTags } from '../core/plant-tag-registry.js';
 import * as client from '../core/cfo-data-client.js';
@@ -53,16 +54,16 @@ export function nextField(field) {
 
 function layout() {
   return `<style>${css}</style>
-    <div class="line"><b></b><button data-close aria-label="Close Item Detail" autofocus>✕</button></div>
+    <div class="line"><b></b><button data-close aria-label="Close Item Detail" autofocus>${icon('close')}</button></div>
     <div class="plant-panel" hidden></div>
     <div><div class="line"><small data-zone></small><small data-ready></small></div>
     ${labels.map((label, i) => `<label hidden>${i+1}/5 · ${label}<input name="${fields[i]}" autocomplete="off"></label>`).join('')}</div>
-    <div class="num">${keys.map(k => `<button data-key>${k}</button>`).join('')}
+    <div class="num">${keys.map(keyButton).join('')}
       <div class="units">${units.map(k => `<button data-key>${k}</button>`).join('')}<button data-key>Clear</button></div>
     </div>
     <div class="field-note" hidden>Record field observations, availability or picking instructions. A photo is optional.</div>
     <div class="line files"><input type="file" accept="image/*" multiple hidden>
-      <button data-photo>📷 Photo</button><button data-retry hidden>Retry</button><div class="drive-photos"></div></div>
+      <button data-photo>${icon('camera')} Photo</button><button data-retry hidden>Retry</button><div class="drive-photos"></div></div>
     <div data-status aria-live="polite"></div>
     <footer class="line"><button data-prev>Back</button><button data-save>Save</button>
       <button class="cfo-btn-primary" data-next>NEXT ▸</button></footer>`;
@@ -86,7 +87,7 @@ function step(view, field) {
   view.pad.hidden = note || input.readOnly;
   view.info.hidden = !view.pad.hidden;
   view.units.forEach(button => { button.disabled = !spec; });
-  view.next.textContent = note ? '✅ MARK DONE' : 'NEXT ▸';
+  iconLabel(view.next, note ? 'check' : 'arrow', note ? 'MARK DONE' : 'NEXT');
   view.prev.disabled = spec;
   view.next.hidden = note && (locked || !canAccess(view.actor, 'mark_done') || view.ctx.state.preview);
   view.overwrite = true;
@@ -160,14 +161,16 @@ function populate(view, row) {
   view.photo.hidden = !open || !canAccess(view.actor, 'upload_photos');
   view.retry.disabled = view.photo.hidden;
   view.save.hidden = !editable && !(locked && canUnlock(row, view.ctx.state.username));
-  view.save.textContent = locked ? '🔓 Unlock Row' : 'Save';
-  view.status.textContent = locked ? '✅ COMPLETED' : '';
+  iconLabel(view.save, locked ? 'unlock' : 'save', locked ? 'Unlock Row' : 'Save');
+  view.status.innerHTML = locked ? icon('check') + ' COMPLETED' : '';
   view.inputs.plantedQty.closest('label').firstChild.textContent = row.isPottedContainerCrop ? '2/5 · IN FINAL POTS' : '2/5 · ' + labels[1];
   view.info.textContent = locked ? 'Completed evaluation · Review each field with Next.' : 'Record observations or picking instructions.';
   mountPlantPanel(view.dialog.querySelector('.plant-panel'), row, editable, (...args) => {
     assertUser(view);
     return savePlantTags(row, view.actor, ...args);
   });
+  const intake = view.dialog.querySelector('.plant-panel [data-tags]')?.previousElementSibling;
+  if (intake) iconLabel(intake, 'tag', 'Plant Tag Intake & Individual Plants');
   showPhotos(view.photos, row.photos);
   showReady(view);
   step(view, 'spec');
@@ -251,7 +254,7 @@ async function transfer(view, job) {
   showPhotos(view.photos, row.photos);
   view.photoSaved?.(row, job.photo.id, job.purpose);
   await queue(store => store.delete(job.id));
-  view.status.textContent = '✓ UPLOADED · ' + row.photos.length + ' saved';
+  iconLabel(view.status, 'check', 'UPLOADED · ' + row.photos.length + ' saved');
 }
 
 function busy(view, processing) {
@@ -337,7 +340,7 @@ function wireSteps(view) {
     if (next === 'markDone') commit(view, { markDone: true });
     else step(view, next);
   });
-  for (const button of view.pad.querySelectorAll('button')) touch(button, () => press(view, button.textContent));
+  for (const button of view.pad.querySelectorAll('button')) touch(button, () => press(view, button.dataset.key || button.textContent));
 }
 
 export function mountView(container, ctx) {

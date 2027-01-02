@@ -40,7 +40,7 @@ function showOptions(dialog, state) {
   dialog.querySelector('#ios-steps').hidden = mode !== 'apple';
   dialog.querySelector('[data-browser-install]').hidden = mode === 'apple';
   const hint = dialog.querySelector('#install-hint');
-  const browser = /SamsungBrowser/i.test(navigator.userAgent) ? 'Samsung Internet ☰' : 'Chrome ⋮';
+  const browser = /SamsungBrowser/i.test(navigator.userAgent) ? 'Samsung Internet' : 'Chrome';
   const menu = mode === 'android' ? 'Open the ' + browser + ' menu.' : 'Open your browser menu.';
   hint.textContent = state.offer ? '' : menu + '\nChoose Add to Home screen or Install app.';
   dialog.querySelector('[data-prompt]').disabled = state.prompting;

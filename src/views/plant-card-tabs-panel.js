@@ -1,3 +1,4 @@
+import { icon, iconLabel, chromeLabel } from '../ui/icons.js';
 import { saveScoredScout } from '../engine/plant-vision-ml-engine.js';
 import { wirePlantTools, showShear, scoutTools, refreshVision, clearVision, checkScoutWeather } from './smart-field-guard-view.js';
 import { summarizeMulchByBlockAndPhase } from '../core/mulch-calculator-engine.js';
@@ -20,7 +21,7 @@ function materials(row) {
     const block = listCanonicalFarmRows(getSnapshot(), row.blockCode);
     const totals = summarizeMulchByBlockAndPhase(block).byBlock[row.blockCode];
     const pots = block.reduce((n, item) => n + item.fullProdGoalQty, 0);
-    return ['🪴 Final Container & Potting Mix', [
+    return ['Final Container & Potting Mix', [
       row.finalContainerLabel.replace(/ Pot$/, ' Nursery Pots') + ' · ' + row.pottingMediaPerPotCuFt + ' cu ft/pot',
       row.pottingMediaType, 'On-Site: ' + volume(vol, 'onSitePotting'), 'Cultivar goal: ' + volume(vol, 'maxGoalPotting'),
       'Full ' + pots + '-Pot Goal: ' + volume(totals, 'maxGoalPotting'), 'No Mulch · ' + vol.maxGoalCuFt + ' cu ft'
@@ -30,7 +31,7 @@ function materials(row) {
   const amounts = row.staggerWave === 'CONIFER'
     ? '3.5′ Rings · ' + pair('pickedUpRing', 'ring') + '\n3′ Strips · ' + pair('pickedUpStrip', 'strip')
     : pair('pickedUp', 'maxGoal');
-  return ['🪵 Mulch', row.mulchWoodType + ' · ' + row.mulchDepthIn + '″\n' + amounts];
+  return ['Mulch', row.mulchWoodType + ' · ' + row.mulchDepthIn + '″\n' + amounts];
 }
 function supply(row) {
   const plan = row.progressPlan;
@@ -60,13 +61,13 @@ function livePlan(row) {
   const grid = document.createElement('div');
   grid.className = 'field-grid';
   for (const [label, value] of [
-    ['🪴 Wholesale & Propagation Plan', supply(row)],
-    ['📐 Spacing & Trellis/Hedge', row.rowWidthFt + '′ × ' + row.inRowSpacingFt + '′ · ' + support],
-    materials(row), ['💧 Poly & Emitters', row.polyLateralSize + ' + ' + row.emitterSpec]
+    ['Wholesale & Propagation Plan', supply(row)],
+    ['Spacing & Trellis/Hedge', row.rowWidthFt + '′ × ' + row.inRowSpacingFt + '′ · ' + support],
+    materials(row), ['Poly & Emitters', row.polyLateralSize + ' + ' + row.emitterSpec]
   ]) {
     const cell = document.createElement('div');
     const heading = document.createElement('strong');
-    heading.textContent = label;
+    iconLabel(heading, ['leaf', 'layers', 'box', 'drop'][grid.childElementCount], label);
     cell.append(heading, value);
     grid.append(cell);
   }
@@ -74,7 +75,7 @@ function livePlan(row) {
   return box;
 }
 
-const tabs = ['📋 Blueprint', '⚡ Log & Plant', '📈 Qtr GDD Growth', '🩺 Disease Scout'];
+const tabs = ['Blueprint', 'Log & Plant', 'Qtr GDD Growth', 'Disease Scout'];
 const style = `
 .item-sheet.command[open],.item-sheet.command[open]:has(.plant-panel details[open]){
  width:min(100%,590px);height:min(890px,96svh);grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden;gap:8px}
@@ -159,7 +160,7 @@ function blueprint(host, row) {
   const crop = plants.find(item => item.id === row.itemCode);
   const feed = programFor(crop, 'active');
   host.innerHTML = `<div class="pc-group"><div data-live></div></div>
-    <div class="pc-group"><h3>Where to plant · <a>📍 Map</a></h3><p></p></div>
+    <div class="pc-group"><h3>Where to plant · <a>${icon('pin')} Map</a></h3><p></p></div>
     <div class="pc-group"><h3>Target pH & fertility</h3><p></p></div>`;
   const link = host.querySelector('a');
   link.href = '#map-zones/' + encodeURIComponent(row.blockCode);
@@ -178,7 +179,7 @@ function entry(host, text, row, photoId) {
   if (photo && driveId(photo.url)) {
     const link = document.createElement('a');
     link.href = 'https://drive.google.com/file/d/' + driveId(photo.url) + '/view';
-    link.textContent = '📷 View Drive photo';
+    iconLabel(link, 'camera', 'View Drive photo');
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     box.append(link);
@@ -211,10 +212,10 @@ function showScouts(ui, scouts) {
     const label = [item.date, item.severity, item.issueType, ...detail].filter(Boolean).join(' · ');
     const box = entry(host, label, ui.row, item.photoId);
     scoutTools(ui, box, item);
-    if (item.holdId) box.append('⚠️ Hold sent to Que');
+    if (item.holdId) box.append('Hold sent to Que');
     if (item.closed) box.append('Closed · ' + item.closed);
     else if (ui.editable) {
-      if (!item.holdId) addAction(box, item.id, 'hold', '⚠️ Send Hold Tag to Que');
+      if (!item.holdId) addAction(box, item.id, 'hold', 'Send Hold Tag to Que');
       addAction(box, item.id, 'close', 'Close scout report');
     }
   }
@@ -269,7 +270,7 @@ function switchTab(ui, index) {
   });
   view.activeTab = index;
   if (index) {
-    view.photo.textContent = ['','📷 Planting-day photo','📷 Growth photo','📷 Close-up photo'][index];
+    iconLabel(view.photo, 'camera', ['', 'Planting-day photo', 'Growth photo', 'Close-up photo'][index]);
     pages[index].querySelector('[data-camera]').append(files);
   }
   if (index === 3) checkScoutWeather(ui);
@@ -322,9 +323,10 @@ async function run(ui, task) {
     const warning = result instanceof Promise ? await result : result;
     showProgress(ui, resolveCanonicalFarmRow(ctx.row, getSnapshot()));
     ctx.refreshDrive?.();
-    view.status.textContent = typeof warning === 'string' && warning || '✓ Recorded on this device.';
+    if (typeof warning === 'string' && warning) view.status.textContent = chromeLabel(warning);
+    else iconLabel(view.status, 'check', 'Recorded on this device.');
   } catch (error) {
-    view.status.textContent = error.message;
+    view.status.textContent = chromeLabel(error.message);
   } finally {
     ui.body.inert = false;
     for (const button of ui.buttons) button.disabled = false;
@@ -368,7 +370,7 @@ export function mountView(view, { editable, refreshReady }) {
   dialog.setAttribute('aria-label', 'Plant Command Card · ' + row.name);
   const nav = document.createElement('div');
   nav.className = 'pc-tabs';
-  nav.innerHTML = tabs.map(name => '<button type="button">' + name + '</button>').join('');
+  nav.innerHTML = tabs.map((name, i) => '<button type="button">' + icon(['list', 'bolt', 'chart', 'alert'][i]) + ' ' + name + '</button>').join('');
   const body = document.createElement('div');
   body.className = 'pc-body';
   body.innerHTML = `<style>${style}</style><section></section><section>${logLayout()}</section>

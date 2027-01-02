@@ -1,3 +1,4 @@
+import { icon } from '../ui/icons.js';
 import * as client from '../core/cfo-data-client.js';
 import { shoppingList } from '../core/homestead-master-bom.js';
 import { recordPurchase, selfFundingPlan, buyingLimit } from '../engine/self-funding-phase-engine.js';
@@ -5,7 +6,7 @@ import { activeSeasons, holidayDecor, holidayPlan, changeHoliday, stations, tote
 
 const services = { client, shoppingList, recordPurchase };
 const seasons = [...new Set(holidayDecor.map(row => row.season))];
-const icons = ['🎄', '✨', '💗', '☘️', '🌷', '🇺🇸', '🎃', '🍂'];
+const icons = ['tree', 'sparkle', 'heart', 'leaf', 'gift', 'flag', 'flame', 'drop'];
 const number = n => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const styles = `
 .decor{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;color:#fff3f3;--rim:#ffffff1c;--muted:#cdbec5}
@@ -56,7 +57,7 @@ function filter(label, key, options) {
 
 function layout() {
   const tiles = ['Active Season', 'On-Hand', 'Installed Now', '12V Solar Load'];
-  const buttons = seasons.map((name, i) => `<button data-season="${i}"><span>${icons[i]}</span>${name}</button>`);
+  const buttons = seasons.map((name, i) => `<button data-season="${i}"><span>${icon(icons[i])}</span>${name}</button>`);
   return `<style>${styles}</style>
     <dl class="hd-kpis">${tiles.map(label => '<div><dt>' + label + '</dt><dd></dd></div>').join('')}</dl>
     <nav class="hd-seasons" aria-label="Choose a holiday">${buttons.join('')}</nav>
@@ -122,7 +123,7 @@ function storage(root, rows, tote) {
 }
 
 function itemCard(row) {
-  const states = [['bought', '✓ Bought'], ['putUp', '💡 Put Up'], ['packed', '📦 Packed']];
+  const states = [['bought', icon('check') + ' Bought'], ['putUp', icon('bolt') + ' Put Up'], ['packed', icon('box') + ' Packed']];
   const buttons = states.map(([key, label]) => `<button data-check="${key}">${label}</button>`);
   const ratings = stations.map((station, i) => rating('S' + station + ' W', 'watts', i));
   return `<article data-id="${row.id}">

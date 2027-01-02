@@ -1,3 +1,4 @@
+import { icon, iconLabel } from '../ui/icons.js';
 import { getSnapshot, syncNow, upsertRow } from '../core/cfo-data-client.js';
 import {
   areas, geometry, geometryKey, parcel, pastedPoint, point, rawGeometry, translateGeometry, validateGeometry
@@ -21,7 +22,7 @@ const css = `
 
 function toolbar() {
   return `<style>${css}</style>
-    <button data-edit aria-pressed="false">✏️ Edit Boundaries</button>
+    <button data-edit aria-pressed="false">${icon('edit')} Edit Boundaries</button>
     <section class="editor" hidden>
       <p>Choose a zone and corner. Drag its pin or paste a coordinate to lock its position.</p>
       <div class="choices">
@@ -30,12 +31,12 @@ function toolbar() {
       </div>
       <div class="field-line">
         <label class="cfo-field">Paste Lat,Lng<input data-position placeholder="Latitude, longitude" autocomplete="off"></label>
-        <button data-action="paste">📌 Lock pin</button><button data-action="unlock">Unlock pin</button>
+        <button data-action="paste">${icon('lock')} Lock pin</button><button data-action="unlock">Unlock pin</button>
       </div>
-      <div class="field-line"><button data-action="move">📍 Move All Zones Here</button>
-        <button data-action="drop">📍 Drop Corner at My GPS</button></div>
-      <div class="field-line"><button class="cfo-btn-primary" data-action="save">💾 Save Boundaries to Sheets</button>
-        <button data-action="copy">📋 Copy Coords JSON</button>
+      <div class="field-line"><button data-action="move">${icon('pin')} Move All Zones Here</button>
+        <button data-action="drop">${icon('pin')} Drop Corner at My GPS</button></div>
+      <div class="field-line"><button class="cfo-btn-primary" data-action="save">${icon('save')} Save Boundaries to Sheets</button>
+        <button data-action="copy">${icon('list')} Copy Coords JSON</button>
         <button data-action="discard">Discard changes</button></div>
       <textarea aria-label="Exact coordinates" rows="3" readonly hidden></textarea>
     </section>
@@ -162,7 +163,7 @@ function locator(root, map, L) {
     dot?.remove();
     dot = undefined;
     message.textContent = '';
-    button.textContent = '📍 Track My Phone GPS';
+    iconLabel(button, 'pin', 'Track My Phone GPS');
   }
   function locate({ coords }) {
     if (watch === undefined) return;

@@ -1,3 +1,4 @@
+import { icon, iconLabel } from '../ui/icons.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import { farmWork, laborEntries, logHours, today, toggleTimer, workTypes } from '../engine/finance-tax-engine.js';
 
@@ -104,7 +105,7 @@ function layout() {
   <div class="cfo-grid-2">
     <div class="log-stack">
       <article class="cfo-card stopwatch"><span class="cfo-pill" data-clock-label></span><strong data-clock>00:00:00</strong>
-        <button class="cfo-btn-primary" data-timer>▶ Start Timer</button>
+        <button class="cfo-btn-primary" data-timer>${icon('play')} Start Timer</button>
         <label class="cfo-field">Work category<select name="category">${workTypes.map(text => `<option>${text}</option>`).join('')}</select></label>
         <label class="log-toggle"><input type="checkbox" name="paid">Paid Youth / Contract Farm Wage · Schedule F Line 22</label>
         <p>Paid farm hours support the CPA report. Log the actual payment once in the tax vault on line 22.</p>
@@ -228,7 +229,7 @@ function setup(root) {
     category.disabled = Boolean(active);
     if (!farmWork(category.value)) paid.checked = false;
     paid.disabled = Boolean(active) || !farmWork(category.value);
-    timer.textContent = active ? '■ Stop & log' : '▶ Start Timer';
+    iconLabel(timer, active ? 'stop' : 'play', active ? 'Stop & log' : 'Start Timer');
     root.querySelector('[data-clock-label]').textContent = active ? 'Running · ' + active.category : 'Ready · ' + category.value;
     clock.show(active?.started);
     history(root, rows, form.elements.date.value);

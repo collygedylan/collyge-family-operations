@@ -1,3 +1,4 @@
+import { iconLabel } from '../ui/icons.js';
 import { checkWatchdogHealth, observeHealth, watchdogSnapshot } from '../core/runtime-watchdog.js';
 import * as client from '../core/cfo-data-client.js';
 import { accountName, accounts, isManager, moduleAccess, requireManager, roleOf } from '../core/family-auth.js';
@@ -5,7 +6,7 @@ import { ownerResolver } from '../core/block-owner-resolver.js';
 import { assignOwners, assignmentRows } from '../engine/canonical-farm-row.js';
 import { mountView as mountAccess } from './user-role-access-panel.js';
 
-const tabs = ['📋 Assigned Blocks & SKUs', '👥 Company Directory', '🔐 User & Role Access', '🛡️ Watchdog & Health'];
+const tabs = ['Assigned Blocks & SKUs', 'Company Directory', 'User & Role Access', 'Watchdog & Health'];
 const style = `
 .managers { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; color:#f7eff2 }
 .managers .mg-tabs { display:flex; gap:4px; background:#09090bc9; border:1px solid #ffffff12; padding:4px; border-radius:14px }
@@ -206,8 +207,8 @@ function healthPanel(panel) {
   const body = panel.querySelector('tbody');
   button.onclick = checkWatchdogHealth;
   return () => {
-    const { color, blocking, incidents, health, canCheck } = watchdogSnapshot();
-    status.textContent = color + ' ' + blocking + ' blocking · ' + health;
+    const { blocking, incidents, health, canCheck } = watchdogSnapshot();
+    iconLabel(status, blocking ? 'alert' : 'gauge', blocking + ' blocking · ' + health);
     button.disabled = !canCheck;
     body.replaceChildren();
     if (!incidents.length) {
@@ -249,7 +250,7 @@ export function mountView(container, ctx) {
   tabs.forEach((name, index) => {
     if (index === 2 && moduleAccess(actor, 'user_role_access') === 'HIDDEN') return;
     const button = document.createElement('button');
-    button.textContent = name;
+    iconLabel(button, ['list', 'comms', 'lock', 'vault'][index], name);
     button.onclick = () => {
       for (const tab of bar.children) tab.setAttribute('aria-pressed', String(tab === button));
       update = [assignments, directory, mountAccess, healthPanel][index](panel, ctx);

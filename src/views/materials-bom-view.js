@@ -1,3 +1,4 @@
+import { icon, iconLabel, chromeLabel } from '../ui/icons.js';
 import { selfFundingPlan, buyingLimit, recordPurchase } from '../engine/self-funding-phase-engine.js';
 import { getSnapshot, subscribe } from '../core/cfo-data-client.js';
 import { systems, shoppingList, shoppingCsv } from '../core/homestead-master-bom.js';
@@ -45,11 +46,11 @@ const styles = `
 `;
 
 function layout() {
-  const tabs = Object.entries(systems).map(([key, [label]]) => `<button data-tab="${key}">${key === 'HOLIDAYS' ? '🎄 Holidays' : label}</button>`);
+  const tabs = Object.entries(systems).map(([key, [label]]) => `<button data-tab="${key}">${key === 'HOLIDAYS' ? icon('tree') + ' Holidays' : label}</button>`);
   const metrics = ['Total Items', 'Purchased', 'Est. Remaining', 'Headland Setback'];
   return `<style>${styles}</style>
     <dl class="cfo-kpi-strip">${metrics.map(label => `<div><dt>${label}</dt><dd>—</dd></div>`).join('')}</dl>
-    <div class="bm-bar"><small data-prices></small><button data-export class="cfo-btn-primary">↓ Full planning CSV</button></div>
+    <div class="bm-bar"><small data-prices></small><button data-export class="cfo-btn-primary">${icon('download')} Full planning CSV</button></div>
     <nav class="bm-tabs" aria-label="Materials by system">${tabs.join('')}</nav>
     <div class="bm-head"></div>
     <div class="bm-bar"><button data-open aria-pressed="false">Still needed</button><small data-count></small></div>
@@ -79,7 +80,7 @@ function header(view, list, snapshot) {
     const seasons = new Set(plan.rows.map(row => row.season));
     view.root.querySelector('.bm-head').innerHTML = `<h3>${seasons.size} holidays · ${toteCodes.length} Wood Shop totes</h3>
       <p>${plan.bought} of ${plan.rows.length} lines on hand · ${plan.installed} put up · ${plan.rows.filter(r => r.packed).length} packed</p>
-      <a href="#holiday-decor">🎄 Open Holiday Decorating Module →</a>`;
+      <a href="#holiday-decor">${icon('tree')} Open Holiday Decorating Module →</a>`;
     return;
   }
   const calculator = view.tab === 'FENCE_GATE' ? lanes(list.headland) : '';
@@ -88,8 +89,8 @@ function header(view, list, snapshot) {
 }
 
 function purchaseLabel(row) {
-  if (row.includedIn) return row.remaining ? '✓ Kit purchased' : 'Undo kit purchase';
-  return row.remaining ? '✓ Purchased' : '✓ Undo purchase';
+  if (row.includedIn) return row.remaining ? 'Kit purchased' : 'Undo kit purchase';
+  return row.remaining ? 'Purchased' : 'Undo purchase';
 }
 
 function editor(row) {
@@ -116,7 +117,7 @@ function card(row) {
 function updateCard(el, row, plan, disabled) {
   const { limit, badge } = buyingLimit(row, plan);
   const message = el.querySelector('[data-funding]');
-  message.textContent = badge;
+  message.textContent = chromeLabel(badge);
   message.style.color = limit === row.qtyNeeded || limit > row.qtyBought ? '#99efda' : '#ffd49a';
   const quantity = el.querySelector('[data-field=qtyBought]');
   if (quantity) {
@@ -126,7 +127,8 @@ function updateCard(el, row, plan, disabled) {
   const button = el.querySelector('[data-purchase]');
   el.dataset.done = !row.remaining;
   button.disabled = disabled || Boolean(row.remaining && row.qtyBought >= limit);
-  button.textContent = row.remaining && limit && limit < row.qtyNeeded ? '✓ Record ' + limit : purchaseLabel(row);
+  const label = row.remaining && limit && limit < row.qtyNeeded ? 'Record ' + limit : purchaseLabel(row);
+  iconLabel(button, row.remaining ? 'check' : 'refresh', label);
   button.setAttribute('aria-pressed', !row.remaining);
   el.querySelector('[data-balance]').textContent = balance(row);
   for (const input of el.querySelectorAll('input')) {

@@ -1,3 +1,4 @@
+import { icon, chromeLabel } from '../ui/icons.js';
 import { selfFundingPlan } from '../engine/self-funding-phase-engine.js';
 import { getSnapshot } from '../core/cfo-data-client.js';
 import {
@@ -8,7 +9,7 @@ import { beginCapture, capturePhoto, clearPhoto, uploadReceipt } from '../servic
 import { mountRecords, notice, runCommand } from './labor-view.js';
 function cashLayout() {
   return `<article class="cfo-card"><h2>Cash Guard</h2><span class="cfo-pill" data-room></span>
-    <a class="cfo-btn-primary" href="#profit-mulch">💰 Plant Profit, Timers &amp; Mulch</a>
+    <a class="cfo-btn-primary" href="#profit-mulch">${icon('tag')} Plant Profit, Timers &amp; Mulch</a>
     <form data-cash>
       ${Object.entries(cashFields).map(([key, label]) => `<label class="cfo-field">${label}
         <input type="text" inputmode="decimal" name="${key}" placeholder="Unset"></label>`).join('')}
@@ -67,7 +68,7 @@ function entryLayout() {
       <label class="cfo-field" data-amount>Amount · USD<input name="amount" inputmode="decimal"></label>
       <label class="cfo-field">Vendor, item or trip purpose<input name="detail" required maxlength="320"></label>
       <div class="log-pair">
-        <button data-camera type="button">📷 Take receipt</button><button data-pick type="button">Choose photo</button>
+        <button data-camera type="button">${icon('camera')} Take receipt</button><button data-pick type="button">Choose photo</button>
       </div>
       <input data-file hidden type="file" accept="image/*">
       <div class="log-stack" data-preview hidden>
@@ -95,7 +96,7 @@ function showFunding(root, snapshot) {
     node.innerHTML = `<small>Stage ${stage.index} · ${stage.status.replaceAll('_',' ')}</small><strong>${stage.title}</strong>
       <progress aria-label="Stage ${stage.index} target" class="cfo-progress-bar" max="${stage.target}" value="${Math.max(0, stage.target - stage.dollarsToUnlock)}"></progress>
       <b>${dollars(stage.target)} target · ${dollars(stage.surplusAllocated)} allocated</b>
-      <small>${stage.badge}</small><small>${stage.detail}</small><span style="overflow-wrap:anywhere"></span>`;
+      <small>${chromeLabel(stage.badge)}</small><small>${stage.detail}</small><span style="overflow-wrap:anywhere"></span>`;
     node.querySelector('span').textContent = 'Fastest revenue bridge · ' + stage.fastestRevenueBridge;
     host.querySelector('div').append(node);
   }
@@ -118,7 +119,7 @@ function layout() {
         <div>Wood shop COGS<strong data-shop></strong></div>
       </div>
       <p data-support></p>
-      <button data-export class="cfo-btn-primary">📥 Export CPA Schedule F &amp; Wood Shop Tax CSV</button>
+      <button data-export class="cfo-btn-primary">${icon('download')} Export CPA Schedule F &amp; Wood Shop Tax CSV</button>
       <p>Only classified business entries and paid farm hours are exported. Line 22 hours are supporting records, with no dollar value.</p>
       <p data-skipped class="warning" hidden></p>
       ${['business', 'household'].map(key => `<details ${key === 'business' ? 'open' : ''}>

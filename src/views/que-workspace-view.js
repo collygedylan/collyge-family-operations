@@ -1,3 +1,4 @@
+import { iconLabel, chromeLabel } from '../ui/icons.js';
 import { familySession, watchFamily } from '../services/family-session.js';
 import { mountView as mountShopping } from './shopping-view.js';
 import { canAccess } from '../core/family-auth.js';
@@ -169,12 +170,12 @@ function buttons(view, item) {
   }
   const state = view.ctx.state;
   if (item.kind === 'HOLD' && !state.preview && canAccess(state.username, 'mark_done')) {
-    group.append(action('✓ Complete Tag', () => command(view, () => completeTag(item.id, state)), 'cfo-btn-primary'));
+    group.append(action('Complete Tag', () => command(view, () => completeTag(item.id, state)), 'cfo-btn-primary'));
   }
   if (item.replacement && !state.preview && canAccess(state.username, 'create_request')) {
-    const label = '🔄 Pull From ' + item.replacement.blockCode + ' Instead';
+    const label = 'Pull From ' + item.replacement.blockCode + ' Instead';
     const swap = () => replaceSource(item.id, farmKey(item.replacement), state);
-    group.append(action(label, () => command(view, swap), 'q-swap'));
+    group.append(iconLabel(action('', () => command(view, swap), 'q-swap'), 'refresh', label));
   }
   return group;
 }
@@ -190,7 +191,7 @@ function card(view, item) {
   const code = row?.blockCode ?? supply?.id ?? item.source?.split('|')[1] ?? 'Schedule';
   head.append(node('strong', code), date);
   const name = [row?.name ?? supply?.name, row?.lotCode].filter(Boolean).join(' · ');
-  const title = [item.reason, name].filter(Boolean).join(' · ');
+  const title = [item.supply ? chromeLabel(item.reason) : item.reason, name].filter(Boolean).join(' · ');
   const by = user => view.board.users.find(u => u.username === user)?.display_name ?? user;
   const people = [by(item.requester) || 'Operations', by(item.assigned)].join(' → ');
   article.append(head, node('b', title, 'q-name'), node('span', people, 'q-muted'));
@@ -203,7 +204,7 @@ function card(view, item) {
   if (row || supply) article.append(metrics(item));
   if (row?.spec) article.append(node('span', 'Current spec · ' + row.spec, 'q-muted'));
   if (row?.avNote) article.append(node('span', 'Field note · ' + row.avNote, 'q-muted'));
-  if (item.completedAt) article.append(node('b', '✓ ' + by(item.completedBy) + ' · ' + item.completedAt.slice(0, 10)));
+  if (item.completedAt) article.append(iconLabel(node('b'), 'check', by(item.completedBy) + ' · ' + item.completedAt.slice(0, 10)));
   else if (item.receipt) article.append(node('span', 'MARK DONE · Awaiting Sheets confirmation'));
   else article.append(buttons(view, item));
   return article;

@@ -1,3 +1,18 @@
+svg.cfo-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  vertical-align: -.16em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+svg.cfo-icon[width="20"] { width: 20px; height: 20px }
+#quick-command .cfo-icon { pointer-events: auto }
+#comms-link[hidden], #family-bell[hidden] { display: none !important }
 @media screen {
   html:root body > header {
     position: sticky; top: 0; z-index: 10; padding-top: env(safe-area-inset-top);
@@ -20,6 +35,7 @@
   html:root .bar #version-pill span {
     background: #b91c1c19; color: var(--cfo-highlight); font-size: 11px; border-color: var(--cfo-border);
   }
+  html:root .bar #connection:not([aria-label]) { visibility: hidden }
   html:root .bar #connection {
     display: flex; line-height: 1.2; gap: 4px; color: var(--cfo-secondary);
     background: #0002; border: 1px solid var(--cfo-border-subtle); padding: 7px 11px;
@@ -48,7 +64,7 @@
   }
   #quick-command span { margin-right: auto }
   #quick-command kbd { font: 11px system-ui; padding: 2px 5px; border-radius: 5px; background: #ffffff0c }
-  #quick-command svg, #quick-find svg { width: 17px; height: 17px }
+  #quick-command svg, #quick-find svg { width: 16px; height: 16px }
   #quick-command svg:last-child { color: var(--cfo-highlight) }
   #quick-command:hover { border-color: var(--cfo-cta-edge) }
   #quick-find { padding: 0; width: min(600px, 94vw); margin: auto; max-height: 88dvh; overflow: auto }
@@ -121,7 +137,7 @@
   }
 }
 
-@media screen and (max-width: 760px) {
+@media screen and (max-width: 767px) {
   #quick-command { min-width: 44px; height: 40px; padding: 0 7px; gap: 5px }
   #quick-command span, html:root .bar #member svg:last-child { display: none }
   html:root .bar #connection { display: grid; grid-template-columns: auto auto; gap: 1px 5px; font-size: 11px; padding: 4px 7px }
@@ -154,8 +170,13 @@
   html:root .bar .brand span, #quick-command svg:last-child { display: none }
   html:root .bar #global-header-inline-back { padding-inline: 3px; font-size: 11px }
   html:root .bar #connection { border: 0; padding-inline: 3px }
-  html:root .bar #connection span { display: none }
-  html:root .bar #connection b { max-width: 46px; overflow-wrap: anywhere }
+  html:root .bar #connection span { display: block; font-size: 9px }
+  html:root .bar #connection b { max-width: 54px; overflow-wrap: anywhere }
+  html:root .bar #connection { font-size: 9px; gap: 1px 3px }
+}
+@media screen and (max-width: 350px) {
+  html:root:not([data-route=home]) .bar .brand { display: none }
+  html:root body > header .bar { gap: 3px; padding-inline: 3px }
 }
 @media print {
   #mobile-nav, #quick-command { display: none }

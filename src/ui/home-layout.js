@@ -1,3 +1,4 @@
+import { iconLabel } from './icons.js';
 import { tileOrder, pageSize } from '../core/tile-order.js';
 
 const pageOf = index => Math.floor(index / pageSize);
@@ -79,7 +80,8 @@ function attachPager({ home, track, pages, buttons, signal }) {
 function control(text, action, value, label, disabled = false) {
   const button = document.createElement('button');
   button.type = 'button';
-  button.textContent = text;
+  if (action === 'step') iconLabel(button, value < 0 ? 'back' : 'arrow');
+  else button.textContent = text;
   button.dataset[action] = value;
   button.setAttribute('aria-label', label);
   button.disabled = disabled;
@@ -90,12 +92,12 @@ function tools(slot, index, count, pages) {
   const group = document.createElement('div');
   group.className = 'tile-tools';
   const name = slot.querySelector('a').children[1].firstChild.textContent;
-  group.append(control('←', 'step', -1, 'Move ' + name + ' earlier', !index));
+  group.append(control('', 'step', -1, 'Move ' + name + ' earlier', !index));
   for (let i = 0; i < pages; i++) {
     const label = 'Move ' + name + ' to page ' + (i + 1);
     group.append(control('P' + (i + 1), 'jump', i, label, pageOf(index) === i));
   }
-  group.append(control('→', 'step', 1, 'Move ' + name + ' later', index === count - 1));
+  group.append(control('', 'step', 1, 'Move ' + name + ' later', index === count - 1));
   return group;
 }
 

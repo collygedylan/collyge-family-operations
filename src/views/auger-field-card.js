@@ -1,3 +1,4 @@
+import { icon } from '../ui/icons.js';
 export const protocol = [
   '30 HP Tractor Rock Auger Bit Checked',
   'Hole Clay Sides Scarified w/ Spud Bar (No Glazed Bathtub)',
@@ -30,7 +31,7 @@ function structure(propagation) {
     </div>
     <div class="sf-body">
       <h3></h3><p data-guide></p>
-      <a class="cfo-btn-secondary" data-map>📍 Show on Satellite Map</a>
+      <a class="cfo-btn-secondary" data-map>${icon('pin')} Show on Satellite Map</a>
       <ul class="sf-crops"></ul>
       ${propagation ? cuttingForm() : ''}
       <p data-note></p>
@@ -92,7 +93,7 @@ export function patchCard(card, task) {
   const button = card.querySelector('.sf-action');
   button.className = done ? 'sf-action cfo-btn-secondary' : 'sf-action cfo-btn-primary';
   button.dataset.action = done ? 'reopen' : 'done';
-  button.textContent = done ? '↶ Reopen job' : '✓ MARK DONE';
+  button.textContent = done ? 'Reopen job' : 'MARK DONE';
   button.setAttribute('aria-label', button.textContent + ' · ' + task.title);
 }
 

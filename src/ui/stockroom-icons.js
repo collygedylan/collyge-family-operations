@@ -41,5 +41,5 @@ const paths = {
 export function icon(name, size = 20) {
   const path = Object.hasOwn(paths, name) ? paths[name] : paths.Box;
   return `<svg aria-hidden="true" style="width:${size}px;height:${size}px" viewBox="0 0 24 24" fill="none"
-    stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+    stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
 }

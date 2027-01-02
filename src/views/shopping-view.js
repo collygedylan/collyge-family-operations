@@ -1,7 +1,8 @@
+import { icon } from '../ui/icons.js';
 import { shoppingLists, decideItems } from '../services/family-commands.js';
 import { escapeHtml as h } from '../ui/stockroom-icons.js';
 
-const actions = { approved: '✓ Approve Selected', denied: '✕ Deny Selected', purchased: 'Mark Purchased' };
+const actions = { approved: 'Approve Selected', denied: 'Deny Selected', purchased: 'Mark Purchased' };
 const tabs = { one_off: 'One-Offs This Trip', staple: 'Weekly Staples' };
 const style = `<style>
 .shop-board { min-width:0;color:var(--cfo-text);margin:.8rem 0;font-variant-numeric:tabular-nums }
@@ -35,6 +36,7 @@ const style = `<style>
 .shop-board p { color:var(--cfo-muted);font-size:.9rem }
 @media (max-width:520px) {
   .shop-board .shop-group button { padding:.35rem .15rem;font-size:.76rem }
+  .shop-board .shop-group [data-batch] { flex-direction:column;gap:.15rem }
   .shop-board .shop-choices { width:100%;padding-left:52px }
   .shop-board .shop-choices button { flex:1 }
 }
@@ -50,8 +52,8 @@ function shoppingRow(row, approve, selected) {
     <button data-decision="approved" data-id="${id}">Approve</button>
     <button data-decision="denied" data-id="${id}">Deny</button></div>` : '';
   const badge = pending
-    ? '<span class="shop-state waiting" title="Waiting for Parent Approval">⏳ WAITING ON PARENT</span>'
-    : '<span class="shop-state">✓ APPROVED</span>';
+    ? '<span class="shop-state waiting" title="Waiting for Parent Approval">' + icon('clock') + ' WAITING ON PARENT</span>'
+    : '<span class="shop-state">' + icon('check') + ' APPROVED</span>';
   return `<li>${check}<div class="shop-title"><strong>${name}</strong>
     <small>${h(row.qty_notes ?? '')}</small>${badge}</div>${choices}</li>`;
 }
@@ -77,7 +79,8 @@ function controls(view) {
   for (const button of host.querySelectorAll('[data-batch]')) {
     const key = button.dataset.decision;
     const n = selectedItems(selected, key).length;
-    button.textContent = actions[key] + ' (' + n + ')';
+    const symbol = { approved: 'check', denied: 'close', purchased: 'basket' }[key];
+    button.innerHTML = icon(symbol) + ' ' + actions[key] + ' (' + n + ')';
     button.disabled = busy || !n;
   }
   for (const el of host.querySelectorAll('[data-pick],[data-id]')) el.disabled = busy;

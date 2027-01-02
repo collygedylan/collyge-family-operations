@@ -1,10 +1,11 @@
+import { iconLabel } from '../ui/icons.js';
 import { clearVaultPin, getVaultPin, householdLogin } from '../core/family-auth.js';
 import { exportPlan, vaultCommand } from '../services/bank-csv-importer.js';
 import {
   accountSelect, accountsPanel, button, card, element, feedPanel, ledgerPanel, mountView as mountBills, note, row
 } from './household-bills-panel.js';
 
-const labels = ['🏦 Accounts & Catch-Up', '🧾 Bills & Auto-Match', '📅 31-Day Ledger & Envelopes', '💳 Live Feed', '🔌 Bank Connections'];
+const labels = ['Accounts & Catch-Up', 'Bills & Auto-Match', '31-Day Ledger & Envelopes', 'Live Feed', 'Bank Connections'];
 const messages = {
   vault_locked: 'Vault locked. Check the PIN or ask the owner to provision it. Wait 30 seconds after an incorrect PIN.',
   unauthorized: 'Sign in again with your authorized family login.',
@@ -148,6 +149,7 @@ function render(view) {
   tabs.setAttribute('aria-label', 'Banking sections');
   for (const [index, label] of labels.entries()) {
     const item = button(label, 'tab', String(index));
+    iconLabel(item, ['bank', 'list', 'calendar', 'wallet', 'refresh'][index], label);
     item.setAttribute('aria-pressed', String(index === view.tab));
     tabs.append(item);
   }
