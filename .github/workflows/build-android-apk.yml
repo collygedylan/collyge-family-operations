@@ -50,7 +50,9 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-$sdk" "build-tools;$sdk.0.0"
           echo "TOOLS=$ANDROID_HOME/build-tools/$sdk.0.0" >> "$GITHUB_ENV"
       - name: Build native web assets and sync plugins
-        run: npm ci && npm run build && npx cap sync android
+        env:
+          CFO_FAMILY_PUBLISHABLE_KEY: ${{ vars.CFO_FAMILY_PUBLISHABLE_KEY }}
+        run: npm ci && npm ci --ignore-scripts --prefix android/family-client && npm run build && npx cap sync android
       - name: Sign release APK
         working-directory: android
         env:

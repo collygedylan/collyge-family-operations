@@ -79,6 +79,15 @@ function flash(root, ctx, { list, status }) {
   };
 }
 
+function legacy(board, ctx) {
+  mountFeed(board, ctx, ui => flash(board, ctx, ui));
+}
+
 export function mountView(root, ctx) {
-  mountFeed(root, ctx, ui => flash(root, ctx, ui));
+  if (ctx.state.username && !ctx.state.preview) {
+    return import('./snap-view.js').then(view => {
+      if (!ctx.signal.aborted) return view.mountView(root, { ...ctx, legacy });
+    });
+  }
+  legacy(root, ctx);
 }

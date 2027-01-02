@@ -1,4 +1,4 @@
-import { build } from 'vite';
+import { build, loadEnv } from 'vite';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
 import { apkRelease } from '../src/services/otaUpdater.ts';
@@ -61,3 +61,27 @@ shell = replaceOnce(shell, /startSession\(\);\s+release.check\(\);\s+registerWor
   'release.check();\n    startSession();');
 const hook = "import { createNativeRelease as createVersionCheck } from './ota-header.js';\n";
 writeFileSync('dist/src/ui/app-shell.js', hook + shell);
+
+function browserKey() {
+  const env = loadEnv('production', process.cwd(), ['CFO_FAMILY_PUBLISHABLE_KEY', 'SUPABASE_ANON_KEY']);
+  if (/^sb_publishable_[\w-]+$/.test(env.CFO_FAMILY_PUBLISHABLE_KEY)) return env.CFO_FAMILY_PUBLISHABLE_KEY;
+  const token = env.SUPABASE_ANON_KEY;
+  if (token?.startsWith('eyJ')) {
+    const claim = JSON.parse(Buffer.from(token.split('.')[1], 'base64url'));
+    if (claim.role === 'anon' && claim.ref === 'rawailbbirtlsfuhjdmb') return token;
+  }
+  throw Error('Missing public family client configuration.');
+}
+
+await build({
+  configFile: false,
+  envDir: false,
+  publicDir: false,
+  define: { FAMILY_PUBLIC_KEY: JSON.stringify(browserKey()) },
+  build: {
+    outDir: 'dist/assets',
+    emptyOutDir: false,
+    lib: { entry: 'android/family-client/index.js', formats: ['es'], fileName: () => 'family-client.js' },
+    rolldownOptions: { output: { codeSplitting: false } }
+  }
+});

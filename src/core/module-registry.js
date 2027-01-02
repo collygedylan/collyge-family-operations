@@ -158,6 +158,7 @@ function routeFor(hash) {
   }
   if (id === 'av' || id === 'crop-stand-av') return { ...workspaces[0], mode: 'av' };
   if (id === 'action-que') return workspaces.find(item => item.id === 'que');
+  if (id === 'snap') return { ...workspaces.find(item => item.id === 'flash'), title: 'Collyge Snap' };
   if (id === 'docks' || id === 'docks-orders') {
     return { ...workspaces.find(item => item.id === 'storefront'), title: 'Docks · Stand & Orders', refreshOnOpen: true };
   }

@@ -26,7 +26,11 @@ jobs:
           node-version: '24'
       - name: Install locked inventory dependencies
         run: npm ci --ignore-scripts
+      - name: Install the locked family client
+        run: npm ci --ignore-scripts --prefix android/family-client
       - name: Strict inventory types and tests
+        env:
+          CFO_FAMILY_PUBLISHABLE_KEY: ${{ vars.CFO_FAMILY_PUBLISHABLE_KEY }}
         run: npm run inventory:test
       - name: AST lock
         run: node scripts/fast-regression-lock.mjs
@@ -40,6 +44,7 @@ jobs:
         run: |
           mkdir _site
           cp -R assets src index.html manifest.webmanifest sw.js version.json .nojekyll _site/
+          cp dist/assets/family-client.js _site/assets/
           node scripts/build-ota.mjs --publish
       - name: Verify and mirror the latest signed Android release on Pages
         env:
