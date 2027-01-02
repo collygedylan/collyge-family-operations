@@ -132,6 +132,10 @@ async function secondAdminChecks(db, admin) {
   await assert.rejects(db.query('delete from cfo_household_vault'), denied);
   const [milk] = await rows(db, "update shopping_items set status='approved' where item_name='Milk' returning *");
   assert.equal(milk.approved_by, uid(admin));
+  const purchased = await rows(db, `update shopping_items set status='purchased',last_purchased_at=now()
+    where status='approved' returning status,last_purchased_at`);
+  assert.equal(purchased.length, 2);
+  assert.ok(purchased.every(item => item.status === 'purchased' && item.last_purchased_at));
   assert.equal((await rows(db, 'delete from shopping_items returning id')).length, 2);
 }
 

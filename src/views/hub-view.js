@@ -3,10 +3,12 @@ import { mountDocs } from '../ui/hub-docs.js';
 import { openInstaller } from '../ui/pwa-install-modal.js';
 import { subscribe } from '../core/cfo-data-client.js';
 import { canOpen, lockVault } from '../services/household-finance-store.js';
-import { escapeHtml as h } from '../ui/stockroom-icons.js';
+import { mountView as mountShopping } from './shopping-view.js';
+import { mountView as mountAccess } from './user-access-view.js';
+export { requestBanner } from './shopping-view.js';
 import {
   familySession, watchFamily, mountView as mountLogin, leaveFamily, shoppingLists, todayBriefing, requestItem,
-  decideItem, familyAction, addMember, changeAccess, permissionKeys, editableFlag
+  familyAction, addMember
 } from './family-hub-client.js';
 
 export function householdLink(username) {
@@ -57,25 +59,18 @@ const style = `<style>
 .family-space article,.family-space details,.family-space dialog{background:#1c1619;color:#faf6f6;border:1px solid #49373d;border-radius:16px;padding:1rem;min-width:0}
 .family-space .am{background:linear-gradient(115deg,#362126,#20191c);border-left:4px solid #ff9e79}
 .family-space h2,.family-space h3{margin:0 0 .65rem}
-.family-space .barrow,.family-space form,.family-space li{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem}
-.family-space .barrow,.family-space li{justify-content:space-between}
+.family-space .barrow,.family-space form{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem}
+.family-space .barrow{justify-content:space-between}
 .family-space .summary{white-space:pre-line;line-height:1.55}
 .family-space button{background:#34262b;color:#fff;border:1px solid #62414a;cursor:pointer}
 .family-space :is(button[aria-pressed=true],button.primary){background:#b1243d;border-color:#e64563}
 .family-space button:disabled{opacity:.55;cursor:default}
 .family-space form{align-items:end}
-.family-space ul{list-style:none;padding:0;margin:0}
-.family-space li{padding:.7rem 0;border-bottom:1px solid #57373e}
-.family-space .pill{font-size:.8rem;border-radius:2rem;color:#ffe2a5;background:#533419;padding:.4rem .65rem}
-.family-space .requests{background:#3d291f;padding:.8rem;margin:.8rem 0;border-radius:12px}
 .family-space summary{font-weight:700;cursor:pointer}
-.family-space .matrix{max-height:60vh;overflow:auto;border-radius:10px}
-.family-space table{border-spacing:0;font-size:.88rem}
-.family-space :is(th,td){padding:.55rem;text-align:center;background:#251b1f;border:1px solid #462d35;min-width:7rem}
-.family-space th{position:sticky;top:0;background:#45272e;z-index:1}
-.family-space th:first-child{left:0;top:auto;text-align:left;min-width:8rem}
-.family-space thead th:first-child{top:0;z-index:2}
-.family-space input[type=checkbox]{width:1.4rem;height:1.4rem;accent-color:#fa617b}
+.family-space [data-panels] { display:grid;min-width:0;gap:1rem;grid-template-columns:minmax(0,1fr) }
+.family-space .matrix { min-width:0 }
+.family-space [data-task=request] label { min-width:0;flex:1 1 10rem }
+.family-space [data-task=request] :is(input,select) { width:100%;min-width:0 }
 .family-space dialog{width:min(94vw,26rem)}
 .family-space dialog::backdrop{background:#000b}
 .family-space dialog form{display:grid;gap:.9rem}
@@ -106,9 +101,7 @@ function workspace(rights) {
     ${rights.admin ? '<button data-act="refresh">Refresh Briefing</button>' : ''}</div>
     <p class="summary"></p></article>
     <article><h2>Shared Walmart &amp; Grocery List</h2>
-    <div data-requests></div>${itemForm(rights.approve)}
-    <div class="hub-actions"><button data-list="one_off">One-Offs This Trip</button>
-    <button data-list="staple">Weekly Staples</button></div><div data-items></div>
+    ${itemForm(rights.approve)}<div data-shopping></div>
     ${rights.approve ? '<button data-act="order" class="primary">Send Approved List to Muse (Walmart)</button>' : ''}
     </article>
     ${rights.manage ? `<details><summary>User &amp; Role Access</summary>
@@ -117,83 +110,45 @@ function workspace(rights) {
     <div class="barrow"><small data-sync></small><button data-act="leave">Disconnect family account</button></div>`;
 }
 
-function shoppingRow(row, canDecide) {
-  const choices = canDecide ? `<div class="barrow">
-    <button data-act="approved" data-id="${h(row.id)}">Approve</button>
-    <button data-act="denied" data-id="${h(row.id)}">Deny</button></div>`
-    : '<span class="pill">Waiting for Parent Approval</span>';
-  return `<li><div><strong>${h(row.item_name)}</strong><small>${h(row.qty_notes)}</small></div>
-    ${row.status === 'pending_approval' ? choices : ''}</li>`;
-}
-
-export function requestBanner(rows, approve) {
-  if (!rows.length) return '';
-  const title = approve ? "Boston's Requests Needing Approval" : 'Pending requests';
-  return `<section class="requests"><h3>${title} (${rows.length})</h3>
-    <ul>${rows.map(row => shoppingRow(row, approve)).join('')}</ul></section>`;
-}
-
-function paintShopping(host, scope, tab) {
-  const lists = shoppingLists(scope.tables.shopping_items ?? []);
-  host.querySelector('[data-requests]').innerHTML = requestBanner(lists.pending, scope.rights.approve);
-  for (const control of host.querySelectorAll('[data-list]')) {
-    control.setAttribute('aria-pressed', String(control.dataset.list === tab));
-  }
-  const rows = lists[tab];
-  host.querySelector('[data-items]').innerHTML = rows.length
-    ? '<ul>' + rows.map(row => shoppingRow(row, false)).join('') + '</ul>'
-    : '<p>No approved items in this list.</p>';
-  const send = host.querySelector('[data-act=order]');
-  if (send) send.disabled = !(lists.staple.length + lists.one_off.length) || Boolean(scope.pending);
-}
-
-function accessCell(scope, row, field) {
-  const label = row.display_name + ' ' + field.replaceAll('_', ' ');
-  return `<td><input type="checkbox" data-field="${h(field)}" data-person="${h(row.email)}"
-    aria-label="${h(label)}" ${row[field] ? 'checked' : ''}
-    ${editableFlag(scope, row, field) ? '' : 'disabled'}></td>`;
-}
-
-function paintMatrix(host, scope) {
-  if (!scope.rights.manage) return;
-  const fields = permissionKeys();
-  const headings = fields.map(key => '<th scope="col">' + key.replaceAll('_', ' ') + '</th>');
-  const rows = scope.people.map(row => `<tr>
-    <th scope="row">${h(row.display_name)}<small>${h(row.role)}</small></th>
-    ${fields.map(field => accessCell(scope, row, field)).join('')}</tr>`);
-  host.querySelector('.matrix').innerHTML = `<table><thead><tr><th scope="col">User / Role</th>
-    ${headings.join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
+function workspaceViews(content, ctx, scope) {
+  if (!scope) return mountLogin(content, ctx);
+  content.innerHTML = workspace(scope.rights);
+  const options = { scope, signal: ctx.signal };
+  const shopping = mountShopping(content.querySelector('[data-shopping]'), options);
+  const matrix = content.querySelector('.matrix');
+  const access = matrix && mountAccess(matrix, options);
+  return () => {
+    content.querySelector('.summary').textContent = todayBriefing(scope.tables.daily_briefings ?? []) ||
+      'No briefing has been published for today.';
+    content.querySelector('[data-sync]').textContent = scope.failure ||
+      (scope.pending ? scope.pending + ' changes waiting to sync' : 'Connected as ' + scope.person.display_name);
+    shopping();
+    access?.();
+    const send = content.querySelector('[data-act=order]');
+    if (!send) return;
+    const lists = shoppingLists(scope.tables.shopping_items ?? []);
+    send.disabled = !(lists.staple.length + lists.one_off.length) || Boolean(scope.pending);
+  };
 }
 
 function panels(host, ctx) {
-  let mode, people, tab = 'one_off';
+  let mode, previous, redraw;
   const content = host.querySelector('[data-panels]');
   function paint() {
     const scope = familySession(ctx.state.username);
     const next = JSON.stringify(scope?.rights ?? null);
-    if (mode !== next && scope) content.innerHTML = workspace(scope.rights);
-    if (mode !== next && !scope) mountLogin(content, ctx);
+    if (mode !== next || scope !== previous) redraw = workspaceViews(content, ctx, scope);
     mode = next;
+    previous = scope;
     const link = host.parentElement.querySelector('[data-household]');
     if (link) {
       link.hidden = !scope?.rights.vault;
       link.style.display = link.hidden ? 'none' : '';
     }
-    if (!scope) return;
-    content.querySelector('.summary').textContent = todayBriefing(scope.tables.daily_briefings ?? []) ||
-      'No briefing has been published for today.';
-    content.querySelector('[data-sync]').textContent = scope.failure ||
-      (scope.pending ? scope.pending + ' changes waiting to sync' : 'Connected as ' + scope.person.display_name);
-    paintShopping(content, scope, tab);
-    if (scope.people !== people) paintMatrix(content, scope);
-    people = scope.people;
+    if (scope) redraw();
   }
   watchFamily(ctx.signal, paint);
   paint();
-  return selected => {
-    tab = selected;
-    paint();
-  };
 }
 
 function commands(host, ctx) {
@@ -202,8 +157,6 @@ function commands(host, ctx) {
   return {
     leave: leaveFamily,
     request: fields => requestItem(active(), fields),
-    approved: data => decideItem(active(), data.id, 'approved'),
-    denied: data => decideItem(active(), data.id, 'denied'),
     refresh: () => familyAction(active(), 'daily-briefing'),
     order: () => familyAction(active(), 'trigger-muse-order'),
     member: () => modal().showModal(),
@@ -211,14 +164,13 @@ function commands(host, ctx) {
     add: async fields => {
       await addMember(active(), fields);
       if (!ctx.signal.aborted) modal().close();
-    },
-    change: data => changeAccess(active(), data.person, data.field, data.value)
+    }
   };
 }
 
 function mountFamily(host, ctx) {
   host.innerHTML = style + '<p role="status" aria-live="polite"></p><div data-panels></div>';
-  const select = panels(host, ctx);
+  panels(host, ctx);
   const actions = commands(host, ctx);
   let busy = false;
   async function dispatch(task, data, form) {
@@ -246,14 +198,6 @@ function mountFamily(host, ctx) {
   };
   host.onclick = event => {
     const data = event.target.closest('button')?.dataset;
-    if (data?.list) select(data.list);
     if (data?.act) dispatch(data.act, data);
-  };
-  host.onchange = event => {
-    const control = event.target;
-    if (!control.dataset.field) return;
-    const value = control.checked;
-    control.checked = !value;
-    dispatch('change', { ...control.dataset, value });
   };
 }

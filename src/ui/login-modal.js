@@ -1,3 +1,4 @@
+import { guardPassword, minimumPasswordLength } from '../services/password-guard.js';
 import { state } from '../core/state.js';
 import { connectFamily, familySession } from '../services/family-session.js';
 import { accounts, accountName, auth, rememberLogin, expireLogin } from '../core/family-auth.js';
@@ -19,7 +20,7 @@ export function syncMessage(code) {
 
 const passkeys = () => Boolean(window.PublicKeyCredential && navigator.credentials);
 const enable = '<button type="button" data-enable>Enable Face ID / Biometric Passkey</button>';
-const password = '<label>New password<input name="next" autocomplete="new-password" minlength="8" maxlength="512" required type="password"></label>' +
+const password = `<label>New password<input name="next" autocomplete="new-password" minlength="${minimumPasswordLength}" maxlength="512" required type="password"></label>` +
   '<label>Confirm password<input name="confirm" autocomplete="new-password" required type="password"></label>';
 
 function fields(mode) {
@@ -35,7 +36,7 @@ function fields(mode) {
   if (mode === 'enroll') return ['Password saved', 'Use a passkey for faster sign-in on this device.',
     enable + '<button type="button" data-skip>Skip for now</button>'];
   const reset = mode === 'reset';
-  return [reset ? 'Choose your password' : 'Passkey & Password', 'Use at least 8 characters.',
+  return [reset ? 'Choose your password' : 'Passkey & Password', `Use at least ${minimumPasswordLength} characters. We check for known breaches when you save.`,
     password + '<button class="primary">Save password</button>' +
     (reset ? '<button type="button" data-back>Back to sign in</button>' :
       (passkeys() && !familySession() ? enable : '') + '<button type="button" data-close>Done</button>')];
@@ -88,13 +89,20 @@ async function submit(view, biometric) {
   }
   if (values.next.value !== values.confirm.value) throw Error('mismatch');
   const scope = familySession();
+  const token = scope ? undefined : auth.session()?.session_token;
+  const next = values.next;
+  const secret = next.value;
+  view.notice.textContent = 'Checking for known password breaches…';
+  await guardPassword(secret);
+  const changed = familySession() !== scope || (!scope && token !== auth.session()?.session_token);
+  if (changed || !view.dialog.open || values.next !== next || secret !== next.value) throw Error('session_expired');
   if (scope) {
-    await changeFamilyPassword(scope, values.next.value);
+    await changeFamilyPassword(scope, secret);
     view.form.reset();
     view.notice.textContent = 'Password changed.';
     return;
   }
-  const session = await auth.changePassword(values.next.value);
+  const session = await auth.changePassword(secret);
   rememberLogin(session);
   if (view.mode === 'reset') history.replaceState(null, '', '#home');
   if (passkeys()) return show(view, 'enroll');
@@ -127,7 +135,10 @@ async function perform(view, button) {
   } catch (error) {
     const messages = {
       password_failed: 'Password change failed. Sign in again and check the new password.',
-      mismatch: 'The passwords do not match.', invalid_password: 'Choose a different password with at least 8 characters.',
+      mismatch: 'The passwords do not match.',
+      invalid_password: `Choose a password with at least ${minimumPasswordLength} characters.`,
+      breached_password: 'This password appeared in a known data breach. Choose a different password.',
+      breach_unavailable: 'The password breach check is unavailable. Please try again.',
       FORBIDDEN: 'Check your username and password.', offline: 'Connect to the internet and try again.',
       auth_unavailable: 'Sign-in service unavailable. Ask the owner to check the web app deployment and Google permissions.',
       reset_unavailable: 'Reset unavailable. Try signing in with the new password or ask the owner to check the deployment.',

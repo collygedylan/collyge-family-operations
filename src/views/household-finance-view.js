@@ -135,6 +135,31 @@ function login(root, mode) {
     ${mode.resume ? '<button type="button" data-resume>Unlock this session</button>' : ''}
     ${status}
   </form>`;
+  if (first) mountImport(root);
+}
+
+function mountImport(root) {
+  const form = root.querySelector('form');
+  root.innerHTML = `<section class="hf-card hf-intro">
+    <h2>Household Finance &amp; Turnaround</h2>
+    <button type="button" data-setup aria-haspopup="dialog">Import household plan</button>
+    </section><dialog aria-label="Import household plan"></dialog>`;
+  const dialog = root.querySelector('dialog');
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.textContent = 'Cancel';
+  cancel.onclick = () => dialog.close();
+  form.append(cancel);
+  dialog.append(form);
+  dialog.oncancel = event => {
+    if (cancel.disabled) event.preventDefault();
+  };
+  dialog.onclose = () => {
+    form.reset();
+    form.querySelector('[role=status]').textContent = '';
+  };
+  root.querySelector('[data-setup]').onclick = () => dialog.showModal();
+  dialog.showModal();
 }
 
 function report(root, text, error = false) {

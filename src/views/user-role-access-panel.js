@@ -1,3 +1,5 @@
+import { familySession, watchFamily } from '../services/family-session.js';
+import { mountView as mountMatrix } from './user-access-view.js';
 import * as client from '../core/cfo-data-client.js';
 import { canAccess, isManager, moduleAccess, requireManager } from '../core/family-auth.js';
 import { openConfirmModal } from '../ui/cfo-custom-controls.js';
@@ -162,9 +164,25 @@ function paintMatrix(view) {
   view.buttons.forEach((button, index) => button.setAttribute('aria-pressed', String(Boolean(index) === byUser)));
 }
 
+function familyPanel(container, ctx, scope) {
+  const lifecycle = new AbortController();
+  const signal = AbortSignal.any([lifecycle.signal, ctx.signal, scope.signal]);
+  const update = mountMatrix(container, { scope, signal });
+  const panel = container.firstElementChild;
+  const observer = new MutationObserver(() => {
+    if (!container.contains(panel)) lifecycle.abort();
+  });
+  observer.observe(container, { childList: true });
+  signal.addEventListener('abort', () => observer.disconnect(), { once: true });
+  watchFamily(signal, update);
+  return update;
+}
+
 export function mountView(container, ctx) {
   requireManager(ctx.state);
   if (moduleAccess(ctx.state.username, 'user_role_access') === 'HIDDEN') throw Error('Access denied.');
+  const scope = familySession(ctx.state.username);
+  if (scope) return familyPanel(container, ctx, scope);
   container.innerHTML = '<div class="mg-toolbar"><div class="mg-tabs">' +
     '<button>Change By Role</button><button>Change By User</button></div></div>' +
     '<div class="mg-status" role="status">Loading permissions…</div><div class="mg-scroll"></div>';

@@ -37,12 +37,26 @@ export async function requestItem(scope, fields) {
 }
 
 export async function decideItem(scope, id, status) {
+  return decideItems(scope, [id], status);
+}
+
+export async function decideItems(scope, ids, status) {
   check(scope, 'approve');
-  if (!['approved', 'denied'].includes(status)) throw Error('Unknown decision.');
-  const result = await scope.client.from('shopping_items').update({ status })
-    .eq('id', id).eq('status', 'pending_approval').select('id,status').single().throwOnError();
-  if (result.data.status !== status) throw Error('Approval was not confirmed.');
+  if (!['approved', 'denied', 'purchased'].includes(status)) throw Error('Unknown decision.');
+  const unique = new Set(ids);
+  if (!unique.size || unique.size !== ids.length) throw Error('Check selected items.');
+  const prior = status === 'purchased' ? 'approved' : 'pending_approval';
+  const ready = scope.tables.shopping_items.filter(row => unique.has(row.id) && row.status === prior);
+  if (ready.length !== ids.length) throw Error('Selection has changed.');
+  const patch = { status };
+  if (status === 'purchased') patch.last_purchased_at = new Date().toISOString();
+  const { data } = await scope.client.from('shopping_items').update(patch)
+    .in('id', ids).eq('status', prior).select('id,status').throwOnError();
   await scope.sync.refresh(['shopping_items']);
+  for (const row of data) {
+    if (row.status === status) unique.delete(row.id);
+  }
+  if (unique.size) throw Error('Some decisions were not confirmed.');
 }
 
 export async function familyAction(scope, name) {
@@ -70,13 +84,32 @@ export function editableFlag(scope, row, field) {
   return scope.person.email !== row.email || !['can_manage_user_access', 'is_active'].includes(field);
 }
 
-export async function changeAccess(scope, email, field, value) {
+export function permissionTargets(scope, subject, field) {
+  const role = subject?.role;
+  const byRole = ['admin', 'kid'].includes(role);
+  const matches = row => byRole ? row.is_active && row.role === role : row.email === subject;
+  return scope.people.filter(row => matches(row) && editableFlag(scope, row, field));
+}
+
+async function persistPermission(scope, row, field, value) {
+  const { data } = await scope.client.from('user_access').update({ [field]: value })
+    .eq('email', row.email).eq('updated_at', row.updated_at).select('email').single().throwOnError();
+  if (data?.email !== row.email) throw Error('Permission not confirmed.');
+}
+
+export async function changeAccess(scope, subject, field, value) {
   check(scope, 'manage');
-  const person = scope.people.find(row => row.email === email);
-  if (!person || typeof value !== 'boolean' || !editableFlag(scope, person, field)) throw Error('Protected permission.');
-  await scope.client.from('user_access').update({ [field]: value })
-    .eq('email', email).eq('updated_at', person.updated_at).select('email').single().throwOnError();
+  const targets = permissionTargets(scope, subject, field);
+  if (!targets.length || typeof value !== 'boolean') throw Error('Protected permission.');
+  const changed = targets.filter(row => row[field] !== value);
+  const results = await Promise.allSettled(changed.map(row => persistPermission(scope, row, field, value)));
+  if (scope.checking) await scope.checking;
+  scope.signal.throwIfAborted();
   await refreshAccess(scope);
+  const confirmed = new Set(scope.people.filter(row => row[field] === value).map(row => row.email));
+  if (results.some(result => result.status === 'rejected') || targets.some(row => !confirmed.has(row.email))) {
+    throw Error('Some permissions were not confirmed.');
+  }
 }
 
 export async function addMember(scope, input) {

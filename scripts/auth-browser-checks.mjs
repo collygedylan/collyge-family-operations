@@ -30,6 +30,11 @@ function installMock() {
   let pending;
   window.fetch = async (input, options) => {
     const url = new URL(input.url || input, location.href);
+    if (url.hostname === 'api.pwnedpasswords.com') {
+      if (!/^\/range\/[A-F0-9]{5}$/.test(url.pathname) || url.search || options.body) throw Error('Range request');
+      const body = window.rangeFixture ?? '0'.repeat(35) + ':0';
+      return new Response(body);
+    }
     if (url.hostname === 'api.open-meteo.com') return Response.json({ current: { temperature_2m: 75 }, daily: {} });
     if (!url.pathname.endsWith('/exec')) return native(input, options);
     const body = JSON.parse(options?.body || '{}');
@@ -38,7 +43,7 @@ function installMock() {
       return send(identity(pending, body.password === 'fixture-initial'));
     }
     if (body.action === 'auth_change_password') {
-      if (!body.session_token || body.new_password?.length !== 8 || Object.keys(body).length !== 3) throw Error('Reset contract');
+      if (!body.session_token || body.new_password?.length !== 12 || Object.keys(body).length !== 3) throw Error('Reset contract');
       return send(identity(pending, false));
     }
     if (body.action.endsWith('_options')) return send({ options: {} });
@@ -145,14 +150,23 @@ export async function loginScreen(username, first, biometric) {
     if (get('#signin-title').textContent !== 'Choose your password' || /activation/i.test(get('#signin').innerText)) throw Error('Reset copy');
     const inputs = [...form.querySelectorAll('input')];
     if (inputs.map(item => item.name).join() !== 'next,confirm' || inputs.some(input => input.type !== 'password')) throw Error('Extra fields');
-    form.elements.next.value = form.elements.confirm.value = 'test123';
-    if (form.elements.next.minLength !== 8) throw Error('Password length');
-    form.elements.next.value = 'test1234';
+    if (form.elements.next.minLength !== 12) throw Error('Password length');
+    form.elements.next.value = crypto.randomUUID();
+    form.elements.confirm.value = crypto.randomUUID();
     form.requestSubmit();
     await until(() => get('#sync-error').textContent.includes('do not match'));
     form.elements.confirm.value = form.elements.next.value;
+    const bytes = new TextEncoder().encode(form.elements.next.value);
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', bytes));
+    window.rangeFixture = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('').slice(5) + ':2';
+    form.requestSubmit();
+    await until(() => get('#sync-error').textContent.includes('appeared in a known data breach'));
+    delete window.rangeFixture;
+    const candidate = crypto.randomUUID().slice(0, 12);
+    form.elements.next.value = form.elements.confirm.value = candidate;
     form.requestSubmit();
     await until(() => get('[data-enable]'));
+    if (localStorage.getItem('cfo.session.v2').includes(candidate)) throw Error('Stored new password');
     const active = JSON.parse(localStorage.getItem('cfo.session.v2'));
     if (active?.user.username !== username || active.must_reset_password !== false) throw Error('Missing session before prompt');
     if (!get('[data-skip]')) throw Error('No passkey skip');
@@ -162,7 +176,7 @@ export async function loginScreen(username, first, biometric) {
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   if (first && (location.hash !== '#home' || get('#view-home').hidden || !get('[data-module=boston-tracker]') ||
       !get('[data-module=stockroom]'))) throw Error('Missing signed-in Home');
-  if (/fixture-initial|test1234/.test(localStorage.getItem('cfo.session.v2'))) throw Error('Stored input credential');
+  if (/fixture-initial/.test(localStorage.getItem('cfo.session.v2'))) throw Error('Stored input credential');
 }
 
 export async function switchAccount(run, name, first = false, biometric = false) {
@@ -184,7 +198,67 @@ export async function switchAccount(run, name, first = false, biometric = false)
   await run(loginScreen, name, first, biometric);
 }
 
+async function verifyPermissionGrid() {
+  const { mountView } = await import('./src/views/user-access-view.js');
+  const people = ['admin', 'admin', 'kid', 'kid'].map((role, i) => ({
+    role, email: i + '@example.invalid', display_name: 'Member ' + i, is_active: true, can_edit_que: false
+  }));
+  const lifecycle = new AbortController();
+  const client = { from() { throw Error('Simulated write failure'); } };
+  const scope = { people, person: people[0], rights: { manage: true }, client, signal: lifecycle.signal };
+  const host = document.createElement('section');
+  document.body.append(host);
+  try {
+    mountView(host, { scope, signal: lifecycle.signal });
+    const grid = host.querySelector('.ua-scroll');
+    const pills = () => Array.from(grid.querySelectorAll('[data-key=can_edit_que]'), button => button.textContent);
+    if (grid.querySelectorAll('tr').length !== 3) throw Error('Missing role matrix');
+    grid.querySelector('[data-key=can_edit_que]').click();
+    host.querySelector('[data-mode=user]').click();
+    if (pills().join() !== 'Y,Y,N,N') throw Error('Role projection must be synchronous');
+    for (let n = 0; n < 40 && grid.ariaBusy === 'true'; n++) await new Promise(resolve => setTimeout(resolve, 10));
+    if (pills().join() !== 'N,N,N,N') throw Error('Failed permissions must roll back');
+    host.querySelector('[data-category="2"]').click();
+    if (!grid.querySelector('[data-key=is_active]').disabled) throw Error('Self-lockout');
+    if (grid.querySelector('[data-key=can_view_finance_vault]:enabled')) throw Error('Unexpected vault grant');
+    host.querySelector('[data-category="1"]').click();
+    if (!grid.querySelector('[data-key=can_edit_drive_mode]')) throw Error('Missing farm category');
+  } finally {
+    lifecycle.abort();
+    host.remove();
+  }
+}
+
+async function verifyShoppingSelections() {
+  const { mountView } = await import('./src/views/shopping-view.js');
+  const shopping_items = ['pending_approval', 'pending_approval', 'approved'].map((status, i) => ({
+    id: String(i), item_name: 'Grocery ' + i, category: 'one_off', status
+  }));
+  const lifecycle = new AbortController();
+  const scope = { rights: { active: true, approve: true }, tables: { shopping_items }, signal: lifecycle.signal };
+  const host = document.createElement('section');
+  document.body.append(host);
+  try {
+    const update = mountView(host, { scope, signal: lifecycle.signal });
+    const counts = () => Array.from(host.querySelectorAll('[data-batch]'), b => b.textContent.match(/\d+/)[0]);
+    for (const item of host.querySelectorAll('[data-pick]')) item.click();
+    if (counts().join() !== '2,2,1') throw Error('Selection status filters');
+    scope.tables.shopping_items = shopping_items.map(row => ({ ...row, status: 'approved' }));
+    update();
+    if (counts().join() !== '0,0,1') throw Error('Approval carried over to purchase');
+    host.querySelector('[data-list=staple]').click();
+    if (counts().join() !== '0,0,0') throw Error('Hidden selection');
+  } finally {
+    lifecycle.abort();
+    host.remove();
+  }
+}
+
 export async function verifyAdmin(run, openRoute, second = false) {
+  if (!second) {
+    await run(verifyPermissionGrid);
+    await run(verifyShoppingSelections);
+  }
   await run(openRoute, 'table-management');
   await run(async () => {
     const tabs = document.querySelectorAll('.managers > .mg-tabs button');

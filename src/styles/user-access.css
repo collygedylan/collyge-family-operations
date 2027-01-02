@@ -1,0 +1,130 @@
+.ua-matrix {
+  display: grid;
+  gap: .8rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  max-height: min(72dvh, 44rem);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  color: var(--cfo-text);
+  color-scheme: dark;
+  padding-top: .5rem;
+}
+.ua-matrix .ua-modes, .ua-matrix .ua-groups {
+  display: flex;
+  gap: .3rem;
+  border-radius: 16px;
+  padding: .25rem;
+  background: var(--cfo-bg-base);
+  border: 1px solid var(--cfo-border-subtle);
+}
+.ua-matrix .ua-modes { width: min(100%, 26rem) }
+.ua-matrix :is(.ua-modes, .ua-groups) button {
+  min-height: 44px;
+  font-size: .85rem;
+  font-weight: 650;
+  letter-spacing: 0;
+  padding: .45rem;
+  border-radius: 12px;
+  color: var(--cfo-secondary);
+  line-height: 1.25;
+  background: transparent;
+  cursor: pointer;
+  border: 1px solid transparent;
+  flex: 1 1 0;
+  min-width: 0;
+  transition: background var(--cfo-motion);
+}
+.ua-matrix .ua-modes button[aria-pressed=true] {
+  color: var(--cfo-text);
+  background: var(--cfo-primary);
+  border-color: var(--cfo-cta-edge);
+}
+.ua-matrix .ua-groups button[aria-pressed=true] {
+  color: var(--cfo-highlight);
+  background: #3a1419;
+  border-color: var(--cfo-border);
+}
+.ua-matrix :is(.ua-help, [role=status]) {
+  font-size: .84rem;
+  color: var(--cfo-secondary);
+  margin: 0;
+  line-height: 1.35;
+}
+.ua-matrix [role=status] { color: var(--cfo-highlight) }
+.ua-matrix .ua-feedback { min-height: 1.2rem }
+.ua-matrix .ua-scroll {
+  overflow: auto;
+  min-width: 0;
+  min-height: 0;
+  overscroll-behavior: contain;
+  border: 1px solid var(--cfo-border);
+  border-radius: 14px;
+  scroll-padding: 5rem .5rem .5rem 8.5rem;
+}
+.ua-matrix table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: .9rem;
+  background: var(--cfo-surface-1);
+}
+.ua-matrix :is(th, td) {
+  padding: .45rem;
+  min-width: 6.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--cfo-border-subtle);
+  text-align: center;
+}
+.ua-matrix thead { position: sticky; top: 0; z-index: 2 }
+.ua-matrix thead th {
+  background: #33191e;
+  height: 3.8rem;
+  font-size: .79rem;
+  font-weight: 650;
+  line-height: 1.25;
+  white-space: normal;
+}
+.ua-matrix th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  text-align: left;
+  background: #241317;
+  border-right: 1px solid var(--cfo-border);
+  min-width: 7rem;
+  max-width: 10rem;
+  overflow-wrap: anywhere;
+}
+.ua-matrix thead th:first-child { background: #44191e }
+.ua-matrix th small { display: block; color: var(--cfo-muted); font-weight: 500 }
+.ua-matrix .ua-scroll button[data-key] {
+  min-width: 54px;
+  min-height: 40px;
+  box-sizing: border-box;
+  font: 800 .88rem/1 system-ui;
+  border-radius: 999px;
+  border: 1px solid #ef444480;
+  color: #fecaca;
+  background: #581620;
+  cursor: pointer;
+}
+.ua-matrix button[data-key][aria-pressed=true] { color: #a7f3d0; background: #064e3b; border-color: #10b98177 }
+.ua-matrix button[data-key][aria-pressed=mixed] { color: #fde68a; background: #462b14; border-color: #f59e0b66 }
+.ua-matrix button[data-key]:disabled { cursor: not-allowed; opacity: .65; border-style: dashed }
+.ua-matrix [aria-busy=true] button { cursor: progress }
+.ua-matrix button:focus-visible { outline: 2px solid var(--cfo-highlight); outline-offset: 1px }
+@media (max-width: 540px) {
+  .ua-matrix { gap: .5rem }
+  .ua-matrix .ua-groups { gap: .12rem; padding: .14rem }
+  .ua-matrix .ua-groups button { padding: .4rem .15rem; font-size: .74rem; overflow-wrap: anywhere; text-wrap: balance }
+  .ua-matrix .ua-modes button { font-size: .8rem; padding: .25rem }
+  .ua-matrix .ua-scroll button[data-key] { min-height: 44px }
+  .ua-matrix :is(th, td) { min-width: 5.75rem }
+}
+@media (max-height: 540px) {
+  .ua-matrix { max-height: 31rem }
+  .managers .mg-shell:has(.ua-matrix) { max-height: none }
+}

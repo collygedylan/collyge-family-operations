@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'cfo-v01.02.27.03';
+const CACHE_VERSION = 'cfo-v01.02.27.04';
 const prefix = 'collyge-family-operations-';
 const cacheName = prefix + CACHE_VERSION;
 const files = [
@@ -6,6 +6,8 @@ const files = [
   './src/styles/field-keypad.css', './src/styles/drive-workspace.css', './src/styles/stock-workspace.css',
   './src/ui/field-keypad.js', './src/ui/field-keypad-drive.js', './src/ui/field-keypad-stock.js',
   './src/ui/home-dashboard.js', './src/ui/quick-find.js',
+  './src/services/password-guard.js', './src/views/user-access-view.js', './src/views/shopping-view.js',
+  './src/styles/user-access.css', './src/styles/social.css',
   './src/services/family-session.js', './src/services/family-commands.js', './src/services/ops-sync.js',
   './src/services/family-workspace.js', './src/services/workspace-records.js', './src/views/family-hub-client.js',
   './assets/inventory-stock/kobalt-9023832.webp', './assets/inventory-stock/project-source-6565079.webp',

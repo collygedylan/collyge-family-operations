@@ -1,3 +1,5 @@
+import { familySession, watchFamily } from '../services/family-session.js';
+import { mountView as mountShopping } from './shopping-view.js';
 import { canAccess } from '../core/family-auth.js';
 import { subscribe } from '../core/cfo-data-client.js';
 import { rowMetrics } from './drive-av-view.js';
@@ -15,6 +17,13 @@ const reasons = {
 const style = `
 .que { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
 .que .q-line { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.que .q-family:not([hidden]) { padding:1rem;min-width:0;border:1px solid var(--cfo-border);border-radius:18px;
+  backdrop-filter:var(--cfo-blur);background:var(--cfo-surface-1) }
+.que .q-family h2 { margin:0;font-size:1.05rem }
+.que .q-events { display:flex;gap:.6rem;overflow:auto }
+.que .q-event { flex:0 0 min(16rem,100%);border:1px solid var(--cfo-border-subtle);border-radius:14px;
+  padding:.75rem;background:var(--cfo-surface-2);overflow-wrap:anywhere;display:grid;gap:.4rem }
+.que .q-event .q-date { margin:0;justify-self:start }
 .que .q-tabs { display:grid; grid-template-columns:1fr 1fr 1.3fr; gap:4px; background:#09090ba8; padding:4px; border-radius:15px; }
 .que .q-tabs button { border-radius:11px; padding:5px 2px; line-height:1.25; flex-direction:column; }
 .que .q-tabs b { font-size:17px; font-variant-numeric:tabular-nums; }
@@ -239,6 +248,60 @@ function filter(view, all) {
   render(view);
 }
 
+const central = { timeZone: 'America/Chicago' };
+const localDay = new Intl.DateTimeFormat('sv-SE', central);
+const localTime = new Intl.DateTimeFormat('en-US', { ...central, timeStyle: 'short' });
+
+export function eventPill(starts) {
+  if (!starts) return;
+  const instant = new Date(starts);
+  if (!Number.isFinite(+instant)) return;
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(starts) ? starts : localDay.format(instant);
+  if (starts === day && instant.toISOString().slice(0, 10) !== day) return;
+  const { color, label } = planPill(day);
+  return { color, label: starts === day ? label : label + ' · ' + localTime.format(instant) };
+}
+
+function events(host, rows) {
+  const cards = node('div', null, 'q-events');
+  host.replaceChildren();
+  for (const event of rows) {
+    const pill = eventPill(event.starts_at);
+    if (!pill) continue;
+    const date = node('time', pill.label, 'q-date');
+    date.dateTime = event.starts_at;
+    date.style.backgroundColor = pill.color;
+    const card = node('article', null, 'q-event');
+    card.append(date, node('strong', event.title));
+    if (event.notes) card.append(node('span', event.notes, 'q-muted'));
+    cards.append(card);
+  }
+  if (cards.childElementCount) host.append(node('h3', 'Family Events'), cards);
+}
+
+function mountFamilyQue(host, ctx) {
+  let previous, approve, redraw;
+  function update() {
+    const scope = familySession(ctx.state.username);
+    host.hidden = !scope?.rights.active;
+    if (host.hidden) {
+      previous = undefined;
+      redraw = undefined;
+      return host.replaceChildren();
+    }
+    if (previous !== scope || approve !== scope.rights.approve) {
+      const board = node('div');
+      host.replaceChildren(node('h2', 'Family Que · Shared Walmart List'), board, node('div'));
+      redraw = mountShopping(board, { scope, signal: ctx.signal });
+      previous = scope;
+      approve = scope.rights.approve;
+    } else redraw();
+    events(host.lastElementChild, scope.tables.family_events ?? []);
+  }
+  watchFamily(ctx.signal, update);
+  update();
+}
+
 export function mountView(container, ctx) {
   const root = node('section', null, 'que');
   const bar = node('div', null, 'q-tabs');
@@ -247,7 +310,10 @@ export function mountView(container, ctx) {
   notice.setAttribute('role', 'status');
   const list = node('div', null, 'op-list');
   const dialog = createDialog();
-  root.append(node('style', style), bar, tools, notice, list, dialog);
+  const family = node('section', null, 'q-family');
+  family.hidden = true;
+  root.append(node('style', style), family, bar, tools, notice, list, dialog);
+  if (ctx.state.username && !ctx.state.preview) mountFamilyQue(family, ctx);
   container.replaceChildren(root);
   const view = { root, bar, tools, ctx, notice, list, dialog, tab: 'REQUEST', all: false };
   const refresh = () => {
