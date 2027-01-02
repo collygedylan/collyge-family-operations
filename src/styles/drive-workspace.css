@@ -107,6 +107,7 @@
   }
   #app #workspace .drive .farm-card:has(.build-parts[open]) {
     height: auto;
+    row-gap: 3px;
     border-color: #a9363d;
   }
   #workspace .drive .funnel-card .op-head {
@@ -183,6 +184,8 @@
   .drive .funnel-card :is(.build-pills,.stake-strip) { margin: 0 }
   #workspace .drive .build-parts summary { min-height: 0; padding-block: 3px }
   #workspace .drive .build-parts :is(th,td) { padding-block: 3px; height: auto; min-height: 0 }
+  .drive .build-parts table:not(:has(tfoot)) { table-layout: auto }
+  .drive .build-parts table:not(:has(tfoot)) tr > :first-child { width: 29% }
   .drive .build-parts thead { position: sticky; top: 25px; background: #37171f }
 }
 @media screen and (max-width: 500px) {
