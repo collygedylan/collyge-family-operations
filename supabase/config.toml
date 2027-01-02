@@ -10,3 +10,12 @@ additional_redirect_urls = [
   "https://collyge.com/**",
 ]
 enable_signup = false
+
+[functions.mcp]
+verify_jwt = false
+
+[functions.daily-briefing]
+verify_jwt = false
+
+[functions.trigger-muse-order]
+verify_jwt = true
