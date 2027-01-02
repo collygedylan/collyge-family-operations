@@ -19,3 +19,6 @@ verify_jwt = false
 
 [functions.trigger-muse-order]
 verify_jwt = true
+
+[functions.plaid-arvest-sync]
+verify_jwt = false

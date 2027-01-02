@@ -1,3 +1,5 @@
+import { accounts as bankAccounts, bankSession, combined, hydrateBalances, openingPlan } from '../services/plaid-arvest.js';
+import { balanceField, mountView as mountArvest } from './household-finance-arvest.js';
 import { icon } from '../ui/icons.js';
 import { allocation, bridge, canOpen, createVault, lockVault, monthly, PlanInputError } from '../services/household-finance-store.js';
 import { familySession } from './family-hub-client.js';
@@ -19,26 +21,28 @@ function tile(label, value, note) {
   return `<div class="hf-tile"><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`;
 }
 
-function accounts(p, flow) {
+function accounts(p, flow, matched) {
+  const balance = id => balanceField(id, matched[id], (key, label) => field(p, key, label), money);
   const k = monthly(p);
   const payroll = p.schedule[0].done;
   return `<section class="hf-card">
     <h2>Checking &amp; paydays</h2>
-    <small>Opening balances · exclude Card ••7319 from checking.</small>
+    <small>Available balance is used first, then current. Edit a balance to override it for this session.
+      Leaving the field saves your manual amount to the encrypted plan.</small>
     <div class="hf-grid">
       <button data-mode="pooled" aria-pressed="${p.pooled}">Pooled · ${money(p.average + p.school)}/mo</button>
       <button data-mode="split" aria-pressed="${!p.pooled}">Custom split / Dylan only</button>
     </div>
     ${p.pooled ? '' : field(p, 'split', 'School pay contributed monthly · $0 for Dylan only')}
     <div class="hf-grid">
-      <div class="hf-tile">${field(p, 'checking', 'Arvest ••2435 · Bills vault')}
-        <small>Opening · ${money(p.floor)} floor</small>
+      <div class="hf-tile">${balance('checking')}
+        <small>Bills · ${money(p.floor)} floor</small>
         <button data-field="schedule:0" aria-pressed="${payroll}">${payroll ? icon('check') + ' Dec 30 posted' : 'Mark Dec 30 payroll posted'}</button>
       </div>
-      <div class="hf-tile">${field(p, 'weekly', 'Arvest ••9464 · Weekly spend & farm')}
-        <small>Opening · combined Dylan checking</small><strong>${money(p.checking + p.weekly)}</strong></div>
-      <div class="hf-tile">${field(p, 'partner', 'Arvest ••2367 · Clarissa')}
-        ${field(p, 'transfer', 'Pre-Jan 15 bridge from ••2367')}</div>
+      <div class="hf-tile">${balance('weekly')}
+        <small>Combined checking · all three</small><strong data-combined aria-live="polite">${money(combined(p))}</strong></div>
+      <div class="hf-tile">${balance('partner')}
+        ${field(p, 'transfer', 'Pre-Jan 15 bridge from Clarissa')}</div>
     </div>
     <p>Dylan · ${money(p.pay)}–${money(p.high)} on the 15th &amp; 30th · ${money(p.average)}/mo average<br>
       Clarissa · ${money(p.school)} near the 15th</p>
@@ -73,8 +77,8 @@ function timeline(plan, flow) {
     </div>
     <p class="${flow.gap ? 'hf-danger' : ''}">${money(before)} before Jan 15 · ${money(flow.gap)} bridge needed</p>
     <small>Assumes Tinker on Jan 15. Food, gas and grouped subscriptions appear at period end. Earlier spending reduces available cash.</small>
-    <div class="hf-row"><b>Dec 30 · Arvest ••2435 opening</b><strong>${money(plan.checking)}</strong></div>
-    ${plan.transfer ? `<div class="hf-row">Bridge from ••2367<strong>${money(plan.transfer)}</strong></div>` : ''}
+    <div class="hf-row"><b>Dec 30 · Bills opening</b><strong>${money(plan.checking)}</strong></div>
+    ${plan.transfer ? `<div class="hf-row">Bridge from Clarissa<strong>${money(plan.transfer)}</strong></div>` : ''}
     <small>Marking an item updates posted cash. Projection includes all rows.</small>
     ${flow.rows.map(entry).join('')}
   </section>`;
@@ -85,7 +89,7 @@ function savings(p) {
   const actions = p.cuts.map((row, i) => `<label class="hf-check">
     <input type="checkbox" data-field="cuts:${i}" ${row.done ? 'checked' : ''}>
     <span>${safe(row.title)}</span></label>`);
-  return `<details><summary>DO NOT DOUBLE-PAY · settled or superseded</summary>
+  return `<details data-settled><summary>DO NOT DOUBLE-PAY · settled or superseded</summary>
       <ul>${p.settled.map(item => `<li>${safe(item)}</li>`).join('')}</ul></details>
     <section class="hf-card"><h2>Keep everything, slim every bill</h2>
       <p>${money(p.subscriptions)} → ${money(monthly(p).kept)}/mo · ${money(done)} marked saved</p>
@@ -112,12 +116,18 @@ function farm(p, posted) {
   </section>`;
 }
 
-function render(root, plan, offline) {
+function render(root, saved, options) {
+  const { bank, offline, request } = options;
+  const { display, matched } = hydrateBalances(saved, bank);
+  const plan = openingPlan(display, matched.checking.live);
   const flow = bridge(plan);
-  const expanded = root.querySelector('details')?.open;
-  root.innerHTML = `<div class="hf-row hf-banner">${status}${lock}</div>
-    ${accounts(plan, flow)}${timeline(plan, flow)}${savings(plan)}${farm(plan, flow.posted)}`;
-  root.querySelector('details').open = Boolean(expanded);
+  const expanded = root.querySelector('[data-settled]')?.open;
+  root.innerHTML = `<div class="hf-row hf-banner">
+    <div><h2>Household Finance &amp; Turnaround</h2>${status}</div>${lock}</div>
+    <section class="hf-card hf-bank" data-bank-bar></section>
+    ${accounts(display, flow, matched)}${timeline(plan, flow)}${savings(plan)}${farm(plan, flow.posted)}`;
+  root.querySelector('[data-settled]').open = Boolean(expanded);
+  mountArvest(root, { bank, money, request });
   if (offline) disable(root, true);
   report(root, offline ? 'Encrypted cache · read only' : 'Encrypted household record verified');
 }
@@ -170,7 +180,7 @@ function report(root, text, error = false) {
 }
 
 function disable(root, busy) {
-  for (const element of root.querySelectorAll('input,textarea,button:not([data-lock])')) element.disabled = busy;
+  for (const element of root.querySelectorAll('input,textarea,button:not([data-lock],[data-bank=open])')) element.disabled = busy;
 }
 
 function credentials(form) {
@@ -183,22 +193,33 @@ function credentials(form) {
 function wire(root, ctx, vault, mode, close) {
   let busy = false;
   let plan;
-  async function run(task) {
+  const bank = bankSession(familySession(ctx.state.username), ctx.signal);
+  const request = (command, id) => run(async () => {
+    await bank.request(command, id);
+    return plan;
+  });
+  const options = { bank, request, offline: mode.offline };
+  async function run(task, field) {
     if (busy || ctx.signal.aborted) return;
     busy = true;
     report(root, 'Checking the encrypted record…');
+    const note = root.querySelector('[data-bank-bar] [aria-live]');
+    if (note) note.textContent = 'Working…';
     try {
       const result = task();
       disable(root, true);
       const next = await result;
       vault.check();
+      if (!plan && !mode.offline) await bank.request('status');
+      vault.check();
+      if (Object.hasOwn(bankAccounts, field)) bank.manual.add(field);
       plan = next;
-      render(root, plan, mode.offline);
+      render(root, plan, options);
       if (vault.cacheError()) report(root, 'Record verified · device cache unavailable', true);
     } catch (error) {
       if (ctx.signal.aborted) return;
       if (error.code === 403 || !canOpen(ctx.state.username) || ctx.state.username !== ctx.route.viewer) return close();
-      if (plan) render(root, plan, mode.offline);
+      if (plan) render(root, plan, options);
       else disable(root, false);
       const message = plan ? 'Save failed. Reload the vault before retrying.' : 'Check the passphrase, seed and connection.';
       report(root, error instanceof PlanInputError ? error.message : message, true);
@@ -223,7 +244,7 @@ function wire(root, ctx, vault, mode, close) {
   root.onchange = ({ target }) => {
     if (!target.dataset.field) return;
     const value = target.type === 'checkbox' ? target.checked : target.value;
-    run(() => vault.edit(target.dataset.field, value));
+    run(() => vault.edit(target.dataset.field, value), target.dataset.field);
   };
 }
 
@@ -237,7 +258,7 @@ function watchSession(root, ctx, close) {
   window.addEventListener('cfo-sign-out', close, options);
   ctx.signal.addEventListener('abort', () => {
     root.replaceChildren();
-    root.onsubmit = root.onclick = root.onchange = null;
+    root.onsubmit = root.onclick = root.onchange = root.oninput = root.onkeydown = null;
   }, { once: true });
 }
 
