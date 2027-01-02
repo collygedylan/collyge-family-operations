@@ -11,6 +11,12 @@ import { quantity } from '../engine/agronomy-lifecycle-engine.js';
 import { renderCustomDropdown } from '../ui/cfo-custom-controls.js';
 import { attachCardPhoto } from '../ui/gesture-photo-viewer.js';
 import { mountView as openDetail } from './item-detail-keypad-sheet.js';
+import { fieldStyles } from '../ui/field-keypad.js';
+import { buildCounters, editCounts, phAlert, rowMetrics } from '../ui/field-keypad-drive.js';
+import { openCutSheet } from '../ui/drive-cut-sheet.js';
+import { areaRows, blocks } from '../engine/drive-build.js';
+export { rowMetrics };
+
 const zones = [...zoneOptions, ['BLD-SHP', 'Wood Shop SKUs']];
 const statuses = [['', 'All statuses'], ['open', 'Open'], ['locked', '✅ Completed'],
   ['alert', 'pH Alert'], ['stale', 'Fresh Photo Needed']];
@@ -22,7 +28,7 @@ function picker(name, label) {
 function layout(av, catalog) {
   const shop = catalog.filter(row => row.plantingType === 'WOODSHOP').length;
   const active = 'aria-current="page"';
-  return `
+  return `${av ? '' : fieldStyles('drive-workspace')}
     <nav class="drive-switch cfo-tab-bar" aria-label="Field mode">
       <a href="#drive-mode" ${av ? '' : active}>🚜 Drive Mode</a>
       <a href="#av" ${av ? active : ''}>📦 Crop &amp; Stand AV</a>
@@ -39,9 +45,6 @@ export function driveRows(snapshot, av, rows = listCanonicalFarmRows(snapshot)) 
   if (av) return rows.filter(row => row.readyMatchQty > 0).sort((a, b) => b.readyMatchQty - a.readyMatchQty);
   return rows.sort((a, b) => a.blockCode.localeCompare(b.blockCode));
 }
-function phAlert(row) {
-  return row.phStatus === 'HIGH_ADD_SULFUR' || row.phStatus === 'LOW_ADD_LIME';
-}
 function matches(row, filter, username) {
   if (!matchesPlanting(row, filter)) return false;
   const owner = filter.owner === 'mine' ? username : filter.owner;
@@ -53,15 +56,25 @@ function matches(row, filter, username) {
   if (filter.status === 'stale') return row.freshnessExpired;
   return true;
 }
+function buildTools(view) {
+  updateBuildBanner(view);
+  const host = view.root.querySelector('[data-build]');
+  if (view.av || host.childElementCount || view.filters.plantingType === 'WOODSHOP') return;
+  const rows = blocks.reduce((sum, id) => sum + areaRows(id).length, 0);
+  host.innerHTML = `<section class="build-banner"><div><strong>${rows} rows · ${blocks.length + 1} sheets</strong>
+    <button type="button">Print Cut &amp; Staking Sheet</button></div></section>`;
+  const zone = view.filters.plantingType === 'LANDSCAPE' ? 'beds' : blocks[0];
+  host.querySelector('button').onclick = () => openCutSheet(zone, view.ctx.signal);
+}
 function filterCards(view) {
   syncTools(view);
-  updateBuildBanner(view);
+  buildTools(view);
   const term = view.search.value.trim().toLowerCase();
   const cards = view.cards.filter(card => (!term || searchable(card.row).includes(term)) && matches(card.row, view.filters, view.ctx.state.username));
   renderFarmCards(view.list, cards, Boolean(view.scan), view.av ? null : view.filters);
   const label = view.av ? 'ready rows' : 'field & shop rows';
   const summary = cards.length + ' of ' + view.cards.length + ' ' + label;
-  view.summary.textContent = summary + (cards.length ? ' · Tap a row for Item Detail' : ' · No matches');
+  view.summary.textContent = summary + (cards.length ? ' · Tap a row for details' : ' · No matches');
 }
 function bindFilters(view) {
   if (!view.av) bindTools(view, () => {
@@ -91,33 +104,6 @@ function bindFilters(view) {
     filterCards(view);
   });
   view.search.oninput = () => filterCards(view);
-}
-function goalTile(row) {
-  if (row.progressPlan.isComplete100) return '✓ Done';
-  if (!row.progressPlan.remainingForMax) return 'On site';
-  if (row.canPropagate && !row.onSiteQty) return 'Cut ' + row.progressPlan.cuttingsToHarvest;
-  return row.toReachGoalShort;
-}
-export function rowMetrics(row, av = false) {
-  const strip = document.createElement('dl');
-  strip.className = 'cfo-six-metrics';
-  const showPh = !av && row.soilPh != null;
-  const metrics = row.category === 'WOODSHOP' ? [
-    ['Target', row.targetQty], ['On hand', row.plantedQty], ['Available', row.availableQty],
-    ['Match', row.matchPct + '%'], ['Reserved', row.standReservedQty], ['Ready', row.readyMatchQty]
-  ] : [
-    ['Full Goal', row.fullProdGoalQty], ['On-Site', row.onSiteQty], ['Planted', row.plantedQty],
-    ['Waiting', row.waitingQty], ['To Goal', goalTile(row)], showPh ? ['pH', row.soilPh] : ['Ready', row.readyMatchQty]
-  ];
-  strip.innerHTML = '<div><dt></dt><dd></dd></div>'.repeat(metrics.length);
-  for (const [index, [label, value]] of metrics.entries()) {
-    const tile = strip.children[index];
-    tile.firstChild.textContent = label;
-    tile.lastChild.textContent = value ?? '—';
-    if (label === 'To Goal') tile.title = row.toReachGoalShort;
-    if (label === 'pH') tile.dataset.alert = String(phAlert(row));
-  }
-  return strip;
 }
 function searchable(row) {
   return [row.blockCode, row.lotCode, row.itemCode, row.name, row.cropGroup, row.wholesaleContSize,
@@ -179,6 +165,7 @@ export function farmCards(rows, snapshot, view) {
       card = cardFor(row, view.av);
       if (view.chooseZone && row.allocations.length) decorateCard(card, view);
       if (view.filters && row.allocations.length && (view.av || view.chooseZone)) addBuildParts(card, view.filters);
+      if (view.chooseZone && row.allocations.length) buildCounters(card, view);
       card.querySelector('.op-state').textContent = status;
       card.querySelector('.op-owner').disabled = disabled;
       return card;
@@ -232,6 +219,9 @@ function selectCard(view, event) {
   const owner = event.target.closest('.op-owner');
   view.error.textContent = '';
   try {
+    if (card.querySelector('.drive-counts') && !event.target.closest('.drive-details')) {
+      return editCounts(view, card, event.target);
+    }
     const row = resolveCanonicalFarmRow(card.row, client.getSnapshot());
     if (!row) throw Error('This row changed. Run sync.');
     if (event.target.closest('.log-plant')) return openPlantLog(view, row);
@@ -268,7 +258,7 @@ function observe(view) {
 export function mountView(container, ctx) {
   const av = ctx.route.mode === 'av';
   const root = document.createElement('section');
-  root.className = 'drive';
+  root.className = av ? 'drive' : 'drive field-workspace';
   const catalog = listCanonicalFarmRows(client.getSnapshot());
   root.innerHTML = layout(av, catalog);
   container.replaceChildren(root);

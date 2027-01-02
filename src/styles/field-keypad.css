@@ -1,0 +1,154 @@
+@media screen {
+  html:root:has(#workspace .field-workspace),
+  html:root:has(#workspace .field-workspace) body {
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  html:has(.field-workspace) body,
+  html:has(.field-workspace) #app,
+  #app #workspace:has(.field-workspace),
+  #workspace > div:has(.field-workspace),
+  #workspace > div > div:has(> .field-workspace),
+  #workspace .field-workspace {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+    overflow: hidden;
+  }
+  html:has(.field-workspace) body > header { flex: none }
+  html:has(.field-workspace) #app,
+  #app #workspace:has(.field-workspace),
+  #workspace > div:has(.field-workspace),
+  #workspace > div > div:has(> .field-workspace),
+  #workspace .field-workspace {
+    flex: 1;
+    width: 100%;
+  }
+  #app #workspace .field-workspace :is(.sr-results,.op-list) {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden auto;
+    scrollbar-color: #81343c transparent;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+    align-content: start;
+    overflow-anchor: none;
+    padding-bottom: 8px;
+  }
+  #app #workspace .field-workspace :is(.farm-card,.sr-product) {
+    content-visibility: visible;
+    font-variant-numeric: tabular-nums;
+    border-radius: 13px;
+  }
+  #app #workspace .field-workspace .field-metric {
+    display: grid;
+    place-items: center;
+    align-content: center;
+    min-width: 0;
+    min-height: 36px;
+    gap: 1px;
+    margin: 0;
+    padding: 0 2px;
+    border: 1px solid var(--cfo-border);
+    background: linear-gradient(#ffffff0c, #ffffff03), var(--cfo-surface-2);
+    border-radius: 8px;
+    color: var(--cfo-text);
+    font: 700 15px/16px system-ui;
+  }
+  #workspace .field-metric span { color: var(--cfo-secondary); font-size: 10px; line-height: 12px }
+  #app #workspace .field-workspace .field-metric:enabled:hover { border-color: var(--cfo-highlight) }
+
+  html:has(.field-keypad[open]) #mobile-nav,
+  html:has(.field-keypad[open]) #app .sr-bottom { display: none }
+  html body dialog.field-keypad[open] {
+    position: fixed;
+    inset: auto 0 0;
+    width: min(100%, 480px);
+    max-width: 100%;
+    max-height: 100dvh;
+    margin: auto auto 0;
+    padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: 9px;
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -14px 48px #0009;
+    background: linear-gradient(#45141a99, transparent 42%), var(--cfo-surface-2);
+    overscroll-behavior: contain;
+    user-select: none;
+  }
+  .field-keypad .field-heading { display: flex; align-items: center; gap: 8px }
+  .field-heading div { min-width: 0; flex: 1 }
+  .field-heading strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .field-heading small { color: var(--cfo-highlight); text-transform: uppercase; font: 650 11px/18px system-ui; letter-spacing: 1px }
+  .field-keypad :is(button,input,[role=option]) { touch-action: manipulation }
+  .field-keypad :is(.field-values,.field-digits,.field-actions) { display: grid; gap: 6px }
+  .field-keypad :is(.field-values,.field-actions) { grid-auto-flow: column; grid-auto-columns: minmax(0,1fr) }
+  .field-keypad [role=option] {
+    min-width: 0;
+    padding: 6px 0;
+    margin: 0;
+    border: 1px solid var(--cfo-border);
+    border-radius: 11px;
+    text-align: center;
+    background: #08080a99;
+    color: var(--cfo-secondary);
+    font: 600 11px/14px system-ui;
+    cursor: pointer;
+  }
+  .field-keypad [aria-selected=true] {
+    background: #791821;
+    border-color: var(--cfo-highlight);
+    color: white;
+  }
+  html:root body dialog.field-keypad [role=option] input[readonly] {
+    display: block;
+    pointer-events: none;
+    width: 100%;
+    height: 25px;
+    min-height: 0;
+    padding: 0;
+    margin: 2px 0 0;
+    font-size: 20px;
+    font-weight: 700;
+    color: white;
+    background: transparent;
+    border: 0;
+    outline: none;
+    box-shadow: none;
+    text-align: center;
+    caret-color: transparent;
+  }
+  .field-keypad output { color: var(--cfo-secondary); font: 12px/16px system-ui }
+  .field-keypad output.field-warning { color: var(--cfo-highlight) }
+  .field-digits { grid-template-columns: repeat(4,minmax(0,1fr)) }
+  .field-keypad button {
+    min-height: 46px;
+    background: #ffffff0d;
+    border: 1px solid #ffffff1c;
+    border-radius: 11px;
+    color: var(--cfo-text);
+    font: 650 14px/1 system-ui;
+    padding: 6px;
+  }
+  .field-keypad [data-dismiss] { width: 44px }
+  .field-digits button { min-height: clamp(44px,6.4dvh,58px); font-size: 22px }
+  .field-digits button:nth-child(4n), .field-digits [data-key="Clear"] {
+    font-size: 16px;
+    color: var(--cfo-highlight);
+    background: #b91c1c26;
+    border-color: var(--cfo-border);
+  }
+  .field-keypad button:active { background: #80212e }
+  .field-keypad button.is-ready { outline: 2px solid var(--cfo-highlight) }
+}
+
+@media screen and (max-width: 900px) {
+  html:root[data-device]:has(.field-keypad[open]) { --tabs: calc(62px + env(safe-area-inset-bottom)) }
+}
+@media screen and (max-height: 500px) and (min-width: 570px) {
+  html body dialog.field-keypad[open] { width: min(100%, 770px); grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .field-keypad .field-digits { grid-area: 1/2/5/3 }
+}

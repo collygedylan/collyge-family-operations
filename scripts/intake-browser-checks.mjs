@@ -75,6 +75,7 @@ export async function verifyCapture(mode, name) {
   for (let i = 0; i < 100 && !image.src; i++) await new Promise(resolve => setTimeout(resolve, 20));
   await image.decode();
   card.querySelector('[data-edit]').click();
+  get('.sr-product [data-specs]').click();
   if (!get('.sr-photo-actions input[capture=environment]')) throw Error('Missing native drawer capture');
   if (!get('[data-replace]') || !get('[data-toggle-photo]') || !get('[data-reclean]')) throw Error('Missing photo controls');
   if (mode === 'single') {

@@ -1,3 +1,4 @@
+import { stockEntry, measureKeypad } from './field-keypad-browser-checks.mjs';
 import { checkBuildings } from './stockroom-location-checks.mjs';
 import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -109,9 +110,10 @@ async function checkBulkIncrease() {
   const search = get('[type=search]');
   search.value = '1984-10';
   search.dispatchEvent(new Event('input'));
-  const button = get(selector + ' [data-increase]');
+  const button = get(selector + ' .sr-open');
   button.scrollIntoView({ block: 'center' });
   button.click();
+  get(selector + ' [data-bulk]').click();
   const input = get('dialog[open] [name=delta]');
   for (const invalid of ['0', '-1', '']) {
     input.value = invalid;
@@ -140,7 +142,8 @@ async function checkBulkIncrease() {
   await syncNow();
   if (writes.length !== count + 1 || document.querySelectorAll(selector).length !== 1 ||
       get(selector + ' .sr-step b').textContent !== String(total)) throw Error('Missing or duplicated adjustment');
-  get(selector + ' [data-edit]').click();
+  if (!get(selector + ' [data-specs]')) get(selector + ' [data-edit]').click();
+  get(selector + ' [data-specs]').click();
   get('dialog[open] form').requestSubmit();
   if (!get(selector) || get('[type=search]').value !== '1984-10' ||
       get('[name=location]').value !== 'Wood Shop') throw Error('Drawer save reset the active filter');
@@ -156,6 +159,9 @@ export async function verifyStockUpgrade(device, send, run, openRoute) {
     if (!ready) continue;
     await run(openRoute, 'stockroom');
     assert(await run(verifySyncedCards));
+    const ms = await run(measureKeypad, false);
+    console.log(device + ' | Stock max advance ' + ms + ' ms, 0px shift');
+    await run(stockEntry);
     await run(verifyLocationPhotos, '', 111);
     await run(verifyLocationPhotos, 'Barn', 16);
     await run(verifyLocationPhotos, 'Wood Shop', 85);
@@ -184,7 +190,7 @@ export async function studioChecks(device) {
   }
   background('[data-intake]', 'rgb(185, 28, 28)');
   background('.sr-product', 'rgba(22, 11, 14, 0.84)');
-  background('.sr-photo', 'rgb(248, 250, 252)');
+  background('.sr-photo', 'rgb(255, 255, 255)');
   const photos = () => [...root.querySelectorAll('.sr-grid .sr-photo img')];
   for (let n = 0; n < 60 && root.querySelector('.sr-grid template'); n++) await new Promise(resolve => requestAnimationFrame(resolve));
   const images = photos();
@@ -259,6 +265,7 @@ export function catalogChecks(device) {
   get('form').requestSubmit();
   verify(count() === 1 && get('.sr-step b').textContent === '4', 'manual entry');
   click('[data-edit]');
+  click('[data-specs]');
   get('[name=storage_location]').value = 'Paint Shelf';
   get('[name=notes]').value = 'Waterproof';
   get('form').requestSubmit();
@@ -324,6 +331,7 @@ export function restoredItem(id) {
   const row = root.querySelector('[data-id="' + id + '"]');
   if (row?.querySelector('.sr-step b').textContent !== '0') throw Error('Stock did not survive remount');
   row.querySelector('[data-edit]').click();
+  root.querySelector('[data-id="' + id + '"] [data-specs]').click();
   if (root.querySelector('[name=notes]').value !== 'Waterproof') throw Error('Lost item specs');
   root.querySelector('[data-close]').click();
 }

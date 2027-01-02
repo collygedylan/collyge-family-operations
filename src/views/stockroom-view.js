@@ -1,6 +1,8 @@
 import { stockCatalog } from '../core/stockroom-overview.js';
 import { reorderItem } from '../services/hub-portals.js';
 import { openStockroomAdapter, stockroomTab } from '../ui/stockroom-catalog.js';
+import { fieldStyles } from '../ui/field-keypad.js';
+import { editStock, stepStock } from '../ui/field-keypad-stock.js';
 import { directory, layout, navigation, photoFallback, railButtons, renderItems } from '../ui/stockroom-catalog.js';
 import { openForm, itemModal } from '../ui/stockroom-forms.js';
 import { pendingCards } from '../ui/item-photos.js';
@@ -10,7 +12,7 @@ import { openConfirmModal } from '../ui/cfo-custom-controls.js';
 import { renderProjects } from '../ui/stockroom-projects.js';
 
 function filters() {
-  return { department: '', aisle: '', stock: '', location: '', query: '' };
+  return { department: '', aisle: '', stock: '', low: false, location: '', query: '' };
 }
 
 function note(view, message) {
@@ -56,7 +58,7 @@ function refresh(view) {
     root.querySelector('.sr-catalog').hidden = tab === 'PROJECTS';
     if (tab === 'PROJECTS') return renderProjects(view);
     directory(root, view.catalog, view.filter);
-    renderItems(view);
+    view.draw();
   } catch (error) {
     note(view, error.message);
   }
@@ -73,7 +75,7 @@ function reset(view, tab) {
   view.root.querySelector('.sr-depts').scrollLeft = 0;
   view.root.querySelector('.sr-chips').scrollLeft = 0;
   refresh(view);
-  window.scrollTo(0, 0);
+  view.root.querySelector('.sr-results').scrollTop = 0;
 }
 
 function reveal(view, category) {
@@ -129,7 +131,7 @@ function closeMenu(root) {
 function search(view, value) {
   delete view.filter.retainedId;
   view.filter.query = value;
-  renderItems(view);
+  view.draw();
 }
 
 function listen(view) {
@@ -164,8 +166,12 @@ function browse(view, key) {
     rail.scrollBy({ left: Number(key.scroll) * rail.clientWidth * 0.8, behavior: 'smooth' });
     return;
   }
-  if ('dept' in key || 'aisle' in key || 'building' in key) delete view.filter.retainedId;
-  if ('building' in key) view.filter.location = key.building;
+  delete view.filter.retainedId;
+  if ('low' in key || 'building' in key) {
+    view.filter.low = 'low' in key && !view.filter.low;
+    view.filter.stock = '';
+    view.filter.location = key.building || '';
+  }
   if ('dept' in key) {
     view.filter.department = key.dept;
     view.filter.aisle = '';
@@ -173,6 +179,29 @@ function browse(view, key) {
   }
   if ('aisle' in key) view.filter.aisle = key.aisle;
   refresh(view);
+}
+
+function toggleProduct(view, card) {
+  const { id } = card.dataset;
+  const focused = card.contains(document.activeElement);
+  if (view.expanded.has(id)) view.expanded.delete(id);
+  else view.expanded.add(id);
+  view.draw();
+  if (!focused) return;
+  const selector = '.sr-product[data-id="' + CSS.escape(id) + '"] .sr-open';
+  view.root.querySelector(selector)?.focus({ preventScroll: true });
+}
+
+function productAction(view, button, card) {
+  const key = button.dataset;
+  const id = card.dataset.id;
+  if (view.pending.has(id)) return note(view, 'Wait for this count to sync.');
+  if (key.edit) return toggleProduct(view, card);
+  if ('specs' in key) return openForm(view, { edit: id });
+  if ('bulk' in key || key.manage) return openForm(view, { manage: id });
+  if (key.increase) return editStock(view, id);
+  if ('field' in key) return editStock(view, id, Number(key.field));
+  if (key.delta) return stepStock(view, id, Number(key.delta));
 }
 
 async function click(view, target) {
@@ -192,12 +221,8 @@ async function click(view, target) {
   if (key.start) return adapter.dispatch('startProject', { id: key.start });
   if (key.complete) return adapter.dispatch('completeProject', { id: key.complete });
   if (key.remove) return adapter.dispatch('removeRequirement', { id: key.remove });
-  if (key.increase || key.manage) return openForm(view, key);
-  if (key.delta) {
-    const id = button.closest('[data-id]').dataset.id;
-    await view.dispatch('step', { id, delta: Number(key.delta), to: view.filter.location });
-    return focusItem(view, id, '[data-delta="' + key.delta + '"]');
-  }
+  const card = button.closest('.sr-product');
+  if (card) return productAction(view, button, card);
   if (button.closest('.sr-catalog') && !button.matches('[data-intake],[data-mode],[data-new-aisle]')) return browse(view, key);
   if (key.page || 'clear' in key) return browse(view, key);
   openForm(view, key);
@@ -216,6 +241,7 @@ function bind(view) {
   root.querySelector('[type=search]').oninput = event => search(view, event.target.value);
   root.querySelector('.sr-filters').onchange = ({ target }) => {
     delete view.filter.retainedId;
+    view.filter.low = false;
     view.filter[target.name] = target.value;
     refresh(view);
   };
@@ -256,12 +282,16 @@ function restoreFilters(view) {
 
 export async function mountView(container, ctx) {
   const root = document.createElement('section');
-  root.className = 'stockroom';
-  root.innerHTML = layout();
+  root.className = 'stockroom field-workspace';
+  root.innerHTML = fieldStyles('stock-workspace') + layout();
   container.replaceChildren(root);
   const view = { root, current: ctx.state, signal: ctx.signal, tab: stockroomTab(location.hash), filter: filters() };
   view.message = text => note(view, text);
-  view.adapter = await openStockroomAdapter(ctx.signal, () => refresh(view), view.message);
+  view.refresh = () => refresh(view);
+  view.draw = () => renderItems(view);
+  view.pending = new Map();
+  view.expanded = new Set();
+  view.adapter = await openStockroomAdapter(ctx.signal, view.refresh, view.message);
   if (view.signal.aborted) return;
   view.queue = intakeQueue(view.adapter.background ?? view.adapter, jobs => pendingCards(root, jobs), view.message);
   view.review = (draft, manual) => itemModal(view, draft, manual);

@@ -1,3 +1,4 @@
+import { driveEntry, measureKeypad } from './field-keypad-browser-checks.mjs';
 import assert from 'node:assert/strict';
 
 function inspectCards() {
@@ -49,6 +50,9 @@ async function inspectAvailability() {
 export async function verifyDriveGeometry(run, send, cards, label) {
   assert(cards.length && Math.max(...cards) < 265, label + ' build card height ' + Math.max(...cards));
   await run(inspectAvailability);
+  const ms = await run(measureKeypad, true);
+  console.log(label + ' | Drive max advance ' + ms + ' ms, 0px shift');
+  await run(driveEntry);
   const ids = await run(inspectCards);
   const counts = { B1: 10, B2: 24, B3A: 14, B3B: 11, B3C: 10, B3D: 12, beds: 3 };
   assert.deepEqual(ids, Object.keys(counts));

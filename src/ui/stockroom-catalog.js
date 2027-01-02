@@ -1,4 +1,5 @@
 import { locationPills } from './stockroom-locations.js';
+import { buildingFilters, projectedCatalog, specifications } from './field-keypad-stock.js';
 import { portals, stores } from '../services/hub-portals.js';
 import { studioPhoto } from '../core/inventory-seed.js';
 import { progressiveMarkup } from './mobile-nav.js';
@@ -149,6 +150,7 @@ export function directory(root, catalog, filter) {
   const chipsRow = root.querySelector('.sr-chips');
   chipsRow.innerHTML = chips(catalog, filter);
   const locations = locationPills(root, catalog.items, filter.location);
+  buildingFilters(root, catalog, filter, locations);
   const fields = root.querySelector('.sr-filters');
   fields.innerHTML = `<select name="stock" aria-label="Stock status"><option value="">All stock</option>
     <option value="in">In stock</option><option value="out">Out of stock</option></select>
@@ -165,7 +167,7 @@ function thumbnail(item, category, index) {
   const src = url?.startsWith('local-photo:') ? 'data-device-photo' : 'src';
   const loading = index < 8 ? 'eager' : 'lazy';
   const symbol = category.department_icon;
-  const image = url ? `<img width="80" height="80" decoding="async" loading="${loading}" referrerpolicy="no-referrer"
+  const image = url ? `<img width="56" height="56" decoding="async" loading="${loading}" referrerpolicy="no-referrer"
     ${src}="${h(url)}" data-fallback="${h(fallback)}" data-symbol="${h(symbol)}" alt="">` : icon(symbol, 44);
   return `<span class="sr-photo">${image}${photoBadge(item)}</span>`;
 }
@@ -209,14 +211,12 @@ function subtitle(item) {
 const reorderButtons = stores.map(store =>
   `<button type="button" data-reorder="${store}" data-view>${h(portals[store].title)}</button>`).join('');
 
-function card({ item, primary, category, target, location }, index) {
+function card({ item, primary, category, target, location, expanded, pending }, index) {
   const local = location ? `<strong>${format(target.count)} in ${h(location)} · ${format(item.qty_on_hand)} total</strong>` : '';
-  const split = Object.keys(item.location_balances).length > 1;
-  const caption = !location && split ? '± ' + h(target.name) : '± N';
   const id = h(item.id);
   const cross = primary.id !== category.id ? `<span class="sr-cross">Cross-Listed in ${tabs[primary.top_tab]}</span>` : '';
-  return `<article class="sr-product" data-id="${id}">
-    <button class="sr-open" data-edit="${id}">${thumbnail(item, category, index)}
+  return `<article class="sr-product" data-id="${id}" aria-busy="${pending}">
+    <button class="sr-open" data-edit="${id}" aria-expanded="${expanded}">${thumbnail(item, category, index)}
       <span class="sr-details"><strong>${h(item.name)}</strong><span>${subtitle(item)}</span>${cross}
       </span>
     </button>
@@ -227,11 +227,12 @@ function card({ item, primary, category, target, location }, index) {
       <div class="sr-step">
         <button aria-label="Decrease ${h(item.name)} in ${h(target.name)}" data-delta="-1" ${target.count ? '' : 'disabled'}>−</button>
         <button type="button" data-increase="${id}" aria-haspopup="dialog"
-          aria-label="Adjust quantity or move stock for ${h(item.name)}, ${format(item.qty_on_hand)} ${h(item.unit_label)} on hand">
-          <b>${format(location ? target.count : item.qty_on_hand)}</b><span>${caption}</span>
+          aria-label="Enter building counts for ${h(item.name)}, ${format(item.qty_on_hand)} ${h(item.unit_label)} on hand">
+          <b>${format(location ? target.count : item.qty_on_hand)}</b><span>${pending ? 'Saving' : 'Bins'}</span>
         </button>
         <button aria-label="Increase ${h(item.name)} in ${h(target.name)}" data-delta="1">+</button>
       </div></div>
+    ${expanded ? specifications(item) : ''}
     <div class="sr-reorder" role="group" aria-label="Reorder ${h(item.name)}">${reorderButtons}</div>
   </article>`;
 }
@@ -250,7 +251,9 @@ function patchProducts(results, previous, label, rows) {
 }
 
 export function renderItems(view) {
-  const rows = visibleItems(view.data, view.catalog, view.filter);
+  const rows = visibleItems(view.data, projectedCatalog(view), view.filter).map(row => ({
+    ...row, expanded: view.expanded.has(row.item.id), pending: view.pending.has(row.item.id)
+  }));
   const results = view.root.querySelector('.sr-results');
   const title = view.catalog.categories.find(row => row.id === view.filter.aisle)?.subcategory;
   const label = title || view.filter.department || (view.tab === 'ALL' ? 'All items' : 'All ' + tabs[view.tab]);

@@ -1,0 +1,209 @@
+@media screen {
+  html:root:has(.drive.field-workspace) #app { padding-block: 5px; margin-block: 0 }
+  #app #workspace:has(.drive.field-workspace) { position: relative; gap: 4px }
+  #app #workspace:has(.drive.field-workspace) > h1 {
+    font-size: 17px;
+    line-height: 25px;
+    margin: 0;
+    padding: 0;
+  }
+  #workspace:has(.drive.field-workspace) a[href="#table-management"] {
+    position: absolute;
+    right: 1px;
+    top: 4px;
+    font-size: 11px !important;
+  }
+  #workspace .drive.field-workspace { gap: 4px }
+  #workspace .drive.field-workspace > :not(.op-list) { flex-shrink: 0 }
+  #workspace .drive .drive-switch { padding: 2px; border-radius: 11px }
+  #workspace .drive .drive-switch a { min-height: 31px; padding: 4px }
+  #workspace .drive .drive-filters { position: static; background: transparent }
+  #workspace .drive :is(.plant-controls,.plant-selects) { gap: 4px }
+  #workspace .plant-selects select { min-height: 31px; height: 31px }
+  #workspace .drive .field-tools:not([hidden]) {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr);
+    gap: 5px;
+  }
+  .drive .zone-drawer { padding: 0 8px }
+  .drive .zone-drawer summary {
+    min-height: 0;
+    color: var(--cfo-secondary);
+    font-size: 12px;
+    line-height: 16px;
+    padding: 8px 0;
+  }
+  .drive .zone-drawer[open] {
+    overflow-y: auto;
+    max-height: min(26dvh, 255px);
+    grid-column: 1/-1;
+    overscroll-behavior: contain;
+  }
+  .drive .zone-drawer[open] summary {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #201116;
+    color: white;
+  }
+  .drive .quick-plant { padding: 0; scrollbar-width: none }
+  .drive .zone-drawer[open] + .quick-plant { grid-column: 1/-1 }
+  #workspace .drive .quick-plant :is(button,select) { height: 34px; background: #1d1318; border-radius: 20px }
+  #workspace .drive .quick-plant [aria-pressed=true] {
+    background: #58141a;
+    color: #ffeded;
+    border-color: #ae303d;
+  }
+  #workspace .drive .build-banner {
+    background: var(--cfo-surface-2);
+    border: 1px solid var(--cfo-border);
+    padding: 4px 5px 4px 10px;
+    border-radius: 12px;
+    color: var(--cfo-secondary);
+    font-size: 12px;
+  }
+  #workspace .drive .build-banner button {
+    background: var(--cfo-primary);
+    border: 1px solid var(--cfo-cta-edge);
+    color: white;
+    min-height: 32px;
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+  .drive .build-banner button::before {
+    content: "";
+    width: 15px;
+    height: 15px;
+    background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM16 11.5h2'/%3E%3C/svg%3E");
+  }
+  .drive .build-banner dl {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    white-space: nowrap;
+    margin-top: 5px;
+  }
+  .drive .build-banner dl > div { flex: 1 0 auto; padding-inline: 6px; border-left: 1px solid var(--cfo-border) }
+  .drive .build-banner dt { font-size: 10px; color: var(--cfo-muted) }
+  .drive .build-banner dd { color: white; font-size: 12px }
+  #workspace .drive .op-list { grid-auto-rows: max-content; gap: 6px; grid-template-columns: repeat(auto-fit,minmax(min(100%,405px),1fr)) }
+  #workspace .drive .plant-heading {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #251217;
+    border-radius: 3px 7px 7px 3px;
+    line-height: 19px;
+  }
+  #app #workspace .drive .farm-card.funnel-card {
+    position: relative;
+    padding: 6px 7px;
+    gap: 5px;
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: 23px 40px;
+    height: 82px;
+    transition: border-color var(--cfo-motion);
+    min-height: auto;
+  }
+  #app #workspace .drive .farm-card:has(.build-parts[open]) {
+    height: auto;
+    border-color: #a9363d;
+  }
+  #workspace .drive .funnel-card .op-head {
+    grid-template-columns: auto minmax(0,1fr) auto auto;
+    grid-template-rows: 23px;
+    padding-right: 28px;
+    gap: 5px;
+  }
+  #workspace .drive .funnel-card .op-head small { display: none }
+  #workspace .drive .funnel-card .op-zone { font-size: 10px; padding: 3px 6px; background: #671a25; color: #ffdbdc }
+  #workspace .drive .funnel-card .op-head b { font-size: 14px }
+  #workspace .drive .funnel-card .op-thumb { position: absolute; top: 2px; left: 6px }
+  #workspace .drive .funnel-card:has(.op-thumb) .op-head { padding-left: 38px }
+  #workspace .drive-counts { display: grid; grid-template-columns: 10% repeat(3,minmax(0,1fr)); gap: 4px }
+  .drive-counts dl {
+    display: grid;
+    margin: 0;
+    text-align: center;
+    align-content: center;
+    font-size: 10px;
+    color: var(--cfo-muted);
+  }
+  .drive-counts dd { font-size: 15px; line-height: 18px; color: white; margin: 0 }
+  .drive-counts [data-counter] {
+    display: grid;
+    grid-template-columns: 25% minmax(0,1fr) 25%;
+    background: #ffffff07;
+    border-radius: 9px;
+  }
+  #workspace .drive-counts [data-adjust] {
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--cfo-highlight);
+    font-size: 18px;
+    touch-action: manipulation;
+  }
+  #workspace .drive-counts [data-adjust]:active { background: var(--cfo-primary); color: white }
+  #workspace .drive-counts [data-counter="2"] b { color: #79ebbd }
+  #workspace .drive-counts:has(.field-metric:disabled) [data-counter] { grid-template-columns: 100% }
+  #workspace .drive-counts .field-metric:disabled { opacity: 1 }
+  #workspace .drive-counts:has(.field-metric:disabled) [data-adjust] { display: none }
+  #workspace .drive [data-unlock] {
+    color: #80f4c5;
+    border: 1px solid #10b98175;
+    border-radius: 16px;
+    background: #10b98120;
+    font-size: 10px;
+    opacity: 1;
+    padding: 4px 7px;
+    min-height: 24px;
+  }
+  .drive .funnel-card:not(:has(details[open])) :is(.build-pills,.drive-details,.stake-strip,.cfo-six-metrics) { display: none }
+  .drive .funnel-card .build-parts:not([open]) { height: 0 }
+  .drive .funnel-card .build-parts:not([open]) summary { font-size: 0; padding: 0; list-style: none }
+  .drive .funnel-card .build-parts summary::after {
+    content: "";
+    position: absolute;
+    right: 13px;
+    top: 12px;
+    width: 8px;
+    height: 8px;
+    border: solid var(--cfo-highlight);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+  .drive .funnel-card .build-parts[open] summary::after { transform: translateY(4px) rotate(225deg) }
+  #workspace .drive .drive-details { align-items: center; gap: 6px }
+  #workspace .drive .funnel-card:has(details[open]) .drive-details { display: flex }
+  #workspace .drive .drive-details button { flex: 1; font-size: 12px; min-height: 32px; padding: 4px }
+  #workspace .drive .drive-details .log-plant { background: #133c33 }
+  .drive .funnel-card :is(.build-pills,.stake-strip) { margin: 0 }
+  #workspace .drive .build-parts summary { min-height: 0; padding-block: 3px }
+  #workspace .drive .build-parts :is(th,td) { padding-block: 3px; height: auto; min-height: 0 }
+  .drive .build-parts thead { position: sticky; top: 25px; background: #37171f }
+}
+@media screen and (max-width: 500px) {
+  #workspace .drive .drive-filters { grid-template-columns: 1.55fr repeat(3,minmax(0,1fr)) }
+  #workspace .drive .drive-filters button { padding: 3px; max-width: 100%; min-width: 0 }
+  #workspace .drive .zone-drawer:not([open]) summary { width: 45px; font-size: 0; line-height: 16px; padding-block: 6px }
+  #workspace .drive .zone-drawer:not([open]) summary::after { content: "▸ Map"; font-size: 12px }
+  #workspace .drive .drive-counts { gap: 3px }
+  #workspace .drive .field-metric span { font-size: clamp(9px, 2.45vw, 10px); white-space: nowrap }
+  #workspace .drive .funnel-card .build-pills span { font-size: 10px; padding: 1px 4px; line-height: 13px }
+}
+@media screen and (max-height: 650px) {
+  #workspace .drive .field-tools:has(.zone-drawer[open]) { position: relative }
+  #workspace .drive .zone-drawer[open] {
+    max-height: 40dvh;
+    position: absolute;
+    inset: 35px 0 auto;
+    z-index: 3;
+  }
+}
+@media screen and (max-height: 510px) {
+  #app #workspace .drive.field-workspace { overflow-y: auto }
+  #app #workspace .drive.field-workspace .op-list { flex-basis: 120px; flex-shrink: 0 }
+}

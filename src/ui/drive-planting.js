@@ -18,7 +18,7 @@ export function scopedHeading(row, filters) {
   return part?.zone ? { ...row, fullProdGoalQty: part.fullGoal, plantedQty: part.planted } : row;
 }
 
-function scoped(row, filters) {
+export function scoped(row, filters) {
   if (filters.zone) return row.allocations.find(p => p.zone === filters.zone);
   if (filters.quick === 'week' && row.category !== 'LANDSCAPE') return row.allocations.find(p => p.zone === 'B1');
   return row.funnel;
